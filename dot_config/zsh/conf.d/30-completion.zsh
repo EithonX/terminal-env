@@ -16,7 +16,12 @@ if [[ -s $_zcompdump ]] && (( $+builtins[zstat] )); then
   fi
 fi
 if (( _zcomp_full )); then
-  compinit -d "$_zcompdump"
+  # Ignore insecure completion directories instead of prompting during startup.
+  # compinit leaves an unchanged dump's mtime alone, so record a successful audit
+  # explicitly; otherwise an old dump triggers a full scan on every new shell.
+  if compinit -i -d "$_zcompdump"; then
+    [[ -s $_zcompdump ]] && touch -- "$_zcompdump" 2>/dev/null
+  fi
 else
   compinit -C -d "$_zcompdump"
 fi

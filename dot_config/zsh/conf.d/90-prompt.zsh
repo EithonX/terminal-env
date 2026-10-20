@@ -61,7 +61,14 @@ function _terminal_env_enable_fallback_prompt() {
 }
 
 if [[ ${TERM:-} != dumb ]] && (( $+commands[oh-my-posh] )) && [[ -r "$XDG_CONFIG_HOME/oh-my-posh/terminal.omp.json" ]]; then
-  eval "$(oh-my-posh init zsh --strict --config "$XDG_CONFIG_HOME/oh-my-posh/terminal.omp.json" 2>/dev/null)" || _terminal_env_enable_fallback_prompt
+  # The initializer owns per-shell session state; never cache its output across
+  # shells. Check the producer before eval: eval of empty output succeeds.
+  if _terminal_env_prompt_init=$(oh-my-posh init zsh --strict --config "$XDG_CONFIG_HOME/oh-my-posh/terminal.omp.json" 2>/dev/null) && [[ -n $_terminal_env_prompt_init ]]; then
+    eval "$_terminal_env_prompt_init" || _terminal_env_enable_fallback_prompt
+  else
+    _terminal_env_enable_fallback_prompt
+  fi
+  unset _terminal_env_prompt_init
 else
   _terminal_env_enable_fallback_prompt
 fi

@@ -21,7 +21,7 @@ while (($#)); do
     --cwd)
       [[ $# -ge 2 ]] || { echo 'Missing value for --cwd' >&2; usage >&2; exit 2; }
       cwd=$2; shift 2 ;;
-    --prompt-record) format=prompt-record; shift ;;
+    --prompt-record) format='prompt-record'; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac

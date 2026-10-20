@@ -20,8 +20,10 @@ try {
     }
 } catch {}
 
-if (Get-Module -ListAvailable PSReadLine) {
-    Import-Module PSReadLine -ErrorAction SilentlyContinue
+if (-not (Get-Module PSReadLine)) {
+    try { Import-Module PSReadLine -ErrorAction Stop } catch {}
+}
+if (Get-Module PSReadLine) {
     Set-PSReadLineOption -EditMode Windows -HistorySearchCursorMovesToEnd -BellStyle None
     try {
         if ($terminalEnvPlain) {
@@ -58,17 +60,41 @@ if (Get-Module -ListAvailable PSReadLine) {
     try { Set-PSReadLineKeyHandler -Key UpArrow -Function HistorySearchBackward } catch {}
     try { Set-PSReadLineKeyHandler -Key DownArrow -Function HistorySearchForward } catch {}
 }
-if (Get-Command atuin -ErrorAction SilentlyContinue) { try { (& atuin init powershell --disable-up-arrow --disable-ai | Out-String) | Invoke-Expression } catch {} }
-if (Get-Command zoxide -ErrorAction SilentlyContinue) { try { (& zoxide init powershell | Out-String) | Invoke-Expression } catch {} }
+try { . (Join-Path $PSScriptRoot 'editing.ps1') } catch {}
+if (Get-Command atuin -ErrorAction SilentlyContinue) {
+    try {
+        $initCode = (& atuin init powershell --disable-up-arrow --disable-ai 2>$null | Out-String)
+        if ($LASTEXITCODE -eq 0 -and $initCode) { Invoke-Expression $initCode }
+    } catch {}
+}
+if (Get-Command zoxide -ErrorAction SilentlyContinue) {
+    try {
+        $initCode = (& zoxide init powershell 2>$null | Out-String)
+        if ($LASTEXITCODE -eq 0 -and $initCode) { Invoke-Expression $initCode }
+    } catch {}
+}
+Remove-Variable initCode -ErrorAction SilentlyContinue
 
 $fzfTerminalEnvBase = ' --style=minimal --height=~60% --min-height=10+ --layout=reverse --info=inline-right --no-separator --pointer=› --marker=+'
 $fzfTerminalEnvColor = if ($terminalEnvPlain) { ' --no-color' } else { ' --color=bg+:#151b22,bg:#0a0e13,spinner:#707c88,hl:#7cc4e4,fg:#e6ebf0,header:#707c88,info:#707c88,pointer:#7cc4e4,marker:#7cc4e4,prompt:#7cc4e4,hl+:#7cc4e4,border:#28323d,label:#a2acb7' }
-$env:FZF_DEFAULT_OPTS = (($env:FZF_DEFAULT_OPTS + $fzfTerminalEnvBase + $fzfTerminalEnvColor).Trim())
+if ($env:TERMINAL_ENV_FZF_OPTS -and $env:FZF_DEFAULT_OPTS) { $env:FZF_DEFAULT_OPTS = $env:FZF_DEFAULT_OPTS.Replace($env:TERMINAL_ENV_FZF_OPTS, '') }
+$env:TERMINAL_ENV_FZF_OPTS = $fzfTerminalEnvBase + $fzfTerminalEnvColor
+$env:FZF_DEFAULT_OPTS = $env:FZF_DEFAULT_OPTS + $env:TERMINAL_ENV_FZF_OPTS
 Remove-Variable fzfTerminalEnvBase, fzfTerminalEnvColor -ErrorAction SilentlyContinue
 if ((Get-Command fzf -ErrorAction SilentlyContinue) -and (Get-Command fd -ErrorAction SilentlyContinue) -and (Get-Module PSReadLine)) {
     try { Set-PSReadLineKeyHandler -Chord Ctrl+t -ScriptBlock {
         $picked = (& fd --type f --hidden --exclude .git 2>$null | & fzf)
-        if ($picked) { $insert = if ($picked -match '\s') { "'" + $picked.Replace("'", "''") + "'" } else { $picked }; [Microsoft.PowerShell.PSConsoleReadLine]::Insert($insert) }
+        if ($LASTEXITCODE -eq 0 -and $picked) {
+            $insert = (@($picked) | ForEach-Object { ConvertTo-TerminalEnvPathArgument ([string]$_) }) -join ' '
+            [Microsoft.PowerShell.PSConsoleReadLine]::Insert($insert)
+        }
+    } } catch {}
+    try { Set-PSReadLineKeyHandler -Chord Alt+c -ScriptBlock {
+        $picked = (& fd --type d --hidden --exclude .git 2>$null | & fzf --no-multi)
+        if ($LASTEXITCODE -eq 0 -and $picked) {
+            Set-Location -LiteralPath ([string]$picked)
+            [Microsoft.PowerShell.PSConsoleReadLine]::InvokePrompt()
+        }
     } } catch {}
 }
 $env:BAT_THEME = 'ansi'
@@ -106,7 +132,10 @@ function global:Set-TerminalEnvPoshContext([bool]$originalStatus) {
 New-Alias -Name 'Set-PoshContext' -Value 'Set-TerminalEnvPoshContext' -Scope Global -Force
 $localProfile = Join-Path $HOME '.config\terminal-env\local.ps1'; if (Test-Path $localProfile) { . $localProfile }
 $ompTheme = Join-Path $HOME '.config\oh-my-posh\terminal.omp.json'
-$script:TerminalEnvFallbackMarker = if (([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { '#' } else { '❯' }
+$script:TerminalEnvFallbackMarker = '❯'
+try {
+    if ($IsWindows -and ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { $script:TerminalEnvFallbackMarker = '#' }
+} catch {}
 function global:prompt {
     $terminalEnvSavedExitCode = $global:LASTEXITCODE
     try { if (Get-Command Update-TerminalEnvProjectContext -ErrorAction SilentlyContinue) { Update-TerminalEnvProjectContext } } catch {}
@@ -114,6 +143,10 @@ function global:prompt {
     $terminalEnvProjectPart = if ($env:TERMINAL_ENV_PROJECT_CONTEXT) { "  $($env:TERMINAL_ENV_PROJECT_CONTEXT)" } else { "" }
     "$($executionContext.SessionState.Path.CurrentLocation)$terminalEnvProjectPart │ $script:TerminalEnvFallbackMarker "
 }
-if ($env:TERM -ne 'dumb' -and (Get-Command oh-my-posh -ErrorAction SilentlyContinue) -and (Test-Path $ompTheme)) {
-    try { (& oh-my-posh init pwsh --strict --config $ompTheme | Out-String) | Invoke-Expression } catch {}
+if ($env:TERM -ne 'dumb' -and (Get-Command oh-my-posh -ErrorAction SilentlyContinue) -and (Test-Path -LiteralPath $ompTheme)) {
+    try {
+        $ompInit = (& oh-my-posh init pwsh --strict --config $ompTheme 2>$null | Out-String)
+        if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($ompInit)) { Invoke-Expression $ompInit }
+    } catch {}
+    Remove-Variable ompInit -ErrorAction SilentlyContinue
 }

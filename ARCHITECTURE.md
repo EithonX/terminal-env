@@ -51,6 +51,8 @@ Source updates and rollbacks are fail-closed around managed Git state. `terminal
 
 ## Interaction model
 
+PowerShell reuses an already loaded PSReadLine module. Optional integrations must return successful, nonempty initialization output before it is evaluated. Oh My Posh owns per-shell session state and always initializes through its own supported entry point. Zsh records successful completion audits even when compinit leaves the dump unchanged, and GPG agent notification runs detached from the startup path.
+
 On Zsh, inline suggestions combine history with the native completion engine. Tab remains explicit completion through fzf-tab; Ctrl+R belongs to Atuin. On Windows, PSReadLine owns inline prediction and Atuin owns deep history search.
 
 Windows Terminal receives an additive fragment rather than a replacement settings file. The custom profile launches `pwsh.exe`, and the redundant auto-generated PowerShell 7 profiles are hidden through fragment updates while the legacy Windows PowerShell profile is left available for compatibility.

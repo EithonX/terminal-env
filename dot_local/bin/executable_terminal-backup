@@ -56,7 +56,7 @@ if [[ -e $out ]]; then out="$root/manual-$stamp-$$.tar.gz"; fi
 mkdir -p "$root"
 chmod 700 "$root"
 items=()
-for x in .zshenv .config/zsh .config/oh-my-posh .config/atuin .config/ghostty .config/tmux .config/terminal-env; do
+for x in .zshenv .config/zsh .config/oh-my-posh .config/atuin .config/ghostty .config/tmux .config/terminal-env .config/vivid/themes/terminal-env.yml; do
   [[ -e "$HOME/$x" ]] && items+=("$x")
 done
 if (( with_history )); then

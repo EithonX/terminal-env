@@ -75,6 +75,16 @@ if any(0xE000 <= ord(char) <= 0xF8FF for char in prompt_text):
     fail("persistent prompt contains a private-use glyph")
 if "{{ if .Root }}#{{ else }}❯{{ end }}" not in prompt_text:
     fail("compact elevated marker is missing")
+if omp.get("final_space") and segments[-1].get("template", "").endswith(" "):
+    fail("prompt adds a second cursor gap after the final-space setting")
+git_options = next(segment["options"] for segment in segments if segment["type"] == "git")
+for key in ("branch_icon", "commit_icon", "tag_icon", "no_commits_icon", "rebase_icon", "merge_icon", "cherry_pick_icon", "revert_icon"):
+    if key not in git_options:
+        fail(f"Git {key} falls back to a font-dependent upstream glyph")
+
+history_config = read_toml("dot_config/atuin/config.toml")
+if not history_config.get("history_filter") or "history_filter" in history_config.get("ui", {}):
+    fail("Atuin credential filters must be root settings rather than UI settings")
 
 completion = (ROOT / "dot_config/zsh/conf.d/30-completion.zsh").read_text(encoding="utf-8")
 if "--border=rounded" in completion or "--border rounded" in completion:

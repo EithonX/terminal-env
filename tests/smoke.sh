@@ -46,6 +46,7 @@ if HOME="$cli_home" bash "$ROOT/dot_local/bin/executable_terminal" terminal-env-
 python3 -m json.tool "$ROOT/dot_config/oh-my-posh/terminal.omp.json" >/dev/null || bad 'Oh My Posh JSON'
 python3 -m json.tool "$ROOT/dot_config/windows-terminal/terminal-env.json" >/dev/null || bad 'Windows Terminal JSON'
 python3 "$ROOT/tests/visual_foundation.py" >/dev/null || bad 'visual foundation invariants'
+python3 "$ROOT/tests/startup.py" >/dev/null || bad 'startup behavior'
 python3 "$ROOT/tests/output_contract.py" >/dev/null || bad 'shared output contract'
 python3 "$ROOT/tests/context_resolver.py" >/dev/null || bad 'context resolver behavior'
 python3 "$ROOT/tests/doctor_output.py" >/dev/null || bad 'doctor output behavior'

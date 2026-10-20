@@ -1,10 +1,16 @@
 # Shared visual language for fuzzy search and interactive file listings.
 _fzf_terminal_env_base=' --style=minimal --height=~60% --min-height=10+ --layout=reverse --info=inline-right --no-separator --pointer=› --marker=+'
-if [[ ${TERM:-} == dumb || -n ${NO_COLOR:-} ]]; then
-  export FZF_DEFAULT_OPTS="${FZF_DEFAULT_OPTS:-}${_fzf_terminal_env_base} --no-color"
-else
-  export FZF_DEFAULT_OPTS="${FZF_DEFAULT_OPTS:-}${_fzf_terminal_env_base} --color=bg+:#151b22,bg:#0a0e13,spinner:#707c88,hl:#7cc4e4,fg:#e6ebf0,header:#707c88,info:#707c88,pointer:#7cc4e4,marker:#7cc4e4,prompt:#7cc4e4,hl+:#7cc4e4,border:#28323d,label:#a2acb7"
+# Nested shells inherit these exported options. Replace our previous contribution
+# so repeated shells/reloads preserve user options without growing the value.
+if [[ -n ${TERMINAL_ENV_FZF_OPTS:-} ]]; then
+  FZF_DEFAULT_OPTS=${FZF_DEFAULT_OPTS//"$TERMINAL_ENV_FZF_OPTS"/}
 fi
+if [[ ${TERM:-} == dumb || -n ${NO_COLOR:-} ]]; then
+  export TERMINAL_ENV_FZF_OPTS="${_fzf_terminal_env_base} --no-color"
+else
+  export TERMINAL_ENV_FZF_OPTS="${_fzf_terminal_env_base} --color=bg+:#151b22,bg:#0a0e13,spinner:#707c88,hl:#7cc4e4,fg:#e6ebf0,header:#707c88,info:#707c88,pointer:#7cc4e4,marker:#7cc4e4,prompt:#7cc4e4,hl+:#7cc4e4,border:#28323d,label:#a2acb7"
+fi
+export FZF_DEFAULT_OPTS="${FZF_DEFAULT_OPTS:-}${TERMINAL_ENV_FZF_OPTS}"
 unset _fzf_terminal_env_base
 
 if [[ ${TERM:-} != dumb && -r "$XDG_CACHE_HOME/terminal-env/zsh/fzf.zsh" ]]; then

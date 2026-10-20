@@ -157,6 +157,14 @@ with tempfile.TemporaryDirectory(prefix='terminal-env-uninstall-output-') as td:
     manual = restore_home / '.local/state/terminal-env/backups/manual/manual-keep.tar.gz'
     manual.parent.mkdir(parents=True, exist_ok=True)
     manual.write_text('backup\n')
+    vivid = restore_home / '.config/vivid/themes/terminal-env.yml'
+    vivid.parent.mkdir(parents=True)
+    vivid.write_text('managed\n')
+    other_theme = vivid.with_name('personal.yml')
+    other_theme.write_text('personal\n')
+    saved_vivid = backup / '.config/vivid/themes/terminal-env.yml'
+    saved_vivid.parent.mkdir(parents=True)
+    saved_vivid.write_text('original\n')
     restored = run_uninstall(restore_home, '--yes', '--format=json', '--color=always')
     assert restored.returncode == 0, restored.stderr
     restored_payload = json.loads(restored.stdout)
@@ -170,6 +178,8 @@ with tempfile.TemporaryDirectory(prefix='terminal-env-uninstall-output-') as td:
     assert not source.exists()
     assert history.read_text() == 'history\n'
     assert manual.read_text() == 'backup\n'
+    assert vivid.read_text() == 'original\n'
+    assert other_theme.read_text() == 'personal\n'
     assert not (restore_home / '.local/state/terminal-env/original-backup').exists()
     assert '\x1b[' not in restored.stdout
 
@@ -183,10 +193,14 @@ with tempfile.TemporaryDirectory(prefix='terminal-env-uninstall-output-') as td:
     remove_manual = remove_home / '.local/state/terminal-env/backups/manual/manual-keep.tar.gz'
     remove_manual.parent.mkdir(parents=True)
     remove_manual.write_text('backup\n')
+    remove_vivid = remove_home / '.config/vivid/themes/terminal-env.yml'
+    remove_vivid.parent.mkdir(parents=True)
+    remove_vivid.write_text('managed\n')
     removed = run_uninstall(remove_home, '--no-restore', '--yes', '--format=plain')
     assert removed.returncode == 0, removed.stderr
     assert removed.stdout == 'uninstall\tuninstalled\t0\t0\t\n'
     assert not remove_managed.exists()
+    assert not remove_vivid.exists()
     assert remove_history.read_text() == 'history\n'
     assert remove_manual.read_text() == 'backup\n'
 

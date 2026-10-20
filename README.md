@@ -55,6 +55,8 @@ Unix installs support `--format human|plain|json`, `--color auto|always|never`, 
 - Shell startup does not pull Git, install packages, or phone home.
 - Optional pieces fail open. A missing prompt or fuzzy finder should never brick your shell.
 
+PowerShell reuses PSReadLine when it is already loaded. Oh My Posh keeps a fresh session for each shell. Zsh audits completions once a day and updates the GPG agent without blocking the first prompt.
+
 ## Everyday commands
 
 ```sh

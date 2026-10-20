@@ -44,6 +44,10 @@ set -Eeuo pipefail
 rm -rf "$HOME/.config/zsh"
 mkdir -p "$HOME/.config/zsh" "$HOME/.local/bin"
 printf 'changed\n' > "$HOME/.config/zsh/installer-fixture"
+mkdir -p "$HOME/.local/lib/terminal-env" "$HOME/.config/vivid/themes" "$HOME/.cache/terminal-env"
+printf 'changed\n' > "$HOME/.local/lib/terminal-env/output.sh"
+printf 'changed\n' > "$HOME/.config/vivid/themes/terminal-env.yml"
+printf 'changed\n' > "$HOME/.cache/terminal-env/integration"
 for name in terminal terminal-update terminal-rollback terminal-backup terminal-deps terminal-context; do
   cat > "$HOME/.local/bin/$name" <<'HELPER'
 #!/usr/bin/env bash
@@ -144,6 +148,14 @@ with tempfile.TemporaryDirectory(prefix='terminal-env-install-output-') as td:
     sentinel = failed_home / '.config/zsh/sentinel'
     sentinel.parent.mkdir(parents=True)
     sentinel.write_text('before\n')
+    restored_paths = [
+        failed_home / '.local/lib/terminal-env/output.sh',
+        failed_home / '.config/vivid/themes/terminal-env.yml',
+        failed_home / '.cache/terminal-env/integration',
+    ]
+    for path in restored_paths:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('before\n')
     (failed_home / '.terminal-env-doctor-fail').write_text('1\n')
     failed_deja = failed_home / '.local/bin/deja'
     failed_deja.parent.mkdir(parents=True, exist_ok=True)
@@ -160,6 +172,7 @@ with tempfile.TemporaryDirectory(prefix='terminal-env-install-output-') as td:
     assert 'Could not install Terminal Environment.' in failed.stderr
     assert 'Managed configuration was restored.' in failed.stderr
     assert sentinel.read_text() == 'before\n'
+    assert all(path.read_text() == 'before\n' for path in restored_paths)
     assert not (failed_home / '.config/zsh/installer-fixture').exists()
     assert not (failed_home / '.local/share/terminal-env/source').exists()
     assert failed_deja.read_text() == 'legacy-managed-deja\n'

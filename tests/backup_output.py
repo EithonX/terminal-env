@@ -30,6 +30,9 @@ with tempfile.TemporaryDirectory(prefix='terminal-env-backup-') as td:
     config = home / '.config/terminal-env'
     config.mkdir(parents=True)
     (config / 'settings').write_text('fixture\n')
+    vivid_theme = home / '.config/vivid/themes/terminal-env.yml'
+    vivid_theme.parent.mkdir(parents=True)
+    vivid_theme.write_text('fixture\n')
     history = home / '.local/share/atuin'
     history.mkdir(parents=True)
     (history / 'history.db').write_text('history\n')
@@ -42,6 +45,7 @@ with tempfile.TemporaryDirectory(prefix='terminal-env-backup-') as td:
     with tarfile.open(legacy_path, 'r:gz') as archive:
         names = archive.getnames()
     assert any(name.endswith('.config/terminal-env/settings') for name in names)
+    assert '.config/vivid/themes/terminal-env.yml' in names
     assert not any('.local/share/atuin' in name for name in names)
 
     human = run_backup(home, '--format=human', '--color=never')
