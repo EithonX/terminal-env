@@ -9,7 +9,7 @@ if [[ ${TERM:-} == dumb || -n ${NO_COLOR:-} ]]; then
   export TERMINAL_ENV_FZF_OPTS="${_fzf_terminal_env_base} --no-color"
   _te_fzf_preview_color=never
 else
-  export TERMINAL_ENV_FZF_OPTS="${_fzf_terminal_env_base} --color=bg+:#151b22,bg:#0a0e13,spinner:#707c88,hl:#7cc4e4,fg:#e6ebf0,header:#707c88,info:#707c88,pointer:#7cc4e4,marker:#7cc4e4,prompt:#7cc4e4,hl+:#7cc4e4,border:#28323d,label:#a2acb7"
+  export TERMINAL_ENV_FZF_OPTS="${_fzf_terminal_env_base} --color=${TERMINAL_ENV_FZF_COLOR:-bg+:#151b22,bg:#0a0e13,spinner:#707c88,hl:#7cc4e4,fg:#e6ebf0,header:#707c88,info:#707c88,pointer:#7cc4e4,marker:#7cc4e4,prompt:#7cc4e4,hl+:#7cc4e4,border:#28323d,label:#a2acb7}"
   _te_fzf_preview_color=always
 fi
 export FZF_DEFAULT_OPTS="${FZF_DEFAULT_OPTS:-}${TERMINAL_ENV_FZF_OPTS}"
@@ -49,7 +49,7 @@ if (( $+commands[delta] )) && [[ -z ${GIT_PAGER:-} ]]; then
   if [[ ${TERM:-} == dumb || -n ${NO_COLOR:-} ]]; then
     export GIT_PAGER='delta --color-only --no-gitconfig'
   else
-    export GIT_PAGER="delta --dark --line-numbers --navigate --syntax-theme=ansi --plus-style='syntax #12241c' --plus-emph-style='syntax #1b3b2c' --minus-style='syntax #28161a' --minus-emph-style='syntax #442128' --file-style='#e6ebf0 bold' --file-decoration-style='#28323d ul' --hunk-header-style='file line-number syntax' --hunk-header-decoration-style='#28323d ul' --line-numbers-left-style='#707c88' --line-numbers-right-style='#707c88' --line-numbers-minus-style='#e07880' --line-numbers-plus-style='#8bb594' --line-numbers-zero-style='#707c88'"
+    export GIT_PAGER="${TERMINAL_ENV_DELTA_PAGER:-delta --dark --line-numbers --navigate --syntax-theme=ansi --plus-style='syntax #12241c' --plus-emph-style='syntax #1b3b2c' --minus-style='syntax #28161a' --minus-emph-style='syntax #442128' --file-style='#e6ebf0 bold' --file-decoration-style='#28323d ul' --hunk-header-style='file line-number syntax' --hunk-header-decoration-style='#28323d ul' --line-numbers-left-style='#707c88' --line-numbers-right-style='#707c88' --line-numbers-minus-style='#e07880' --line-numbers-plus-style='#8bb594' --line-numbers-zero-style='#707c88'}"
   fi
 fi
 
@@ -70,7 +70,7 @@ alias ....='cd ../../..'
 
 if (( $+commands[eza] )); then
   export EZA_ICONS_AUTO=1
-  export EZA_COLORS='di=1;38;2;124;196;228:ln=38;2;162;172;183:ex=1;38;2;230;235;240:da=38;2;112;124;136:sn=38;2;112;124;136:uu=38;2;214;168;95:gu=38;2;214;168;95:ur=38;2;162;172;183:uw=38;2;214;168;95:ux=1;38;2;230;235;240:gr=38;2;112;124;136:gw=38;2;214;168;95:gx=1;38;2;230;235;240:tr=38;2;230;235;240:tw=38;2;214;168;95:tx=1;38;2;230;235;240:fi=38;2;230;235;240'
+  export EZA_COLORS="${TERMINAL_ENV_EZA_COLORS:-di=1;38;2;124;196;228:ln=38;2;162;172;183:ex=1;38;2;230;235;240:da=38;2;112;124;136:sn=38;2;112;124;136:uu=38;2;214;168;95:gu=38;2;214;168;95:ur=38;2;162;172;183:uw=38;2;214;168;95:ux=1;38;2;230;235;240:gr=38;2;112;124;136:gw=38;2;214;168;95:gx=1;38;2;230;235;240:tr=38;2;230;235;240:tw=38;2;214;168;95:tx=1;38;2;230;235;240:fi=38;2;230;235;240}"
   if [[ ${TERM:-} == dumb || -n ${NO_COLOR:-} ]]; then
     _terminal_env_eza_color=never
   else

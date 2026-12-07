@@ -10,6 +10,25 @@ TE_UI_SUCCESS='#8BB594'
 TE_UI_COLOR=0
 TE_UI_WIDTH=80
 
+te_ui_load_theme() {
+  local theme_file="${XDG_CONFIG_HOME:-$HOME/.config}/terminal-env/theme.json"
+  [[ -r $theme_file ]] || return 0
+  local k v
+  while IFS=$'\t' read -r k v; do
+    [[ $v =~ ^#[0-9A-Fa-f]{6}$ ]] || continue
+    case "$k" in
+      text) TE_UI_TEXT=$v ;;
+      soft) TE_UI_SOFT=$v ;;
+      muted) TE_UI_MUTED=$v ;;
+      accent) TE_UI_ACCENT=$v ;;
+      warning) TE_UI_WARNING=$v ;;
+      danger) TE_UI_DANGER=$v ;;
+      success) TE_UI_SUCCESS=$v ;;
+    esac
+  done < <(awk -F'"' '/"[^"]+"[[:space:]]*:[[:space:]]*"#[0-9A-Fa-f]+"/ { print $2 "\t" $4 }' "$theme_file" 2>/dev/null)
+}
+te_ui_load_theme
+
 te_ui_clean_text() {
   local s=${1-}
   if [[ $s == *$'\033'* ]]; then

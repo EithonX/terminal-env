@@ -66,6 +66,8 @@ terminal deps status
 terminal context
 terminal backup
 terminal rollback --dry-run
+terminal theme list
+terminal theme alabaster-slate
 terminal keys
 ```
 

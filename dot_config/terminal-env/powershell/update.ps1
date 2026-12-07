@@ -137,6 +137,11 @@ try {
     $fragDir=Join-Path $env:LOCALAPPDATA 'Microsoft\Windows Terminal\Fragments\terminal-env'
     New-Item -ItemType Directory -Force $fragDir | Out-Null
     Copy-Item -LiteralPath (Join-Path $source 'dot_config\windows-terminal\terminal-env.json') -Destination (Join-Path $fragDir 'terminal-env.json') -Force
+    if(Test-Path -LiteralPath (Join-Path $state 'theme') -PathType Leaf){
+        $savedTheme=(Get-Content -LiteralPath (Join-Path $state 'theme') -Raw -ErrorAction SilentlyContinue).Trim()
+        $themeScript=Join-Path $HOME '.config\terminal-env\powershell\theme.ps1'
+        if($savedTheme -and (Test-Path -LiteralPath $themeScript -PathType Leaf)){ try { & $themeScript $savedTheme '--quiet' } catch {} }
+    }
     $doctorPath=Join-Path $HOME '.config\terminal-env\powershell\doctor.ps1'
     if(Test-Path -LiteralPath $doctorPath){
         $global:LASTEXITCODE=0

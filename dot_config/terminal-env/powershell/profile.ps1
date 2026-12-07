@@ -5,61 +5,129 @@ if (-not ($env:PATH -split [IO.Path]::PathSeparator | Where-Object { $_ -eq $loc
 try { $utf8=[Text.UTF8Encoding]::new($false); [Console]::InputEncoding=$utf8; [Console]::OutputEncoding=$utf8; $global:OutputEncoding=$utf8 } catch {}
 $terminalEnvPlain = [bool]($env:NO_COLOR -or $env:TERM -eq 'dumb')
 
-try {
-    if ($terminalEnvPlain) {
-        $PSStyle.FileInfo.Directory = ''
-        $PSStyle.FileInfo.SymbolicLink = ''
-        $PSStyle.FileInfo.Executable = ''
-        foreach ($ext in '.zip','.7z','.tar','.gz','.tgz','.rar','.ps1','.psm1','.psd1','.json','.toml','.yaml','.yml','.md') { $PSStyle.FileInfo.Extension[$ext] = '' }
-    } else {
-        $PSStyle.FileInfo.Directory = $PSStyle.Foreground.FromRgb(124, 196, 228) + $PSStyle.Bold
-        $PSStyle.FileInfo.SymbolicLink = $PSStyle.Foreground.FromRgb(162, 172, 183)
-        $PSStyle.FileInfo.Executable = $PSStyle.Foreground.FromRgb(230, 235, 240) + $PSStyle.Bold
-        foreach ($ext in '.zip','.7z','.tar','.gz','.tgz','.rar') { $PSStyle.FileInfo.Extension[$ext] = $PSStyle.Foreground.FromRgb(162, 172, 183) }
-        foreach ($ext in '.ps1','.psm1','.psd1','.json','.toml','.yaml','.yml','.md') { $PSStyle.FileInfo.Extension[$ext] = $PSStyle.Foreground.FromRgb(162, 172, 183) }
+function global:Get-TerminalEnvThemeTokens {
+    $tokens = @{
+        name = 'obsidian-slate'; appearance = 'dark'
+        bg = '#0A0E13'; surface = '#151B22'; surface_active = '#1B232D'; line = '#28323D'
+        text = '#E6EBF0'; soft = '#A2ACB7'; muted = '#707C88'
+        accent = '#7CC4E4'; warning = '#D6A85F'; danger = '#E07880'; success = '#8BB594'
+        diff_plus_bg = '#12241C'; diff_plus_emph = '#1B3B2C'; diff_minus_bg = '#28161A'; diff_minus_emph = '#442128'
     }
-} catch {}
+    $stateThemeFile = Join-Path $HOME '.local\state\terminal-env\theme'
+    if (Test-Path -LiteralPath $stateThemeFile -PathType Leaf) {
+        try {
+            $savedName = (Get-Content -LiteralPath $stateThemeFile -Raw -ErrorAction Stop).Trim()
+            if ($savedName) { $tokens.name = $savedName }
+        } catch {}
+    }
+    $catalogPath = Join-Path $HOME ".config\terminal-env\themes\$($tokens.name).json"
+    $fallbackPath = Join-Path $HOME '.config\terminal-env\theme.json'
+    $loadPath = if (Test-Path -LiteralPath $catalogPath -PathType Leaf) { $catalogPath } elseif (Test-Path -LiteralPath $fallbackPath -PathType Leaf) { $fallbackPath } else { '' }
+    if ($loadPath) {
+        try {
+            $loaded = Get-Content -LiteralPath $loadPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+            foreach ($k in @($tokens.Keys)) {
+                if ($loaded.PSObject.Properties.Name -contains $k -and $loaded.$k) { $tokens[$k] = [string]$loaded.$k }
+            }
+        } catch {}
+    }
+    return $tokens
+}
+
+function global:ConvertFrom-TerminalEnvHexRgb([string]$Hex) {
+    $h = $Hex.TrimStart('#')
+    return @([Convert]::ToInt32($h.Substring(0,2),16), [Convert]::ToInt32($h.Substring(2,2),16), [Convert]::ToInt32($h.Substring(4,2),16))
+}
+
+function global:Invoke-TerminalEnvApplySessionTheme {
+    $plain = [bool]($env:NO_COLOR -or $env:TERM -eq 'dumb')
+    $t = Get-TerminalEnvThemeTokens
+    $env:TERMINAL_ENV_THEME = $t.name
+    $env:TERMINAL_ENV_APPEARANCE = $t.appearance
+    $rgbAccent = ConvertFrom-TerminalEnvHexRgb $t.accent
+    $rgbSoft = ConvertFrom-TerminalEnvHexRgb $t.soft
+    $rgbText = ConvertFrom-TerminalEnvHexRgb $t.text
+    $rgbMuted = ConvertFrom-TerminalEnvHexRgb $t.muted
+    $rgbWarn = ConvertFrom-TerminalEnvHexRgb $t.warning
+    $rgbDanger = ConvertFrom-TerminalEnvHexRgb $t.danger
+    $rgbActive = ConvertFrom-TerminalEnvHexRgb $t.surface_active
+
+    try {
+        if ($plain) {
+            $PSStyle.FileInfo.Directory = ''
+            $PSStyle.FileInfo.SymbolicLink = ''
+            $PSStyle.FileInfo.Executable = ''
+            foreach ($ext in '.zip','.7z','.tar','.gz','.tgz','.rar','.ps1','.psm1','.psd1','.json','.toml','.yaml','.yml','.md') { $PSStyle.FileInfo.Extension[$ext] = '' }
+        } else {
+            $PSStyle.FileInfo.Directory = $PSStyle.Foreground.FromRgb($rgbAccent[0], $rgbAccent[1], $rgbAccent[2]) + $PSStyle.Bold
+            $PSStyle.FileInfo.SymbolicLink = $PSStyle.Foreground.FromRgb($rgbSoft[0], $rgbSoft[1], $rgbSoft[2])
+            $PSStyle.FileInfo.Executable = $PSStyle.Foreground.FromRgb($rgbText[0], $rgbText[1], $rgbText[2]) + $PSStyle.Bold
+            foreach ($ext in '.zip','.7z','.tar','.gz','.tgz','.rar','.ps1','.psm1','.psd1','.json','.toml','.yaml','.yml','.md') {
+                $PSStyle.FileInfo.Extension[$ext] = $PSStyle.Foreground.FromRgb($rgbSoft[0], $rgbSoft[1], $rgbSoft[2])
+            }
+        }
+    } catch {}
+
+    if (Get-Module PSReadLine) {
+        try {
+            if ($plain) {
+                Set-PSReadLineOption -Colors @{
+                    Default = $PSStyle.Reset; Comment = $PSStyle.Reset; Keyword = $PSStyle.Reset; String = $PSStyle.Reset; Operator = $PSStyle.Reset; Variable = $PSStyle.Reset
+                    Command = $PSStyle.Reset; Parameter = $PSStyle.Reset; Type = $PSStyle.Reset; Number = $PSStyle.Reset; Member = $PSStyle.Reset; Emphasis = $PSStyle.Reset; Error = $PSStyle.Reset
+                    ContinuationPrompt = $PSStyle.Reset; InlinePrediction = $PSStyle.Reset; ListPrediction = $PSStyle.Reset; ListPredictionSelected = $PSStyle.Reset
+                }
+            } else {
+                $fgText = $PSStyle.Foreground.FromRgb($rgbText[0], $rgbText[1], $rgbText[2])
+                $fgSoft = $PSStyle.Foreground.FromRgb($rgbSoft[0], $rgbSoft[1], $rgbSoft[2])
+                $fgMuted = $PSStyle.Foreground.FromRgb($rgbMuted[0], $rgbMuted[1], $rgbMuted[2])
+                $fgAccent = $PSStyle.Foreground.FromRgb($rgbAccent[0], $rgbAccent[1], $rgbAccent[2])
+                $fgDanger = $PSStyle.Foreground.FromRgb($rgbDanger[0], $rgbDanger[1], $rgbDanger[2])
+                $bgActive = $PSStyle.Background.FromRgb($rgbActive[0], $rgbActive[1], $rgbActive[2])
+                Set-PSReadLineOption -Colors @{
+                    Default = $fgText; Comment = $fgMuted; Keyword = $fgSoft; String = $fgText; Operator = $fgMuted; Variable = $fgSoft
+                    Command = $fgAccent; Parameter = $fgSoft; Type = $fgSoft; Number = $fgText; Member = $fgSoft; Emphasis = $fgAccent; Error = $fgDanger
+                    ContinuationPrompt = $fgMuted; InlinePrediction = $fgMuted; ListPrediction = $fgSoft; ListPredictionSelected = $bgActive + $fgText
+                }
+            }
+        } catch {}
+    }
+
+    $fzfBase = ' --style=minimal --height=~60% --min-height=10+ --layout=reverse --info=inline-right --no-separator --pointer=› --marker=+'
+    $fzfColor = if ($plain) {
+        ' --no-color'
+    } else {
+        " --color=bg+:$($t.surface.ToLowerInvariant()),bg:$($t.bg.ToLowerInvariant()),spinner:$($t.muted.ToLowerInvariant()),hl:$($t.accent.ToLowerInvariant()),fg:$($t.text.ToLowerInvariant()),header:$($t.muted.ToLowerInvariant()),info:$($t.muted.ToLowerInvariant()),pointer:$($t.accent.ToLowerInvariant()),marker:$($t.accent.ToLowerInvariant()),prompt:$($t.accent.ToLowerInvariant()),hl+:$($t.accent.ToLowerInvariant()),border:$($t.line.ToLowerInvariant()),label:$($t.soft.ToLowerInvariant())"
+    }
+    if ($env:TERMINAL_ENV_FZF_OPTS -and $env:FZF_DEFAULT_OPTS) { $env:FZF_DEFAULT_OPTS = $env:FZF_DEFAULT_OPTS.Replace($env:TERMINAL_ENV_FZF_OPTS, '') }
+    $env:TERMINAL_ENV_FZF_OPTS = $fzfBase + $fzfColor
+    $env:FZF_DEFAULT_OPTS = $env:FZF_DEFAULT_OPTS + $env:TERMINAL_ENV_FZF_OPTS
+
+    $a = $rgbAccent -join ';'; $s = $rgbSoft -join ';'; $tx = $rgbText -join ';'; $m = $rgbMuted -join ';'; $w = $rgbWarn -join ';'
+    $env:EZA_COLORS = "di=1;38;2;${a}:ln=38;2;${s}:ex=1;38;2;${tx}:da=38;2;${m}:sn=38;2;${m}:uu=38;2;${w}:gu=38;2;${w}:ur=38;2;${s}:uw=38;2;${w}:ux=1;38;2;${tx}:gr=38;2;${m}:gw=38;2;${w}:gx=1;38;2;${tx}:tr=38;2;${tx}:tw=38;2;${w}:tx=1;38;2;${tx}:fi=38;2;${tx}"
+
+    if ((Get-Command delta -ErrorAction SilentlyContinue) -and (-not $env:GIT_PAGER -or $env:GIT_PAGER -eq $script:TerminalEnvManagedGitPager)) {
+        if ($plain) {
+            $script:TerminalEnvManagedGitPager = 'delta --color-only --no-gitconfig'
+        } else {
+            $deltaMode = if ($t.appearance -eq 'light') { '--light' } else { '--dark' }
+            $script:TerminalEnvManagedGitPager = "delta $deltaMode --line-numbers --navigate --syntax-theme=ansi --plus-style='syntax $($t.diff_plus_bg.ToLowerInvariant())' --plus-emph-style='syntax $($t.diff_plus_emph.ToLowerInvariant())' --minus-style='syntax $($t.diff_minus_bg.ToLowerInvariant())' --minus-emph-style='syntax $($t.diff_minus_emph.ToLowerInvariant())' --file-style='$($t.text.ToLowerInvariant()) bold' --file-decoration-style='$($t.line.ToLowerInvariant()) ul' --hunk-header-style='file line-number syntax' --hunk-header-decoration-style='$($t.line.ToLowerInvariant()) ul' --line-numbers-left-style='$($t.muted.ToLowerInvariant())' --line-numbers-right-style='$($t.muted.ToLowerInvariant())' --line-numbers-minus-style='$($t.danger.ToLowerInvariant())' --line-numbers-plus-style='$($t.success.ToLowerInvariant())' --line-numbers-zero-style='$($t.muted.ToLowerInvariant())'"
+        }
+        $env:GIT_PAGER = $script:TerminalEnvManagedGitPager
+    }
+}
 
 if (-not (Get-Module PSReadLine)) {
     try { Import-Module PSReadLine -ErrorAction Stop } catch {}
 }
 if (Get-Module PSReadLine) {
     Set-PSReadLineOption -EditMode Windows -HistorySearchCursorMovesToEnd -BellStyle None
-    try {
-        if ($terminalEnvPlain) {
-            Set-PSReadLineOption -Colors @{
-                Default = $PSStyle.Reset; Comment = $PSStyle.Reset; Keyword = $PSStyle.Reset; String = $PSStyle.Reset; Operator = $PSStyle.Reset; Variable = $PSStyle.Reset
-                Command = $PSStyle.Reset; Parameter = $PSStyle.Reset; Type = $PSStyle.Reset; Number = $PSStyle.Reset; Member = $PSStyle.Reset; Emphasis = $PSStyle.Reset; Error = $PSStyle.Reset
-                ContinuationPrompt = $PSStyle.Reset; InlinePrediction = $PSStyle.Reset; ListPrediction = $PSStyle.Reset; ListPredictionSelected = $PSStyle.Reset
-            }
-        } else {
-            Set-PSReadLineOption -Colors @{
-                Default = $PSStyle.Foreground.FromRgb(230, 235, 240)
-                Comment = $PSStyle.Foreground.FromRgb(112, 124, 136)
-                Keyword = $PSStyle.Foreground.FromRgb(162, 172, 183)
-                String = $PSStyle.Foreground.FromRgb(230, 235, 240)
-                Operator = $PSStyle.Foreground.FromRgb(112, 124, 136)
-                Variable = $PSStyle.Foreground.FromRgb(162, 172, 183)
-                Command = $PSStyle.Foreground.FromRgb(124, 196, 228)
-                Parameter = $PSStyle.Foreground.FromRgb(162, 172, 183)
-                Type = $PSStyle.Foreground.FromRgb(162, 172, 183)
-                Number = $PSStyle.Foreground.FromRgb(230, 235, 240)
-                Member = $PSStyle.Foreground.FromRgb(162, 172, 183)
-                Emphasis = $PSStyle.Foreground.FromRgb(124, 196, 228)
-                Error = $PSStyle.Foreground.FromRgb(224, 120, 128)
-                ContinuationPrompt = $PSStyle.Foreground.FromRgb(112, 124, 136)
-                InlinePrediction = $PSStyle.Foreground.FromRgb(112, 124, 136)
-                ListPrediction = $PSStyle.Foreground.FromRgb(162, 172, 183)
-                ListPredictionSelected = $PSStyle.Background.FromRgb(27, 35, 45) + $PSStyle.Foreground.FromRgb(230, 235, 240)
-            }
-        }
-    } catch {}
     try { Set-PSReadLineOption -PredictionSource HistoryAndPlugin -PredictionViewStyle InlineView } catch { try { Set-PSReadLineOption -PredictionSource History -PredictionViewStyle InlineView } catch {} }
     try { Set-PSReadLineKeyHandler -Key RightArrow -Function ForwardChar } catch {}
     try { Set-PSReadLineKeyHandler -Chord Ctrl+RightArrow -Function ForwardWord } catch {}
     try { Set-PSReadLineKeyHandler -Key UpArrow -Function HistorySearchBackward } catch {}
     try { Set-PSReadLineKeyHandler -Key DownArrow -Function HistorySearchForward } catch {}
 }
+Invoke-TerminalEnvApplySessionTheme
 try { . (Join-Path $PSScriptRoot 'editing.ps1') } catch {}
 function Get-TerminalEnvCachedInitScript {
     param(
@@ -118,12 +186,7 @@ if ($cachedInit) {
 }
 Remove-Variable cachedInit -ErrorAction SilentlyContinue
 
-$fzfTerminalEnvBase = ' --style=minimal --height=~60% --min-height=10+ --layout=reverse --info=inline-right --no-separator --pointer=› --marker=+'
-$fzfTerminalEnvColor = if ($terminalEnvPlain) { ' --no-color' } else { ' --color=bg+:#151b22,bg:#0a0e13,spinner:#707c88,hl:#7cc4e4,fg:#e6ebf0,header:#707c88,info:#707c88,pointer:#7cc4e4,marker:#7cc4e4,prompt:#7cc4e4,hl+:#7cc4e4,border:#28323d,label:#a2acb7' }
-if ($env:TERMINAL_ENV_FZF_OPTS -and $env:FZF_DEFAULT_OPTS) { $env:FZF_DEFAULT_OPTS = $env:FZF_DEFAULT_OPTS.Replace($env:TERMINAL_ENV_FZF_OPTS, '') }
-$env:TERMINAL_ENV_FZF_OPTS = $fzfTerminalEnvBase + $fzfTerminalEnvColor
-$env:FZF_DEFAULT_OPTS = $env:FZF_DEFAULT_OPTS + $env:TERMINAL_ENV_FZF_OPTS
-Remove-Variable fzfTerminalEnvBase, fzfTerminalEnvColor -ErrorAction SilentlyContinue
+# FZF, EZA, and delta colors are configured dynamically by Invoke-TerminalEnvApplySessionTheme above.
 if ((Get-Command fzf -ErrorAction SilentlyContinue) -and (Get-Command fd -ErrorAction SilentlyContinue) -and (Get-Module PSReadLine)) {
     $script:TerminalEnvFzfPreviewColor = if ($terminalEnvPlain) { 'never' } else { 'always' }
     $script:TerminalEnvHasBat = [bool](Get-Command bat -ErrorAction SilentlyContinue)
@@ -157,15 +220,7 @@ if ((Get-Command fzf -ErrorAction SilentlyContinue) -and (Get-Command fd -ErrorA
 }
 $env:BAT_THEME = 'ansi'
 $env:BAT_STYLE = 'numbers,changes,header'
-if ((Get-Command delta -ErrorAction SilentlyContinue) -and -not $env:GIT_PAGER) {
-    if ($terminalEnvPlain) {
-        $env:GIT_PAGER = 'delta --color-only --no-gitconfig'
-    } else {
-        $env:GIT_PAGER = "delta --dark --line-numbers --navigate --syntax-theme=ansi --plus-style='syntax #12241c' --plus-emph-style='syntax #1b3b2c' --minus-style='syntax #28161a' --minus-emph-style='syntax #442128' --file-style='#e6ebf0 bold' --file-decoration-style='#28323d ul' --hunk-header-style='file line-number syntax' --hunk-header-decoration-style='#28323d ul' --line-numbers-left-style='#707c88' --line-numbers-right-style='#707c88' --line-numbers-minus-style='#e07880' --line-numbers-plus-style='#8bb594' --line-numbers-zero-style='#707c88'"
-    }
-}
 $env:EZA_ICONS_AUTO = '1'
-$env:EZA_COLORS = 'di=1;38;2;124;196;228:ln=38;2;162;172;183:ex=1;38;2;230;235;240:da=38;2;112;124;136:sn=38;2;112;124;136:uu=38;2;214;168;95:gu=38;2;214;168;95:ur=38;2;162;172;183:uw=38;2;214;168;95:ux=1;38;2;230;235;240:gr=38;2;112;124;136:gw=38;2;214;168;95:gx=1;38;2;230;235;240:tr=38;2;230;235;240:tw=38;2;214;168;95:tx=1;38;2;230;235;240:fi=38;2;230;235;240'
 $terminalEnvEzaColor = if ($terminalEnvPlain) { 'never' } else { 'auto' }
 function l { if (Get-Command eza -ErrorAction SilentlyContinue) { eza --icons=auto --group-directories-first "--color=$terminalEnvEzaColor" @args } else { Get-ChildItem @args } }
 function la { if (Get-Command eza -ErrorAction SilentlyContinue) { eza -a --icons=auto --group-directories-first "--color=$terminalEnvEzaColor" @args } else { Get-ChildItem -Force @args } }
@@ -180,6 +235,7 @@ function terminal-update { & (Join-Path $HOME '.config\terminal-env\powershell\u
 function terminal-rollback { & (Join-Path $HOME '.config\terminal-env\powershell\rollback.ps1') @args }
 function terminal-backup { & (Join-Path $HOME '.config\terminal-env\powershell\backup.ps1') @args }
 function terminal-deps { & (Join-Path $HOME '.config\terminal-env\powershell\deps.ps1') @args }
+function terminal-theme { & (Join-Path $HOME '.config\terminal-env\powershell\theme.ps1') @args }
 $terminalCommandScript = Join-Path $HOME '.config\terminal-env\powershell\terminal.ps1'
 if (Test-Path -LiteralPath $terminalCommandScript) {
     try { . $terminalCommandScript } catch {}

@@ -177,4 +177,19 @@ if ghostty.get("split-divider-color") != EXPECTED["line"].lower():
 if "font-feature = calt" not in (ROOT / "dot_config/ghostty/config.tmpl").read_text(encoding="utf-8"):
     fail("Ghostty does not enable Monaspace texture healing (calt)")
 
+themes_dir = ROOT / "dot_config/terminal-env/themes"
+theme_files = sorted(themes_dir.glob("*.json"))
+assert [p.stem for p in theme_files] == ["alabaster-slate", "carbon-amber", "nordic-ink", "obsidian-slate"], [p.stem for p in theme_files]
+omp_palettes = omp.get("palettes", {}).get("list", {})
+for tf in theme_files:
+    tdata = json.loads(tf.read_text(encoding="utf-8"))
+    assert tdata.get("name") == tf.stem
+    assert tdata.get("appearance") in {"dark", "light"}
+    for role in EXPECTED:
+        val = tdata.get(role, "")
+        assert isinstance(val, str) and len(val) == 7 and val.startswith("#"), f"{tf.name} bad {role}: {val}"
+    assert omp_palettes.get(tf.stem) == {k: tdata[k] for k in EXPECTED}, f"OMP palette drift for {tf.stem}"
+    if tf.stem == "obsidian-slate":
+        assert {k: tdata[k] for k in EXPECTED} == EXPECTED
+
 print("visual foundation: PASS")

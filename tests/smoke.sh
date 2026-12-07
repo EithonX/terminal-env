@@ -16,7 +16,7 @@ cli_home=$(mktemp -d)
 trap 'rm -rf "$cli_home"' EXIT
 mkdir -p "$cli_home/.local/share/terminal-env/source"
 cp "$ROOT/versions.env" "$cli_home/.local/share/terminal-env/source/versions.env"
-for cmd in terminal-backup terminal-context terminal-deps terminal-doctor terminal-rollback terminal-update; do
+for cmd in terminal-backup terminal-context terminal-deps terminal-doctor terminal-rollback terminal-theme terminal-update; do
   HOME="$cli_home" bash "$ROOT/dot_local/bin/executable_$cmd" --help >/dev/null 2>&1 || bad "$cmd --help"
   if HOME="$cli_home" bash "$ROOT/dot_local/bin/executable_$cmd" --terminal-env-invalid-option >/dev/null 2>&1; then bad "$cmd accepts unknown options"; fi
 done
@@ -66,7 +66,7 @@ fi
 
 if (( source_only )); then
   [[ -r "$ROOT/versions.env" ]] || bad 'versions.env missing'
-  for helper in terminal terminal-backup terminal-context terminal-deps terminal-doctor terminal-rollback terminal-update; do
+  for helper in terminal terminal-backup terminal-context terminal-deps terminal-doctor terminal-rollback terminal-theme terminal-update; do
     [[ -f "$ROOT/dot_local/bin/executable_$helper" ]] || bad "missing helper: $helper"
   done
   exit "$fail"
@@ -83,6 +83,7 @@ python3 "$ROOT/tests/rollback_output.py" >/dev/null || bad 'rollback output beha
 python3 "$ROOT/tests/installer_output.py" >/dev/null || bad 'installer output behavior'
 python3 "$ROOT/tests/uninstall_output.py" >/dev/null || bad 'uninstall output behavior'
 python3 "$ROOT/tests/terminal_cli.py" >/dev/null || bad 'unified terminal CLI behavior'
+python3 "$ROOT/tests/theme_output.py" >/dev/null || bad 'theme switcher behavior'
 python3 "$ROOT/tests/docs_quality.py" >/dev/null || bad 'documentation quality'
 ROOT_FOR_PY="$ROOT" python3 - <<'PY' || bad 'configuration invariants'
 import json, os, pathlib, re
@@ -108,6 +109,7 @@ assert [p.name for p in helpers] == [
     'executable_terminal-deps',
     'executable_terminal-doctor',
     'executable_terminal-rollback',
+    'executable_terminal-theme',
     'executable_terminal-update',
 ]
 for p in helpers:
@@ -154,7 +156,7 @@ keys=(r/'dot_config/zsh/conf.d/70-keybindings.zsh').read_text()
 for seq,widget in (("^[[C","forward-char"),("^[OC","forward-char"),("^[[D","backward-char"),("^[OD","backward-char"),("^[[1;5C","forward-word"),("^[[1;5D","backward-word")):
     assert f"bindkey '{seq}' {widget}" in keys
 prompt=(r/'dot_config/zsh/conf.d/90-prompt.zsh').read_text()
-assert 'EUID == 0' in prompt and 'ROOT' not in prompt and '%F{#e07880}#%f' in prompt
+assert 'EUID == 0' in prompt and 'ROOT' not in prompt and '#e07880' in prompt and '#%f' in prompt
 psprofile=(r/'dot_config/terminal-env/powershell/profile.ps1').read_text()
 assert 'RightArrow -Function ForwardChar' in psprofile
 assert 'Ctrl+RightArrow -Function ForwardWord' in psprofile

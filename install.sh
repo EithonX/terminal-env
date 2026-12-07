@@ -110,6 +110,7 @@ MANAGED_TARGETS=(
   "$HOME/.local/bin/terminal-backup"
   "$HOME/.local/bin/terminal-deps"
   "$HOME/.local/bin/terminal-context"
+  "$HOME/.local/bin/terminal-theme"
   "$HOME/.local/bin/deja"
 )
 
@@ -121,6 +122,7 @@ HELPER_TARGETS=(
   "$HOME/.local/bin/terminal-backup"
   "$HOME/.local/bin/terminal-deps"
   "$HOME/.local/bin/terminal-context"
+  "$HOME/.local/bin/terminal-theme"
 )
 
 canonical_dir(){ (cd -- "$1" 2>/dev/null && pwd -P) || return 1; }
@@ -345,6 +347,10 @@ EOF2
   fi
 
   if [[ $PROFILE != minimal ]]; then run_install_child env PROFILE="$PROFILE" bash "$SOURCE/scripts/build-zsh-plugins.sh"; fi
+  if [[ -r "$STATE/theme" && -x "$HOME/.local/bin/terminal-theme" ]]; then
+    saved_theme=$(tr -d '[:space:]' < "$STATE/theme" 2>/dev/null || true)
+    [[ -n $saved_theme ]] && "$HOME/.local/bin/terminal-theme" "$saved_theme" --quiet || true
+  fi
 
   # Early development builds managed Deja. When upgrading through a full installer run,
   # retire only the binary/daemon proven to have been activated by this project;

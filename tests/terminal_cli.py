@@ -28,6 +28,7 @@ help_contracts = {
     'context': ('Usage: terminal context [options]', 'terminal-context [options]'),
     'backup': ('Usage: terminal backup [options]', 'terminal-backup [options]'),
     'rollback': ('Usage: terminal rollback [options]', 'terminal-rollback [options]'),
+    'theme': ('Usage: terminal theme [status|list|set <name>|<name>] [options]', 'terminal-theme [status|list|set <name>|<name>] [options]'),
 }
 for name, (primary, compatibility) in help_contracts.items():
     result = subprocess.run(
@@ -53,7 +54,7 @@ with tempfile.TemporaryDirectory(prefix='terminal-env-cli-') as td:
     shutil.copy2(ROOT / 'dot_local/lib/terminal-env/output.sh', lib_dir / 'output.sh')
 
     log = base / 'delegated.log'
-    for name in ('doctor', 'update', 'deps', 'context', 'backup', 'rollback'):
+    for name in ('doctor', 'update', 'deps', 'context', 'backup', 'rollback', 'theme'):
         helper = bin_dir / f'terminal-{name}'
         helper.write_text(f'''#!/usr/bin/env bash\nprintf '%s\\n' "{name}|$*" > "$TERMINAL_TEST_LOG"\nexit "${{TERMINAL_TEST_EXIT:-0}}"\n''')
         helper.chmod(0o755)
@@ -62,7 +63,7 @@ with tempfile.TemporaryDirectory(prefix='terminal-env-cli-') as td:
     help_result = run(command, home, '--help', extra_env=env)
     assert help_result.returncode == 0
     assert help_result.stdout.startswith('Terminal Environment\n\nUsage\n')
-    for token in ('doctor', 'update', 'deps', 'context', 'backup', 'rollback', 'keys', 'version'):
+    for token in ('doctor', 'update', 'deps', 'context', 'backup', 'rollback', 'theme', 'keys', 'version'):
         assert token in help_result.stdout
     assert 'PASS' not in help_result.stdout and '🚀' not in help_result.stdout
 

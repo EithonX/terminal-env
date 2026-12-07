@@ -53,10 +53,16 @@ function set_poshcontext() {
 }
 function _terminal_env_render_fallback_prompt() {
   set_poshcontext
+  local c_soft="${TERMINAL_ENV_COLOR_SOFT:-#a2acb7}"
+  local c_muted="${TERMINAL_ENV_COLOR_MUTED:-#707c88}"
+  local c_accent="${TERMINAL_ENV_COLOR_ACCENT:-#7cc4e4}"
+  local c_warning="${TERMINAL_ENV_COLOR_WARNING:-#d6a85f}"
+  local c_danger="${TERMINAL_ENV_COLOR_DANGER:-#e07880}"
+  local c_text="${TERMINAL_ENV_COLOR_TEXT:-#e6ebf0}"
   local host_plain='' host_rich='' marker project project_part='' jobs_plain='' jobs_rich=''
   if [[ -n ${SSH_CONNECTION:-}${SSH_TTY:-} ]]; then
     host_plain='%m  '
-    host_rich='%F{#a2acb7}%m%f  '
+    host_rich="%F{${c_soft}}%m%f  "
   fi
   if (( EUID == 0 )); then marker='#'; else marker='❯'; fi
   project=${TERMINAL_ENV_PROJECT_CONTEXT:-}
@@ -64,7 +70,7 @@ function _terminal_env_render_fallback_prompt() {
   if [[ -n $project ]]; then project_part="  $project"; fi
   if [[ -n ${TERMINAL_ENV_JOBS:-} ]]; then
     jobs_plain="  &${TERMINAL_ENV_JOBS}"
-    jobs_rich="  %F{#a2acb7}&${TERMINAL_ENV_JOBS}%f"
+    jobs_rich="  %F{${c_soft}}&${TERMINAL_ENV_JOBS}%f"
   fi
   if [[ ${TERM:-} == dumb || -n ${NO_COLOR:-} ]]; then
     PROMPT="${host_plain}%~${project_part}${jobs_plain} │ ${marker} "
@@ -72,15 +78,15 @@ function _terminal_env_render_fallback_prompt() {
   fi
   if [[ -n $project_part ]]; then
     if [[ ${TERMINAL_ENV_PROJECT_CONTEXT_STATE:-normal} == warning ]]; then
-      project_part="%F{#d6a85f}${project_part}%f"
+      project_part="%F{${c_warning}}${project_part}%f"
     else
-      project_part="%F{#707c88}${project_part}%f"
+      project_part="%F{${c_muted}}${project_part}%f"
     fi
   fi
   if (( EUID == 0 )); then
-    PROMPT="${host_rich}%F{#7cc4e4}%~%f${project_part}${jobs_rich} %F{#707c88}│%f %F{#e07880}#%f "
+    PROMPT="${host_rich}%F{${c_accent}}%~%f${project_part}${jobs_rich} %F{${c_muted}}│%f %F{${c_danger}}#%f "
   else
-    PROMPT="${host_rich}%F{#7cc4e4}%~%f${project_part}${jobs_rich} %F{#707c88}│%f %F{#e6ebf0}❯%f "
+    PROMPT="${host_rich}%F{${c_accent}}%~%f${project_part}${jobs_rich} %F{${c_muted}}│%f %F{${c_text}}❯%f "
   fi
 }
 function _terminal_env_enable_fallback_prompt() {

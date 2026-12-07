@@ -36,7 +36,7 @@ if [[ -r $_autosuggest_plugin ]]; then
   if [[ -n ${NO_COLOR:-} ]]; then
     ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='dim'
   else
-    ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=#707c88'
+    ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE="fg=${TERMINAL_ENV_COLOR_MUTED:-#707c88}"
   fi
   ZSH_AUTOSUGGEST_BUFFER_MAX_SIZE=512
   source "$_autosuggest_plugin"

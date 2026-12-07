@@ -184,6 +184,10 @@ run_progress git -C "$SOURCE" merge --ff-only "$latest"
 run_progress bash "$SOURCE/tests/smoke.sh" --source-only
 run_progress chezmoi --source "$SOURCE" --config "$CONFIG" apply --force
 run_progress env PROFILE="$managed_profile" SYNC_PLUGINS=0 bash "$SOURCE/scripts/build-zsh-plugins.sh"
+if [[ -r "$STATE/theme" && -x "$HOME/.local/bin/terminal-theme" ]]; then
+  saved_theme=$(tr -d '[:space:]' < "$STATE/theme" 2>/dev/null || true)
+  [[ -n $saved_theme ]] && "$HOME/.local/bin/terminal-theme" "$saved_theme" --quiet || true
+fi
 terminal-doctor --quick --quiet
 printf '%s\n' "$old" > "$STATE/previous-commit"
 if (( deps_changed )); then

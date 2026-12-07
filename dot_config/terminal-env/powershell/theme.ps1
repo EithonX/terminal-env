@@ -1,0 +1,250 @@
+$Action='status'
+$ActionSet=$false
+$Target=''
+$Format='human'
+$Color='auto'
+$Quiet=$false
+
+function Show-Usage {
+    Write-Output @'
+Usage: terminal theme [status|list|set <name>|<name>] [options]
+       terminal-theme [status|list|set <name>|<name>] [options]
+
+Actions:
+  status                   Show the active theme and palette summary.
+  list                     List all installed themes.
+  <name>, set <name>       Apply a theme across managed terminal surfaces.
+
+Options:
+  --format human|plain|json
+  --color auto|always|never
+  --quiet                  Print no result output.
+  -h, --help               Show this help.
+'@
+}
+
+for($i=0;$i -lt $args.Count;$i++){
+    $arg=[string]$args[$i]
+    if($arg -in @('-h','--help','-?')){Show-Usage;exit 0}
+    if($arg -in @('--quiet','-Quiet')){$Quiet=$true;continue}
+    if($arg -in @('--format','-Format')){if($i+1 -ge $args.Count){throw "Missing value for $arg."};$i++;$Format=[string]$args[$i];continue}
+    if($arg -like '--format=*'){$Format=$arg.Substring(9);continue}
+    if($arg -in @('--color','-Color')){if($i+1 -ge $args.Count){throw "Missing value for $arg."};$i++;$Color=[string]$args[$i];continue}
+    if($arg -like '--color=*'){$Color=$arg.Substring(8);continue}
+    if($arg.StartsWith('-')){throw "Unknown option: $arg`nUsage: terminal theme [status|list|set <name>|<name>] [options]"}
+    if($arg -in @('status','list')){
+        if($ActionSet){throw "Unexpected argument: $arg"}
+        $Action=$arg;$ActionSet=$true;continue
+    }
+    if($arg -eq 'set'){
+        if($ActionSet){throw "Unexpected argument: $arg"}
+        if($i+1 -ge $args.Count){throw 'Missing theme name for set.'}
+        $i++;$Action='set';$Target=[string]$args[$i];$ActionSet=$true;continue
+    }
+    if($ActionSet){throw "Unexpected argument: $arg"}
+    $Action='set';$Target=$arg;$ActionSet=$true
+}
+$Format=$Format.ToLowerInvariant();$Color=$Color.ToLowerInvariant()
+if($Format -notin @('human','plain','json')){throw "Invalid format: $Format"}
+if($Color -notin @('auto','always','never')){throw "Invalid color mode: $Color"}
+
+. (Join-Path $PSScriptRoot 'output.ps1')
+Initialize-TerminalEnvUI -Format $Format -ColorMode $Color
+$ErrorActionPreference='Stop'
+
+$configRoot=Join-Path $HOME '.config'
+$state=Join-Path $HOME '.local\state\terminal-env'
+$themesDir=Join-Path $configRoot 'terminal-env\themes'
+if(-not(Test-Path -LiteralPath $themesDir -PathType Container)){
+    $sourceThemes=Join-Path $HOME '.local\share\terminal-env\source\dot_config\terminal-env\themes'
+    if(Test-Path -LiteralPath $sourceThemes -PathType Container){$themesDir=$sourceThemes}
+}
+
+function Get-ActiveThemeName {
+    $themeState=Join-Path $state 'theme'
+    if(Test-Path -LiteralPath $themeState -PathType Leaf){
+        $saved=([string](Get-Content -LiteralPath $themeState -Raw -ErrorAction SilentlyContinue)).Trim()
+        if($saved){return $saved}
+    }
+    return 'obsidian-slate'
+}
+
+function Get-ThemeCatalog {
+    if(-not(Test-Path -LiteralPath $themesDir -PathType Container)){return @()}
+    $items=@()
+    foreach($file in @(Get-ChildItem -LiteralPath $themesDir -File -Filter '*.json' -ErrorAction SilentlyContinue | Sort-Object Name)){
+        try {
+            $data=Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json -ErrorAction Stop
+            $items += $data
+        } catch {}
+    }
+    return @($items)
+}
+
+function Write-AtomicFile([string]$Path,[string]$Content) {
+    $parent=Split-Path -Parent $Path
+    if($parent){New-Item -ItemType Directory -Force -Path $parent | Out-Null}
+    $tmp="$Path.tmp.$PID"
+    Set-Content -LiteralPath $tmp -Value $Content -Encoding utf8NoBOM -NoNewline
+    Move-Item -LiteralPath $tmp -Destination $Path -Force
+}
+
+$active=Get-ActiveThemeName
+
+if($Action -eq 'list'){
+    $catalog=Get-ThemeCatalog
+    if(-not $Quiet){
+        if($Format -eq 'json'){
+            $out=@($catalog | ForEach-Object {
+                [pscustomobject]@{
+                    name=[string]$_.name; label=[string]$_.label; appearance=[string]$_.appearance
+                    active=([string]$_.name -eq $active); description=[string]$_.description
+                }
+            })
+            [pscustomobject]@{command='theme';action='list';active=$active;themes=$out} | ConvertTo-Json -Depth 5 -Compress
+        }elseif($Format -eq 'plain'){
+            foreach($t in $catalog){
+                $isActive=if([string]$t.name -eq $active){1}else{0}
+                Write-Output "theme`t$(Get-TerminalEnvSafeText $t.name)`t$(Get-TerminalEnvSafeText $t.label)`t$(Get-TerminalEnvSafeText $t.appearance)`t$isActive`t$(Get-TerminalEnvSafeText $t.description)"
+            }
+        }else{
+            Write-TerminalEnvTitle themes
+            Write-TerminalEnvSection Available
+            foreach($t in $catalog){
+                if([string]$t.name -eq $active){Write-TerminalEnvRow ([string]$t.name) "active · $($t.appearance) · $($t.description)" accent}
+                else{Write-TerminalEnvRow ([string]$t.name) "$($t.appearance) · $($t.description)"}
+            }
+        }
+    }
+    exit 0
+}
+
+if($Action -eq 'status'){
+    $file=Join-Path $themesDir "$active.json"
+    $label=$active;$appearance='dark';$desc='';$bg='';$accent=''
+    if(Test-Path -LiteralPath $file -PathType Leaf){
+        try {
+            $data=Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
+            $label=[string]$data.label;$appearance=[string]$data.appearance;$desc=[string]$data.description
+            $bg=[string]$data.bg;$accent=[string]$data.accent
+        } catch {}
+    }
+    if(-not $Quiet){
+        if($Format -eq 'json'){
+            [pscustomobject]@{command='theme';action='status';theme=$active;label=$label;appearance=$appearance;description=$desc} | ConvertTo-Json -Compress
+        }elseif($Format -eq 'plain'){
+            Write-Output "theme`tstatus`t$(Get-TerminalEnvSafeText $active)`t$(Get-TerminalEnvSafeText $label)`t$(Get-TerminalEnvSafeText $appearance)"
+        }else{
+            Write-TerminalEnvTitle theme
+            Write-TerminalEnvRow Active "$active ($label)" accent
+            Write-TerminalEnvRow Appearance $appearance
+            if($bg -and $accent){Write-TerminalEnvRow Palette "bg $bg · accent $accent"}
+            if($desc){Write-TerminalEnvMeta $desc}
+        }
+    }
+    exit 0
+}
+
+if($Target -notmatch '^[a-z0-9][a-z0-9-]*$'){throw "Invalid theme name: $Target"}
+$themeFile=Join-Path $themesDir "$Target.json"
+if(-not(Test-Path -LiteralPath $themeFile -PathType Leaf)){
+    throw "Unknown theme: $Target`nRun 'terminal theme list' to view available themes."
+}
+$t=Get-Content -LiteralPath $themeFile -Raw | ConvertFrom-Json
+foreach($role in 'bg','surface','surface_active','line','text','soft','muted','accent','warning','danger','success'){
+    if([string]$t.$role -notmatch '^#[0-9A-Fa-f]{6}$'){throw "Malformed theme manifest: $themeFile"}
+}
+
+$updatedSurfaces=[Collections.Generic.List[string]]::new()
+
+# 1. Semantic tokens (~/.config/terminal-env/theme.json)
+$semantic=[ordered]@{
+    bg=[string]$t.bg; surface=[string]$t.surface; surface_active=[string]$t.surface_active; line=[string]$t.line
+    text=[string]$t.text; soft=[string]$t.soft; muted=[string]$t.muted; accent=[string]$t.accent
+    warning=[string]$t.warning; danger=[string]$t.danger; success=[string]$t.success
+}
+Write-AtomicFile (Join-Path $configRoot 'terminal-env\theme.json') (($semantic | ConvertTo-Json -Depth 3) + "`n")
+$updatedSurfaces.Add('theme.json')
+
+# 2. Atuin theme
+$atuinDir=Join-Path $configRoot 'atuin'
+if(Test-Path -LiteralPath $atuinDir -PathType Container){
+    $atuinToml=@"
+[theme]
+name = "terminal-env"
+parent = "default"
+
+[colors]
+AlertInfo = "$($t.accent)"
+AlertWarn = "$($t.warning)"
+AlertError = "$($t.danger)"
+Annotation = "$($t.muted)"
+Base = "$($t.text)"
+Guidance = "$($t.soft)"
+Important = "$($t.accent)"
+Title = "$($t.text)"
+Muted = "$($t.muted)"
+SyntaxCommand = "$($t.accent)"
+SyntaxFlag = "$($t.soft)"
+SyntaxString = "$($t.text)"
+SyntaxVariable = "$($t.soft)"
+SyntaxOperator = "$($t.muted)"
+SyntaxComment = "$($t.muted)"
+
+"@
+    Write-AtomicFile (Join-Path $atuinDir 'themes\terminal-env.toml') ($atuinToml.Replace("`r`n","`n"))
+    $updatedSurfaces.Add('atuin')
+}
+
+# 3. Windows Terminal fragment (instant hot-reload when installed)
+if($env:LOCALAPPDATA){
+    $fragFile=Join-Path $env:LOCALAPPDATA 'Microsoft\Windows Terminal\Fragments\terminal-env\terminal-env.json'
+    if(Test-Path -LiteralPath $fragFile -PathType Leaf){
+        try {
+            $wt=Get-Content -LiteralPath $fragFile -Raw | ConvertFrom-Json
+            $schemes=@($wt.schemes)
+            if($schemes.Count -gt 0){
+                $s=$schemes[0]
+                $s.background=[string]$t.bg; $s.foreground=[string]$t.text
+                $s.cursorColor=[string]$t.accent; $s.selectionBackground=[string]$t.surface_active
+                $s.black=[string]$t.ansi_0; $s.red=[string]$t.ansi_1; $s.green=[string]$t.ansi_2; $s.yellow=[string]$t.ansi_3
+                $s.blue=[string]$t.ansi_4; $s.purple=[string]$t.ansi_5; $s.cyan=[string]$t.ansi_6; $s.white=[string]$t.ansi_7
+                $s.brightBlack=[string]$t.ansi_8; $s.brightRed=[string]$t.ansi_9; $s.brightGreen=[string]$t.ansi_10; $s.brightYellow=[string]$t.ansi_11
+                $s.brightBlue=[string]$t.ansi_12; $s.brightPurple=[string]$t.ansi_13; $s.brightCyan=[string]$t.ansi_14; $s.brightWhite=[string]$t.ansi_15
+                Write-AtomicFile $fragFile (($wt | ConvertTo-Json -Depth 6) + "`n")
+                $updatedSurfaces.Add('windows-terminal')
+            }
+        } catch {}
+    }
+}
+
+# Persist state and apply live to the current PowerShell session
+New-Item -ItemType Directory -Force -Path $state | Out-Null
+Write-AtomicFile (Join-Path $state 'theme') "$Target"
+$env:TERMINAL_ENV_THEME = $Target
+if(Get-Command Invoke-TerminalEnvApplySessionTheme -ErrorAction SilentlyContinue){
+    try { Invoke-TerminalEnvApplySessionTheme; $updatedSurfaces.Add('powershell') } catch {}
+}
+
+# Refresh output.ps1 palette for our own outcome line
+. (Join-Path $PSScriptRoot 'output.ps1')
+Initialize-TerminalEnvUI -Format $Format -ColorMode $Color
+
+if(-not $Quiet){
+    if($Format -eq 'json'){
+        [pscustomobject]@{
+            command='theme'; action='set'; status='applied'; theme=$Target
+            label=[string]$t.label; appearance=[string]$t.appearance; surfaces=@($updatedSurfaces)
+        } | ConvertTo-Json -Compress
+    }elseif($Format -eq 'plain'){
+        Write-Output "theme`tapplied`t$(Get-TerminalEnvSafeText $Target)`t$(Get-TerminalEnvSafeText $t.label)`t$(Get-TerminalEnvSafeText $t.appearance)"
+    }else{
+        Write-TerminalEnvTitle theme
+        Write-TerminalEnvSection Applied
+        Write-TerminalEnvRow Theme "$Target ($($t.label))" accent
+        Write-TerminalEnvRow Appearance ([string]$t.appearance)
+        Write-TerminalEnvRow Updated ($updatedSurfaces -join ', ')
+        Write-TerminalEnvOutcome success "Theme set · $Target"
+    }
+}
+exit 0

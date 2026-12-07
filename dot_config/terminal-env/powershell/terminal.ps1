@@ -12,6 +12,7 @@ Commands
   context     Explain project context and toolchains
   backup      Create a manual backup
   rollback    Restore a previous managed revision
+  theme       Inspect or switch the active color theme
   keys        Show daily keybindings and shortcuts
   version     Show installed source identity
 
@@ -193,7 +194,7 @@ function Invoke-TerminalEnvCommand {
             Invoke-TerminalEnvDelegatedCommand -Name deps -CommandArgs $rest
             return
         }
-        {$_ -in @('doctor','update','context','backup','rollback')} {
+        {$_ -in @('doctor','update','context','backup','rollback','theme')} {
             Invoke-TerminalEnvDelegatedCommand -Name $command -CommandArgs $rest
             return
         }

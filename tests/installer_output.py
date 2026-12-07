@@ -48,7 +48,7 @@ mkdir -p "$HOME/.local/lib/terminal-env" "$HOME/.config/vivid/themes" "$HOME/.ca
 printf 'changed\n' > "$HOME/.local/lib/terminal-env/output.sh"
 printf 'changed\n' > "$HOME/.config/vivid/themes/terminal-env.yml"
 printf 'changed\n' > "$HOME/.cache/terminal-env/integration"
-for name in terminal terminal-update terminal-rollback terminal-backup terminal-deps terminal-context; do
+for name in terminal terminal-update terminal-rollback terminal-backup terminal-deps terminal-context terminal-theme; do
   cat > "$HOME/.local/bin/$name" <<'HELPER'
 #!/usr/bin/env bash
 exit 0

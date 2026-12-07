@@ -16,6 +16,7 @@ Commands
   context     Explain project context and toolchains
   backup      Create a manual backup
   rollback    Restore a previous managed revision
+  theme       Inspect or switch the active color theme
   keys        Show daily keybindings and shortcuts
   version     Show installed source identity
 
@@ -202,7 +203,7 @@ compact_version(){
 case "$1" in
   -h|--help|help) usage; exit 0 ;;
   -V|--version) compact_version; exit 0 ;;
-  doctor|update|context|backup|rollback)
+  doctor|update|context|backup|rollback|theme)
     command=$1; shift; run_command "$command" "$@" ;;
   deps)
     shift

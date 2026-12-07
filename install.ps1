@@ -690,6 +690,11 @@ try {
             Set-Content -LiteralPath $settings -Value $raw -Encoding utf8NoBOM -NoNewline
         }
     }
+    if(-not $DryRun -and (Test-Path -LiteralPath (Join-Path $State 'theme') -PathType Leaf)){
+        $savedTheme=(Get-Content -LiteralPath (Join-Path $State 'theme') -Raw -ErrorAction SilentlyContinue).Trim()
+        $themeScript=Join-Path $HOME '.config\terminal-env\powershell\theme.ps1'
+        if($savedTheme -and (Test-Path -LiteralPath $themeScript -PathType Leaf)){ try { & $themeScript $savedTheme '--quiet' } catch {} }
+    }
 
     if($DryRun){
         Write-InstallStage Finish

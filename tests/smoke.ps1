@@ -60,7 +60,7 @@ foreach ($file in $unixTextFiles) {
     }
 }
 
-foreach ($relativePath in 'dot_config\terminal-env\powershell\doctor.ps1','dot_config\terminal-env\powershell\deps.ps1','dot_config\terminal-env\powershell\update.ps1','dot_config\terminal-env\powershell\terminal.ps1') {
+foreach ($relativePath in 'dot_config\terminal-env\powershell\doctor.ps1','dot_config\terminal-env\powershell\deps.ps1','dot_config\terminal-env\powershell\update.ps1','dot_config\terminal-env\powershell\terminal.ps1','dot_config\terminal-env\powershell\theme.ps1') {
     $scriptPath = Join-Path $root $relativePath
     $profileCollisions = @($asts[$scriptPath].FindAll({
         param($node)
@@ -98,7 +98,8 @@ foreach ($pair in @(
     @('deps.ps1','terminal-deps'),
     @('doctor.ps1','terminal-doctor'),
     @('rollback.ps1','terminal-rollback'),
-    @('backup.ps1','terminal-backup')
+    @('backup.ps1','terminal-backup'),
+    @('theme.ps1','terminal-theme')
 )) {
     $scriptPath = Join-Path $root ("dot_config\terminal-env\powershell\" + $pair[0])
     & $scriptPath '--help' *> $null
@@ -165,6 +166,32 @@ if($directContextPayload.schema_version -ne 1){throw 'Unified terminal direct-pr
 $missingContextPath=Join-Path ([IO.Path]::GetTempPath()) ("terminal-env-missing-"+[guid]::NewGuid().ToString('N'))
 & $pwshExecutable -NoLogo -NoProfile -File $terminalPath 'context' '--cwd' $missingContextPath '--format' 'json' *> $null
 if($LASTEXITCODE -eq 0){throw 'Unified terminal direct-process failure returned exit code 0'}
+$themeTestHome = Join-Path ([IO.Path]::GetTempPath()) ('terminal-env-theme-' + [guid]::NewGuid().ToString('N'))
+try {
+    New-Item -ItemType Directory -Force -Path (Join-Path $themeTestHome '.config\terminal-env') | Out-Null
+    Copy-Item -LiteralPath (Join-Path $root 'dot_config\terminal-env\themes') -Destination (Join-Path $themeTestHome '.config\terminal-env\themes') -Recurse -Force
+    New-Item -ItemType Directory -Force -Path (Join-Path $themeTestHome '.config\atuin\themes') | Out-Null
+    $wtFragDir = Join-Path $themeTestHome 'Microsoft\Windows Terminal\Fragments\terminal-env'
+    New-Item -ItemType Directory -Force -Path $wtFragDir | Out-Null
+    Copy-Item -LiteralPath (Join-Path $root 'dot_config\windows-terminal\terminal-env.json') -Destination (Join-Path $wtFragDir 'terminal-env.json') -Force
+    $savedThemeHome = $env:HOME; $savedThemeUserProfile = $env:USERPROFILE; $savedThemeLocal = $env:LOCALAPPDATA
+    try {
+        $env:HOME = $themeTestHome; $env:USERPROFILE = $themeTestHome; $env:LOCALAPPDATA = $themeTestHome
+        $themeScript = Join-Path $root 'dot_config\terminal-env\powershell\theme.ps1'
+        $listJson = @(& $pwshExecutable -NoLogo -NoProfile -File $themeScript 'list' '--format=json' '--color=never') -join "`n"
+        $listPayload = $listJson | ConvertFrom-Json
+        if ($LASTEXITCODE -ne 0 -or $listPayload.themes.Count -ne 4) { throw 'PowerShell theme list contract failed' }
+        $setJson = @(& $pwshExecutable -NoLogo -NoProfile -File $themeScript 'alabaster-slate' '--format=json' '--color=never') -join "`n"
+        $setPayload = $setJson | ConvertFrom-Json
+        if ($LASTEXITCODE -ne 0 -or $setPayload.status -ne 'applied' -or $setPayload.appearance -ne 'light') { throw 'PowerShell theme apply contract failed' }
+        $wtUpdated = Get-Content -LiteralPath (Join-Path $wtFragDir 'terminal-env.json') -Raw | ConvertFrom-Json
+        if ($wtUpdated.schemes[0].background -ne '#F6F8FA') { throw 'Windows Terminal fragment did not update to alabaster-slate' }
+    } finally {
+        $env:HOME = $savedThemeHome; $env:USERPROFILE = $savedThemeUserProfile; $env:LOCALAPPDATA = $savedThemeLocal
+    }
+} finally {
+    Remove-Item -LiteralPath $themeTestHome -Recurse -Force -ErrorAction SilentlyContinue
+}
 $profileTerminalFunctions=@($asts[(Join-Path $root 'dot_config\terminal-env\powershell\profile.ps1')].FindAll({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'terminal'},$true))
 if($profileTerminalFunctions.Count -ne 1){throw 'PowerShell profile does not expose unified terminal command'}
 $depsText = Get-Content -LiteralPath (Join-Path $root 'dot_config\terminal-env\powershell\deps.ps1') -Raw

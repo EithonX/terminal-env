@@ -22,6 +22,7 @@ Terminal Environment keeps shell behavior, package installation, and updates sep
 - `terminal rollback` / `terminal-rollback` — return to the previous applied Git revision.
 - `terminal doctor` / `terminal-doctor` — diagnose the installed environment.
 - `terminal context` / `terminal-context` — resolve repository-bounded project toolchain context and provenance.
+- `terminal theme` / `terminal-theme` — inspect and atomically switch curated dark/light palettes across managed terminal surfaces.
 
 ## Bootstrap boundary
 

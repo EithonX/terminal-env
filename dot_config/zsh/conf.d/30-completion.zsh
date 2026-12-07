@@ -48,7 +48,7 @@ if (( $+functions[fzf-tab-complete] )); then
     _te_ft_file='if [[ -d $realpath ]]; then command eza -la --icons=auto --group-directories-first --color=never -- "$realpath" 2>/dev/null || command ls -la -- "$realpath"; else command bat --style=numbers --color=never --line-range=:200 -- "$realpath" 2>/dev/null || command head -n 200 -- "$realpath" 2>/dev/null; fi'
     _te_ft_git='command git log --oneline --graph --decorate --color=never -n 30 -- "$word" 2>/dev/null || command git diff --color=never -- "$word" 2>/dev/null || true'
   else
-    _terminal_env_fzf_tab_flags+=(--color=bg+:#151b22,bg:#0a0e13,spinner:#707c88,hl:#7cc4e4,fg:#e6ebf0,header:#707c88,info:#707c88,pointer:#7cc4e4,marker:#7cc4e4,prompt:#7cc4e4,hl+:#7cc4e4,border:#28323d,label:#a2acb7)
+    _terminal_env_fzf_tab_flags+=(--color="${TERMINAL_ENV_FZF_COLOR:-bg+:#151b22,bg:#0a0e13,spinner:#707c88,hl:#7cc4e4,fg:#e6ebf0,header:#707c88,info:#707c88,pointer:#7cc4e4,marker:#7cc4e4,prompt:#7cc4e4,hl+:#7cc4e4,border:#28323d,label:#a2acb7}")
     _te_ft_dir='command eza -la --icons=auto --group-directories-first --color=always -- "$realpath" 2>/dev/null || command ls -la --color=always -- "$realpath" 2>/dev/null || CLICOLOR_FORCE=1 command ls -la -- "$realpath"'
     _te_ft_file='if [[ -d $realpath ]]; then command eza -la --icons=auto --group-directories-first --color=always -- "$realpath" 2>/dev/null || command ls -la -- "$realpath"; else command bat --style=numbers --color=always --line-range=:200 -- "$realpath" 2>/dev/null || command head -n 200 -- "$realpath" 2>/dev/null; fi'
     _te_ft_git='command git log --oneline --graph --decorate --color=always -n 30 -- "$word" 2>/dev/null || command git diff --color=always -- "$word" 2>/dev/null || true'

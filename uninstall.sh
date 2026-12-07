@@ -152,7 +152,7 @@ fi
 
 managed=(
   .zshenv .config/zsh .config/oh-my-posh .config/atuin .config/ghostty .config/tmux .config/terminal-env .config/vivid/themes/terminal-env.yml
-  .local/bin/terminal .local/bin/terminal-doctor .local/bin/terminal-update .local/bin/terminal-rollback .local/bin/terminal-backup .local/bin/terminal-deps .local/bin/terminal-context .local/lib/terminal-env
+  .local/bin/terminal .local/bin/terminal-doctor .local/bin/terminal-update .local/bin/terminal-rollback .local/bin/terminal-backup .local/bin/terminal-deps .local/bin/terminal-context .local/bin/terminal-theme .local/lib/terminal-env
   .local/bin/oh-my-posh .local/bin/atuin .local/bin/fzf .local/bin/zoxide .local/bin/chezmoi
   .local/share/terminal-env/source .local/share/terminal-env/zsh-plugins .cache/terminal-env
 )
@@ -223,7 +223,7 @@ if (( restored )); then
     [[ -d $old_backup ]] || continue
     rm -rf -- "$old_backup" 2>/dev/null || printf 'Could not remove old transaction backup: %s\n' "$(clean_text "$old_backup")" >&2
   done
-  rm -f -- "$STATE/original-backup" "$STATE/last-install-backup" "$STATE/no-font" "$STATE/compat-links" 2>/dev/null || printf '%s\n' 'Could not clear restore-point state; review the state directory manually.' >&2
+  rm -f -- "$STATE/original-backup" "$STATE/last-install-backup" "$STATE/no-font" "$STATE/compat-links" "$STATE/theme" 2>/dev/null || printf '%s\n' 'Could not clear restore-point state; review the state directory manually.' >&2
 fi
 if [[ -n $orig_shell && -x $orig_shell && ${SHELL:-} != "$orig_shell" ]]; then
   if [[ $EUID -eq 0 ]]; then chsh -s "$orig_shell" "$LOGIN_USER" 2>/dev/null || true
