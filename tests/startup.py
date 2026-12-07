@@ -67,6 +67,26 @@ if ZSH:
                           'source "$TE_ROOT/dot_config/zsh/conf.d/40-tools.zsh"; print -r -- "$FZF_DEFAULT_OPTS"', env)
         assert options.count("--style=minimal") == 1 and "--exact" in options, options
 
+        # Change-driven prompt context caching: repeated prompts avoid re-forking,
+        # while creating/editing a project manifest invalidates immediately.
+        ctx_proj = home / "ctx-proj"
+        ctx_proj.mkdir()
+        ctx_bin = home / ".local/bin"
+        ctx_bin.mkdir(parents=True, exist_ok=True)
+        write_tool(ctx_bin / "terminal-context",
+                   'printf x >> "$HOME/ctx-calls.log"\n'
+                   'if [ -f .nvmrc ]; then printf "normal\\tnode %s\\n" "$(cat .nvmrc)"; else printf "normal\\t\\n"; fi\n')
+        ctx_out = run_zsh(
+            'cd "$HOME/ctx-proj"; source "$TE_ROOT/dot_config/zsh/conf.d/90-prompt.zsh"; '
+            'set_poshcontext; set_poshcontext; '
+            'c1=$(wc -c < "$HOME/ctx-calls.log" | tr -d " "); '
+            'printf "22\\n" > .nvmrc; set_poshcontext; '
+            'c2=$(wc -c < "$HOME/ctx-calls.log" | tr -d " "); '
+            'print -r -- "${c1}|${c2}|${TERMINAL_ENV_PROJECT_CONTEXT}"',
+            env,
+        ).strip()
+        assert ctx_out == "1|2|node 22", ctx_out
+
         write_tool(bin_dir / "gpg-connect-agent", 'printf "%s" "$GPG_TTY" > "$HOME/agent-tty"\n'
                    'while [ ! -e "$HOME/release-agent" ]; do sleep 0.05; done\n'
                    ': > "$HOME/agent-finished"\n')

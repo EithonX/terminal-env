@@ -123,6 +123,10 @@ assert 'xterm-ghostty:RGB' in tmux_cfg and 'default-terminal "tmux-256color"' in
 uninstall_ps=(r/'uninstall.ps1').read_text()
 assert 'Stop-ManagedOhMyPosh' in uninstall_ps
 assert 'Set-WindowsTerminalDefaultProfile' in (r/'install.ps1').read_text()
+opts_zsh=(r/'dot_config/zsh/conf.d/10-options.zsh').read_text()
+assert 'setopt AUTO_CD' in opts_zsh and 'setopt AUTO_PUSHD' in opts_zsh and '-' not in opts_zsh.split('WORDCHARS=')[1]
+comp_zsh=(r/'dot_config/zsh/conf.d/30-completion.zsh').read_text()
+assert 'git-(checkout|switch|diff|log|show|merge|rebase)' in comp_zsh and '(kill|killall|ps)' in comp_zsh
 # Prompt should stay compact, transcript-friendly and one-line.
 assert 'transient_prompt' not in t
 blob = json.dumps(t, ensure_ascii=False)
@@ -241,17 +245,20 @@ if command -v zsh >/dev/null 2>&1; then
   while IFS= read -r -d '' f; do check zsh -n "$f"; done < <(find "$ROOT/dot_config/zsh" -type f -name '*.zsh' -print0)
   ROOT_FOR_ZSH="$ROOT" zsh -dfc '
     source "$ROOT_FOR_ZSH/dot_config/zsh/conf.d/60-prediction.zsh"
+    comp_calls=0
     _zsh_autosuggest_strategy_history() { typeset -g suggestion="H:$1" }
-    _zsh_autosuggest_strategy_completion() { typeset -g suggestion="C:$1" }
+    _zsh_autosuggest_strategy_completion() { comp_calls=$((comp_calls+1)); typeset -g suggestion="C:$1" }
     _zsh_autosuggest_strategy_terminal_env_autosuggest "dock"
-    [[ $suggestion == "H:dock" ]] || exit 11
+    [[ $suggestion == "H:dock" && $comp_calls -eq 0 ]] || exit 11
+    _zsh_autosuggest_strategy_terminal_env_autosuggest "git checkout main"
+    [[ $suggestion == "H:git checkout main" && $comp_calls -eq 0 ]] || exit 12
+    _zsh_autosuggest_strategy_history() { typeset -g suggestion="" }
     _zsh_autosuggest_strategy_terminal_env_autosuggest "cat PRO"
-    [[ $suggestion == "C:cat PRO" ]] || exit 12
-    _zsh_autosuggest_strategy_completion() { typeset -g suggestion="" }
-    _zsh_autosuggest_strategy_terminal_env_autosuggest "docker compose x"
-    [[ $suggestion == "H:docker compose x" ]] || exit 13
+    [[ $suggestion == "C:cat PRO" && $comp_calls -eq 1 ]] || exit 13
+    TERMINAL_ENV_AUTOSUGGEST_COMPLETION=0 _zsh_autosuggest_strategy_terminal_env_autosuggest "cat PRO"
+    [[ -z $suggestion && $comp_calls -eq 1 ]] || exit 14
     _zsh_autosuggest_strategy_terminal_env_autosuggest $'"'"'echo a\necho b'"'"'
-    [[ $suggestion == H:* ]] || exit 14
+    [[ -z $suggestion && $comp_calls -eq 1 ]] || exit 15
   ' || bad 'context-aware autosuggestion strategy'
   ROOT_FOR_ZSH="$ROOT" zsh -dfc '
     export XDG_CACHE_HOME=$(mktemp -d)
@@ -262,6 +269,9 @@ if command -v zsh >/dev/null 2>&1; then
     [[ $FZF_DEFAULT_OPTS == *--style=minimal* ]] || exit 21
     [[ $FZF_DEFAULT_OPTS != *--border=rounded* ]] || exit 22
     [[ $FZF_DEFAULT_OPTS == *--color=bg+:#151b22* ]] || exit 23
+    [[ $FZF_CTRL_T_OPTS == *--preview-window=right,55%,border-left* ]] || exit 24
+    [[ $FZF_ALT_C_OPTS == *--preview-window=right,55%,border-left* ]] || exit 25
+    [[ $LESS == *'-R'* ]] || exit 26
   ' || bad 'fzf visual defaults'
   ROOT_FOR_ZSH="$ROOT" zsh -dfc '
     export XDG_CACHE_HOME=$(mktemp -d)
@@ -271,9 +281,11 @@ if command -v zsh >/dev/null 2>&1; then
     source "$ROOT_FOR_ZSH/dot_config/zsh/conf.d/40-tools.zsh"
     [[ $FZF_DEFAULT_OPTS == *--no-color* ]] || exit 24
     [[ $FZF_DEFAULT_OPTS != *--color=* ]] || exit 25
+    [[ $FZF_CTRL_T_OPTS == *--color=never* && $FZF_CTRL_T_OPTS != *--color=always* ]] || exit 26
+    [[ -z ${MANPAGER:-} ]] || exit 27
     export LS_COLORS=sentinel
     source "$ROOT_FOR_ZSH/dot_config/zsh/conf.d/25-colors.zsh"
-    [[ -z ${LS_COLORS+x} ]] || exit 26
+    [[ -z ${LS_COLORS+x} ]] || exit 28
   ' || bad 'NO_COLOR shell behavior'
   ROOT_FOR_ZSH="$ROOT" zsh -dfc '
     export XDG_CACHE_HOME=$(mktemp -d)

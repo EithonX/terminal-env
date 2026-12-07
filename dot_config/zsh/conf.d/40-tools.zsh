@@ -7,11 +7,26 @@ if [[ -n ${TERMINAL_ENV_FZF_OPTS:-} ]]; then
 fi
 if [[ ${TERM:-} == dumb || -n ${NO_COLOR:-} ]]; then
   export TERMINAL_ENV_FZF_OPTS="${_fzf_terminal_env_base} --no-color"
+  _te_fzf_preview_color=never
 else
   export TERMINAL_ENV_FZF_OPTS="${_fzf_terminal_env_base} --color=bg+:#151b22,bg:#0a0e13,spinner:#707c88,hl:#7cc4e4,fg:#e6ebf0,header:#707c88,info:#707c88,pointer:#7cc4e4,marker:#7cc4e4,prompt:#7cc4e4,hl+:#7cc4e4,border:#28323d,label:#a2acb7"
+  _te_fzf_preview_color=always
 fi
 export FZF_DEFAULT_OPTS="${FZF_DEFAULT_OPTS:-}${TERMINAL_ENV_FZF_OPTS}"
 unset _fzf_terminal_env_base
+
+if (( $+commands[fd] )); then
+  [[ -z ${FZF_DEFAULT_COMMAND:-} ]] && export FZF_DEFAULT_COMMAND='fd --type f --strip-cwd-prefix --hidden --follow --exclude .git'
+  [[ -z ${FZF_CTRL_T_COMMAND:-} ]] && export FZF_CTRL_T_COMMAND="$FZF_DEFAULT_COMMAND"
+  [[ -z ${FZF_ALT_C_COMMAND:-} ]] && export FZF_ALT_C_COMMAND='fd --type d --strip-cwd-prefix --hidden --follow --exclude .git'
+fi
+if [[ -z ${FZF_CTRL_T_OPTS:-} ]]; then
+  export FZF_CTRL_T_OPTS="--preview-window=right,55%,border-left --preview 'if [ -d {} ]; then command eza --tree --level=2 --icons=auto --group-directories-first --color=${_te_fzf_preview_color} -- {} 2>/dev/null || command ls -la -- {}; else command bat --style=numbers --color=${_te_fzf_preview_color} --line-range=:200 -- {} 2>/dev/null || command head -n 200 -- {}; fi'"
+fi
+if [[ -z ${FZF_ALT_C_OPTS:-} ]]; then
+  export FZF_ALT_C_OPTS="--preview-window=right,55%,border-left --preview 'command eza --tree --level=2 --icons=auto --group-directories-first --color=${_te_fzf_preview_color} -- {} 2>/dev/null || command ls -la -- {}'"
+fi
+unset _te_fzf_preview_color
 
 if [[ ${TERM:-} != dumb && -r "$XDG_CACHE_HOME/terminal-env/zsh/fzf.zsh" ]]; then
   source "$XDG_CACHE_HOME/terminal-env/zsh/fzf.zsh"
@@ -25,6 +40,11 @@ elif (( $+commands[zoxide] )); then
 fi
 export BAT_THEME=ansi
 export BAT_STYLE=numbers,changes,header
+[[ -z ${LESS:-} ]] && export LESS='-R -F -X'
+if [[ ${TERM:-} != dumb && -z ${NO_COLOR:-} && -z ${MANPAGER:-} ]] && (( $+commands[bat] )); then
+  export MANPAGER="sh -c 'col -bx | bat -l man -p'"
+  export MANROFFOPT='-c'
+fi
 (( $+commands[delta] )) && export GIT_PAGER=delta
 
 if [[ ${TERM:-} != dumb && -z ${NO_COLOR:-} ]]; then

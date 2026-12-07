@@ -1,11 +1,30 @@
 # Prompt must fail open. --strict resolves the binary through PATH after upgrades.
 zmodload zsh/datetime 2>/dev/null || true
+zmodload -F zsh/stat b:zstat 2>/dev/null || true
 typeset -g _TERMINAL_ENV_CONTEXT_CACHE_KEY=''
 typeset -g _TERMINAL_ENV_CONTEXT_CACHE_AT=0
+typeset -g _TERMINAL_ENV_CONTEXT_FP=''
+
+function _terminal_env_context_fingerprint() {
+  _TERMINAL_ENV_CONTEXT_FP=''
+  (( $+builtins[zstat] )) || return 0
+  local f mtime
+  for f in .nvmrc .node-version .python-version .tool-versions .mise.toml mise.toml package.json pyproject.toml go.work go.mod rust-toolchain rust-toolchain.toml Cargo.toml .git/HEAD; do
+    if [[ -e $f ]] && zstat -A mtime +mtime -- "$f" 2>/dev/null; then
+      _TERMINAL_ENV_CONTEXT_FP+="${f}:${mtime[1]};"
+    fi
+  done
+}
+
 function set_poshcontext() {
-  local key="${PWD}|${PATH}|${VIRTUAL_ENV:-}|${PYENV_VERSION:-}|${RUSTUP_TOOLCHAIN:-}|${GOTOOLCHAIN:-}"
+  _terminal_env_context_fingerprint
+  local key="${PWD}|${PATH}|${VIRTUAL_ENV:-}|${CONDA_PREFIX:-}|${PYENV_VERSION:-}|${RUSTUP_TOOLCHAIN:-}|${GOTOOLCHAIN:-}|${_TERMINAL_ENV_CONTEXT_FP}"
   local now=${EPOCHSECONDS:-0}
-  if [[ $key != $_TERMINAL_ENV_CONTEXT_CACHE_KEY || $now -eq 0 || $(( now - _TERMINAL_ENV_CONTEXT_CACHE_AT )) -ge 5 ]]; then
+  local ttl=${TERMINAL_ENV_CONTEXT_TTL:-}
+  if [[ ! $ttl =~ ^[0-9]+$ ]]; then
+    if (( $+builtins[zstat] )); then ttl=60; else ttl=5; fi
+  fi
+  if [[ $key != $_TERMINAL_ENV_CONTEXT_CACHE_KEY || $now -eq 0 || $(( now - _TERMINAL_ENV_CONTEXT_CACHE_AT )) -ge $ttl ]]; then
     local resolver="$HOME/.local/bin/terminal-context"
     local record state text
     if [[ -x $resolver ]]; then

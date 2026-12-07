@@ -163,7 +163,7 @@ function Stop-ManagedOhMyPosh {
 }
 
 $managed=@(
-    '.config\oh-my-posh','.config\atuin','.config\terminal-env','.local\share\terminal-env',
+    '.config\oh-my-posh','.config\atuin','.config\terminal-env','.local\share\terminal-env','.cache\terminal-env',
     '.local\bin\oh-my-posh.exe','.local\bin\atuin.exe','.local\bin\fzf.exe','.local\bin\zoxide.exe','.local\bin\chezmoi.exe'
 )
 $fragment=Join-Path $env:LOCALAPPDATA 'Microsoft\Windows Terminal\Fragments\terminal-env'

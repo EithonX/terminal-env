@@ -61,19 +61,62 @@ if (Get-Module PSReadLine) {
     try { Set-PSReadLineKeyHandler -Key DownArrow -Function HistorySearchForward } catch {}
 }
 try { . (Join-Path $PSScriptRoot 'editing.ps1') } catch {}
-if (Get-Command atuin -ErrorAction SilentlyContinue) {
+function Get-TerminalEnvCachedInitScript {
+    param(
+        [Parameter(Mandatory=$true)][string]$Name,
+        [Parameter(Mandatory=$true)][string[]]$InitArgs
+    )
+    $cmd = Get-Command $Name -ErrorAction SilentlyContinue
+    if (-not $cmd -or -not $cmd.Source) { return $null }
+    $cacheDir = Join-Path $HOME '.cache\terminal-env\pwsh'
+    $cacheScript = Join-Path $cacheDir "$Name.ps1"
+    $cacheStamp = Join-Path $cacheDir "$Name.stamp"
+    $stamp = ''
     try {
-        $initCode = (& atuin init powershell --disable-up-arrow --disable-ai 2>$null | Out-String)
-        if ($LASTEXITCODE -eq 0 -and $initCode) { Invoke-Expression $initCode }
+        $item = Get-Item -LiteralPath $cmd.Source -ErrorAction Stop
+        $stamp = "$($item.FullName)|$($item.Length)|$($item.LastWriteTimeUtc.Ticks)|$($InitArgs -join ' ')"
+    } catch {}
+    if ($stamp -and (Test-Path -LiteralPath $cacheScript -PathType Leaf) -and (Test-Path -LiteralPath $cacheStamp -PathType Leaf)) {
+        try {
+            if ((Get-Content -LiteralPath $cacheStamp -Raw -ErrorAction Stop).Trim() -ceq $stamp) {
+                return [pscustomobject]@{ Path = $cacheScript; Code = '' }
+            }
+        } catch {}
+    }
+    try {
+        $initCode = (& $cmd.Source @InitArgs 2>$null | Out-String)
+        if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($initCode)) {
+            if ($stamp) {
+                try {
+                    New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
+                    $tmpScript = "$cacheScript.tmp.$PID"
+                    Set-Content -LiteralPath $tmpScript -Value $initCode -Encoding utf8NoBOM -NoNewline
+                    Move-Item -LiteralPath $tmpScript -Destination $cacheScript -Force
+                    Set-Content -LiteralPath $cacheStamp -Value $stamp -Encoding utf8NoBOM -NoNewline
+                    return [pscustomobject]@{ Path = $cacheScript; Code = '' }
+                } catch {}
+            }
+            return [pscustomobject]@{ Path = ''; Code = $initCode }
+        }
+    } catch {}
+    return $null
+}
+
+$cachedInit = Get-TerminalEnvCachedInitScript -Name 'atuin' -InitArgs @('init','powershell','--disable-up-arrow','--disable-ai')
+if ($cachedInit) {
+    try {
+        if ($cachedInit.Path) { . $cachedInit.Path }
+        elseif ($cachedInit.Code) { Invoke-Expression $cachedInit.Code }
     } catch {}
 }
-if (Get-Command zoxide -ErrorAction SilentlyContinue) {
+$cachedInit = Get-TerminalEnvCachedInitScript -Name 'zoxide' -InitArgs @('init','powershell')
+if ($cachedInit) {
     try {
-        $initCode = (& zoxide init powershell 2>$null | Out-String)
-        if ($LASTEXITCODE -eq 0 -and $initCode) { Invoke-Expression $initCode }
+        if ($cachedInit.Path) { . $cachedInit.Path }
+        elseif ($cachedInit.Code) { Invoke-Expression $cachedInit.Code }
     } catch {}
 }
-Remove-Variable initCode -ErrorAction SilentlyContinue
+Remove-Variable cachedInit -ErrorAction SilentlyContinue
 
 $fzfTerminalEnvBase = ' --style=minimal --height=~60% --min-height=10+ --layout=reverse --info=inline-right --no-separator --pointer=› --marker=+'
 $fzfTerminalEnvColor = if ($terminalEnvPlain) { ' --no-color' } else { ' --color=bg+:#151b22,bg:#0a0e13,spinner:#707c88,hl:#7cc4e4,fg:#e6ebf0,header:#707c88,info:#707c88,pointer:#7cc4e4,marker:#7cc4e4,prompt:#7cc4e4,hl+:#7cc4e4,border:#28323d,label:#a2acb7' }
@@ -82,15 +125,30 @@ $env:TERMINAL_ENV_FZF_OPTS = $fzfTerminalEnvBase + $fzfTerminalEnvColor
 $env:FZF_DEFAULT_OPTS = $env:FZF_DEFAULT_OPTS + $env:TERMINAL_ENV_FZF_OPTS
 Remove-Variable fzfTerminalEnvBase, fzfTerminalEnvColor -ErrorAction SilentlyContinue
 if ((Get-Command fzf -ErrorAction SilentlyContinue) -and (Get-Command fd -ErrorAction SilentlyContinue) -and (Get-Module PSReadLine)) {
+    $script:TerminalEnvFzfPreviewColor = if ($terminalEnvPlain) { 'never' } else { 'always' }
+    $script:TerminalEnvHasBat = [bool](Get-Command bat -ErrorAction SilentlyContinue)
+    $script:TerminalEnvHasEza = [bool](Get-Command eza -ErrorAction SilentlyContinue)
     try { Set-PSReadLineKeyHandler -Chord Ctrl+t -ScriptBlock {
-        $picked = (& fd --type f --hidden --exclude .git 2>$null | & fzf)
+        $fzfArgs = @()
+        if ($script:TerminalEnvHasBat) {
+            $fzfArgs += '--preview-window=right,55%,border-left'
+            $fzfArgs += '--preview'
+            $fzfArgs += "bat --style=numbers --color=$($script:TerminalEnvFzfPreviewColor) --line-range=:200 -- {}"
+        }
+        $picked = (& fd --type f --hidden --exclude .git 2>$null | & fzf @fzfArgs)
         if ($LASTEXITCODE -eq 0 -and $picked) {
             $insert = (@($picked) | ForEach-Object { ConvertTo-TerminalEnvPathArgument ([string]$_) }) -join ' '
             [Microsoft.PowerShell.PSConsoleReadLine]::Insert($insert)
         }
     } } catch {}
     try { Set-PSReadLineKeyHandler -Chord Alt+c -ScriptBlock {
-        $picked = (& fd --type d --hidden --exclude .git 2>$null | & fzf --no-multi)
+        $fzfArgs = @('--no-multi')
+        if ($script:TerminalEnvHasEza) {
+            $fzfArgs += '--preview-window=right,55%,border-left'
+            $fzfArgs += '--preview'
+            $fzfArgs += "eza --tree --level=2 --icons=auto --group-directories-first --color=$($script:TerminalEnvFzfPreviewColor) -- {}"
+        }
+        $picked = (& fd --type d --hidden --exclude .git 2>$null | & fzf @fzfArgs)
         if ($LASTEXITCODE -eq 0 -and $picked) {
             Set-Location -LiteralPath ([string]$picked)
             [Microsoft.PowerShell.PSConsoleReadLine]::InvokePrompt()

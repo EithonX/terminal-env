@@ -37,7 +37,7 @@ Prompt runtime metadata comes from Terminal Environment's resolver rather than g
 
 For Node, Python, Go, and Rust, selectors, compatibility constraints, and the active executable are separate facts. Every reported selector or constraint retains its source path. Same-family declarations use the nearest source; incompatible strong selectors from different supported sources become an explicit conflict. Active runtime checks run only when project metadata makes that toolchain relevant. Selector and constraint compatibility are evaluated only for syntax the resolver understands; unsupported selection or range syntax is reported as unknown rather than guessed.
 
-Prompt evaluation is local-only. Runtime probes disable mise network and auto-install behavior; Go probing also forces the local toolchain and Rust probing disables rustup auto-install. Shell integrations cache prompt context briefly; `terminal context` always performs a fresh diagnostic resolution and can emit plain or JSON data for inspection.
+Prompt evaluation is local-only. Runtime probes disable mise network and auto-install behavior; Go probing also forces the local toolchain and Rust probing disables rustup auto-install. Shell integrations cache prompt context using change-driven manifest fingerprinting (directory, environment, and local manifest mtimes) with a 60-second fallback TTL so repeated prompts avoid unnecessary forks; `terminal context` always performs a fresh diagnostic resolution and can emit plain or JSON data for inspection.
 
 ## Maintenance output
 
@@ -53,7 +53,7 @@ Source updates and rollbacks are fail-closed around managed Git state. `terminal
 
 PowerShell reuses an already loaded PSReadLine module. Optional integrations must return successful, nonempty initialization output before it is evaluated. Oh My Posh owns per-shell session state and always initializes through its own supported entry point. Zsh records successful completion audits even when compinit leaves the dump unchanged, and GPG agent notification runs detached from the startup path.
 
-On Zsh, inline suggestions combine history with the native completion engine. Tab remains explicit completion through fzf-tab; Ctrl+R belongs to Atuin. On Windows, PSReadLine owns inline prediction and Atuin owns deep history search.
+On Zsh, inline suggestions prioritize instant in-memory history recall and fall back to the native completion engine only when history has no hit (and never on multiline or pasted buffers). Tab remains explicit completion through fzf-tab with restrained file/directory/Git/process previews; Ctrl+R belongs to Atuin. On Windows, PSReadLine owns inline prediction, Atuin and zoxide init scripts are cached per binary fingerprint under `~/.cache/terminal-env/pwsh/`, and Atuin owns deep history search.
 
 Windows Terminal receives an additive fragment rather than a replacement settings file. The custom profile launches `pwsh.exe`, and the redundant auto-generated PowerShell 7 profiles are hidden through fragment updates while the legacy Windows PowerShell profile is left available for compatibility.
 

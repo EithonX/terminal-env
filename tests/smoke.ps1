@@ -219,6 +219,10 @@ $wtExisting = "/* header */`n{`n    `"defaultProfile`": `"{old}`",`n    `"theme`
 $wtExistingOut = Set-WindowsTerminalDefaultProfile -Raw $wtExisting -Guid $wtGuid
 if ($wtExistingOut -notmatch '/\* header \*/' -or ($wtExistingOut | ConvertFrom-Json).defaultProfile -ne $wtGuid) { throw 'JSONC patcher failed to replace existing defaultProfile' }
 if ($profileText -notmatch 'GIT_PAGER' -or $profileText -notmatch 'function la ' -or $profileText -notmatch 'function \.\. ') { throw 'PowerShell profile is missing Zsh ergonomics parity (GIT_PAGER, la, ..)' }
+if ($profileText -notmatch 'function Get-TerminalEnvCachedInitScript' -or $profileText -notmatch '--preview-window=right,55%,border-left') { throw 'PowerShell profile is missing init caching or fzf previews' }
+if ((Get-Content -LiteralPath (Join-Path $root 'uninstall.ps1') -Raw) -notmatch '\.cache\\terminal-env') { throw 'Windows uninstaller does not clean .cache\terminal-env' }
+$ctxText = Get-Content -LiteralPath $contextScriptPath -Raw
+if ($ctxText -notmatch 'function Get-TerminalEnvContextFingerprint') { throw 'PowerShell context resolver is missing change-driven manifest fingerprinting' }
 $dryInstallJson=@(& $installPath -Profile minimal -DryRun -NoFont -NoTerminalConfig -Format json -Color never) -join "`n"
 $dryInstallPayload=$dryInstallJson | ConvertFrom-Json
 if($dryInstallPayload.command -ne 'install' -or $dryInstallPayload.status -ne 'dry-run' -or -not $dryInstallPayload.dry_run){throw 'Windows installer JSON dry-run contract is invalid'}

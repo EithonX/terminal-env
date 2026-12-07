@@ -717,17 +717,36 @@ function Write-TerminalEnvContextPlain {
     Write-Output ("prompt`ttext`t{0}" -f (Field $Context.prompt.text))
 }
 
+function Get-TerminalEnvContextFingerprint {
+    param([string]$Dir)
+    if (-not $Dir) { return '' }
+    $sb = [Text.StringBuilder]::new()
+    foreach ($rel in '.nvmrc','.node-version','.python-version','.tool-versions','.mise.toml','mise.toml','package.json','pyproject.toml','go.work','go.mod','rust-toolchain','rust-toolchain.toml','Cargo.toml','.git\HEAD') {
+        $p = Join-Path $Dir $rel
+        if ([IO.File]::Exists($p)) {
+            try { [void]$sb.Append($rel).Append(':').Append([IO.File]::GetLastWriteTimeUtc($p).Ticks).Append(';') } catch {}
+        }
+    }
+    return $sb.ToString()
+}
+
 function Update-TerminalEnvProjectContext {
+    $cwd = (Get-Location).Path
+    $fp = Get-TerminalEnvContextFingerprint -Dir $cwd
     $key = @(
-        (Get-Location).Path,
+        $cwd,
         $env:PATH,
         $env:VIRTUAL_ENV,
+        $env:CONDA_PREFIX,
         $env:PYENV_VERSION,
         $env:RUSTUP_TOOLCHAIN,
-        $env:GOTOOLCHAIN
+        $env:GOTOOLCHAIN,
+        $fp
     ) -join "`n"
     $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
-    if ($script:TerminalEnvContextCacheKey -ne $key -or ($now - $script:TerminalEnvContextCacheAt) -ge 5) {
+    $ttl = 60
+    if ($env:TERMINAL_ENV_CONTEXT_TTL -match '^\d+$') { $ttl = [int]$env:TERMINAL_ENV_CONTEXT_TTL }
+    if ($script:TerminalEnvContextCacheKey -ne $key -or ($now - $script:TerminalEnvContextCacheAt) -ge $ttl) {
         try {
             $context = Resolve-TerminalEnvContext -Cwd (Get-Location).Path -PromptOnly
             $script:TerminalEnvContextCacheText = $context.prompt.text
