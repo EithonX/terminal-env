@@ -278,9 +278,9 @@ if($restoreAvailable){
     }
     Remove-Item -LiteralPath $backupState -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath (Join-Path $State 'last-install-backup') -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath (Join-Path $State 'no-font') -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath (Join-Path $State 'no-terminal-config') -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath (Join-Path $State 'theme') -Force -ErrorAction SilentlyContinue
 }
+Remove-Item -LiteralPath (Join-Path $State 'no-font') -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath (Join-Path $State 'no-terminal-config') -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath (Join-Path $State 'theme') -Force -ErrorAction SilentlyContinue
 
 Write-UninstallResult uninstalled $restoreAvailable

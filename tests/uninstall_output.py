@@ -206,6 +206,8 @@ with tempfile.TemporaryDirectory(prefix='terminal-env-uninstall-output-') as td:
     remove_state = remove_home / '.local/state/terminal-env'
     remove_state.mkdir(parents=True, exist_ok=True)
     (remove_state / 'compat-links').write_text(f'{compat_link}\n{user_fd}\n')
+    (remove_state / 'theme').write_text('alabaster-slate\n')
+    (remove_state / 'no-font').write_text('1\n')
     removed = run_uninstall(remove_home, '--no-restore', '--yes', '--format=plain')
     assert removed.returncode == 0, removed.stderr
     assert removed.stdout == 'uninstall\tuninstalled\t0\t0\t\n'
@@ -213,6 +215,8 @@ with tempfile.TemporaryDirectory(prefix='terminal-env-uninstall-output-') as td:
     assert not remove_vivid.exists()
     assert not compat_link.is_symlink()
     assert user_fd.read_text() == 'user-owned-binary\n'
+    assert not (remove_state / 'theme').exists()
+    assert not (remove_state / 'no-font').exists()
     assert remove_history.read_text() == 'history\n'
     assert remove_manual.read_text() == 'backup\n'
 

@@ -81,9 +81,9 @@ function Tool-Version($Command){
 
 $state=Join-Path $HOME '.local\state\terminal-env'
 $source=Join-Path $HOME '.local\share\terminal-env\source'
-$managedProfile=if(Test-Path -LiteralPath (Join-Path $state 'profile')){(Get-Content -LiteralPath (Join-Path $state 'profile') -Raw).Trim()}else{'unknown'}
-$noFont=(Test-Path -LiteralPath (Join-Path $state 'no-font')) -and ((Get-Content -LiteralPath (Join-Path $state 'no-font') -Raw).Trim() -eq '1')
-$noTerminalConfig=(Test-Path -LiteralPath (Join-Path $state 'no-terminal-config')) -and ((Get-Content -LiteralPath (Join-Path $state 'no-terminal-config') -Raw).Trim() -eq '1')
+$managedProfile=if(Test-Path -LiteralPath (Join-Path $state 'profile')){([string](Get-Content -LiteralPath (Join-Path $state 'profile') -Raw)).Trim()}else{'unknown'}
+$noFont=(Test-Path -LiteralPath (Join-Path $state 'no-font')) -and (([string](Get-Content -LiteralPath (Join-Path $state 'no-font') -Raw)).Trim() -eq '1')
+$noTerminalConfig=(Test-Path -LiteralPath (Join-Path $state 'no-terminal-config')) -and (([string](Get-Content -LiteralPath (Join-Path $state 'no-terminal-config') -Raw)).Trim() -eq '1')
 
 if(Test-Path -LiteralPath (Join-Path $state 'original-backup')){Add-Check restore_point pass Safety 'Restore point' recorded}
 else{Add-Check restore_point warn Safety 'Restore point' missing 'original pre-install restore point is not recorded'}
@@ -161,6 +161,14 @@ $atuin=Get-Command atuin -ErrorAction SilentlyContinue
 if($atuin){
     try{& $atuin.Source search --limit 1 --cmd-only '' *> $null;if($LASTEXITCODE -eq 0){Add-Check atuin_database pass Configuration 'Atuin database' readable}else{Add-Check atuin_database warn Configuration 'Atuin database' unreadable 'Atuin history database check failed'}}
     catch{Add-Check atuin_database warn Configuration 'Atuin database' unreadable 'Atuin history database check failed'}
+}
+$activeTheme=if(Test-Path -LiteralPath (Join-Path $state 'theme') -PathType Leaf){([string](Get-Content -LiteralPath (Join-Path $state 'theme') -Raw -ErrorAction SilentlyContinue)).Trim()}else{''}
+if($activeTheme){
+    if((Test-Path -LiteralPath (Join-Path $HOME ".config\terminal-env\themes\$activeTheme.json") -PathType Leaf) -or (Test-Path -LiteralPath (Join-Path $source "dot_config\terminal-env\themes\$activeTheme.json") -PathType Leaf)){
+        Add-Check active_theme pass Configuration Theme $activeTheme
+    }else{
+        Add-Check active_theme warn Configuration Theme $activeTheme 'recorded theme manifest is missing; run terminal theme obsidian-slate'
+    }
 }
 if(Test-Path -LiteralPath (Join-Path $source '.git')){Add-Check git_source pass Safety 'Installed source' Git-backed}
 else{Add-Check git_source warn Safety 'Installed source' static 'installed source is not Git-backed; automatic source update is unavailable'}

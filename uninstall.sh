@@ -223,8 +223,9 @@ if (( restored )); then
     [[ -d $old_backup ]] || continue
     rm -rf -- "$old_backup" 2>/dev/null || printf 'Could not remove old transaction backup: %s\n' "$(clean_text "$old_backup")" >&2
   done
-  rm -f -- "$STATE/original-backup" "$STATE/last-install-backup" "$STATE/no-font" "$STATE/compat-links" "$STATE/theme" 2>/dev/null || printf '%s\n' 'Could not clear restore-point state; review the state directory manually.' >&2
+  rm -f -- "$STATE/original-backup" "$STATE/last-install-backup" 2>/dev/null || printf '%s\n' 'Could not clear restore-point state; review the state directory manually.' >&2
 fi
+rm -f -- "$STATE/no-font" "$STATE/compat-links" "$STATE/theme" 2>/dev/null || true
 if [[ -n $orig_shell && -x $orig_shell && ${SHELL:-} != "$orig_shell" ]]; then
   if [[ $EUID -eq 0 ]]; then chsh -s "$orig_shell" "$LOGIN_USER" 2>/dev/null || true
   elif (( ! quiet )); then printf 'To restore the old login shell: chsh -s %s\n' "$(clean_text "$orig_shell")" >&2

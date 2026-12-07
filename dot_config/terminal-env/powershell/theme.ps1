@@ -157,7 +157,6 @@ foreach($role in 'bg','surface','surface_active','line','text','soft','muted','a
 
 $updatedSurfaces=[Collections.Generic.List[string]]::new()
 
-# 1. Semantic tokens (~/.config/terminal-env/theme.json)
 $semantic=[ordered]@{
     bg=[string]$t.bg; surface=[string]$t.surface; surface_active=[string]$t.surface_active; line=[string]$t.line
     text=[string]$t.text; soft=[string]$t.soft; muted=[string]$t.muted; accent=[string]$t.accent
@@ -166,7 +165,6 @@ $semantic=[ordered]@{
 Write-AtomicFile (Join-Path $configRoot 'terminal-env\theme.json') (($semantic | ConvertTo-Json -Depth 3) + "`n")
 $updatedSurfaces.Add('theme.json')
 
-# 2. Atuin theme
 $atuinDir=Join-Path $configRoot 'atuin'
 if(Test-Path -LiteralPath $atuinDir -PathType Container){
     $atuinToml=@"
@@ -196,7 +194,6 @@ SyntaxComment = "$($t.muted)"
     $updatedSurfaces.Add('atuin')
 }
 
-# 3. Windows Terminal fragment (instant hot-reload when installed)
 if($env:LOCALAPPDATA){
     $fragFile=Join-Path $env:LOCALAPPDATA 'Microsoft\Windows Terminal\Fragments\terminal-env\terminal-env.json'
     if(Test-Path -LiteralPath $fragFile -PathType Leaf){
@@ -218,7 +215,6 @@ if($env:LOCALAPPDATA){
     }
 }
 
-# 4. lazygit config (adds delta pager only when delta is available)
 $lgDir=Join-Path $configRoot 'lazygit'
 if(Test-Path -LiteralPath $lgDir -PathType Container){
     $lgPager=''
@@ -266,7 +262,6 @@ gui:
     $updatedSurfaces.Add('lazygit')
 }
 
-# 5. yazi theme
 $yaziDir=Join-Path $configRoot 'yazi'
 if(Test-Path -LiteralPath $yaziDir -PathType Container){
     $yaziToml=@"
@@ -351,7 +346,6 @@ footer = { fg = "$($t.muted)", bg = "$($t.surface)" }
     $updatedSurfaces.Add('yazi')
 }
 
-# Persist state and apply live to the current PowerShell session
 New-Item -ItemType Directory -Force -Path $state | Out-Null
 Write-AtomicFile (Join-Path $state 'theme') "$Target"
 $env:TERMINAL_ENV_THEME = $Target
@@ -359,7 +353,6 @@ if(Get-Command Invoke-TerminalEnvApplySessionTheme -ErrorAction SilentlyContinue
     try { Invoke-TerminalEnvApplySessionTheme; $updatedSurfaces.Add('powershell') } catch {}
 }
 
-# Refresh output.ps1 palette for our own outcome line
 . (Join-Path $PSScriptRoot 'output.ps1')
 Initialize-TerminalEnvUI -Format $Format -ColorMode $Color
 

@@ -52,7 +52,8 @@ if(-not(Test-Path -LiteralPath (Join-Path $source '.git'))){throw 'No previous G
 if(git -C $source status --porcelain){throw 'Installed source has local changes; refusing rollback.'}
 $cur=(git -C $source rev-parse HEAD | Out-String).Trim()
 if($cur -eq $prev){throw 'The recorded rollback revision is already active.'}
-$managedProfile=if(Test-Path -LiteralPath (Join-Path $state 'profile')){(Get-Content -LiteralPath (Join-Path $state 'profile') -Raw).Trim()}else{'workstation'}
+$managedProfile=if(Test-Path -LiteralPath (Join-Path $state 'profile')){([string](Get-Content -LiteralPath (Join-Path $state 'profile') -Raw)).Trim()}else{'workstation'}
+$noTerminalConfig=(Test-Path -LiteralPath (Join-Path $state 'no-terminal-config')) -and (([string](Get-Content -LiteralPath (Join-Path $state 'no-terminal-config') -Raw)).Trim() -eq '1')
 $curVersions=(git -C $source rev-parse "${cur}:versions.env" 2>$null | Out-String).Trim()
 $targetVersions=(git -C $source rev-parse "${prev}:versions.env" 2>$null | Out-String).Trim()
 $depsChanged=$curVersions -ne $targetVersions
@@ -114,11 +115,13 @@ try {
     Invoke-NativeProgress git @('-C',$source,'reset','--hard',$prev)
     Invoke-ScriptProgress (Join-Path $source 'tests\smoke.ps1')
     Invoke-NativeProgress (Join-Path $bin 'chezmoi.exe') @('--source',$source,'--config',$config,'apply','--force')
-    $fragDir=Join-Path $env:LOCALAPPDATA 'Microsoft\Windows Terminal\Fragments\terminal-env'
-    New-Item -ItemType Directory -Force $fragDir | Out-Null
-    Copy-Item -LiteralPath (Join-Path $source 'dot_config\windows-terminal\terminal-env.json') -Destination (Join-Path $fragDir 'terminal-env.json') -Force
+    if($managedProfile -eq 'workstation' -and -not $noTerminalConfig){
+        $fragDir=Join-Path $env:LOCALAPPDATA 'Microsoft\Windows Terminal\Fragments\terminal-env'
+        New-Item -ItemType Directory -Force $fragDir | Out-Null
+        Copy-Item -LiteralPath (Join-Path $source 'dot_config\windows-terminal\terminal-env.json') -Destination (Join-Path $fragDir 'terminal-env.json') -Force
+    }
     if(Test-Path -LiteralPath (Join-Path $state 'theme') -PathType Leaf){
-        $savedTheme=(Get-Content -LiteralPath (Join-Path $state 'theme') -Raw -ErrorAction SilentlyContinue).Trim()
+        $savedTheme=([string](Get-Content -LiteralPath (Join-Path $state 'theme') -Raw -ErrorAction SilentlyContinue)).Trim()
         $themeScript=Join-Path $HOME '.config\terminal-env\powershell\theme.ps1'
         if($savedTheme -and (Test-Path -LiteralPath $themeScript -PathType Leaf)){ try { & $themeScript $savedTheme '--quiet' } catch {} }
     }
@@ -136,9 +139,16 @@ try {
     [Console]::Error.WriteLine('The previously active source revision and managed configuration are being restored.')
     & git -C $source reset --hard $cur *> $null
     & (Join-Path $bin 'chezmoi.exe') --source $source --config $config apply --force *> $null
-    $fragDir=Join-Path $env:LOCALAPPDATA 'Microsoft\Windows Terminal\Fragments\terminal-env'
-    New-Item -ItemType Directory -Force $fragDir | Out-Null
-    Copy-Item -LiteralPath (Join-Path $source 'dot_config\windows-terminal\terminal-env.json') -Destination (Join-Path $fragDir 'terminal-env.json') -Force
+    if($managedProfile -eq 'workstation' -and -not $noTerminalConfig){
+        $fragDir=Join-Path $env:LOCALAPPDATA 'Microsoft\Windows Terminal\Fragments\terminal-env'
+        New-Item -ItemType Directory -Force $fragDir | Out-Null
+        Copy-Item -LiteralPath (Join-Path $source 'dot_config\windows-terminal\terminal-env.json') -Destination (Join-Path $fragDir 'terminal-env.json') -Force
+    }
+    if(Test-Path -LiteralPath (Join-Path $state 'theme') -PathType Leaf){
+        $savedTheme=([string](Get-Content -LiteralPath (Join-Path $state 'theme') -Raw -ErrorAction SilentlyContinue)).Trim()
+        $themeScript=Join-Path $HOME '.config\terminal-env\powershell\theme.ps1'
+        if($savedTheme -and (Test-Path -LiteralPath $themeScript -PathType Leaf)){ try { & $themeScript $savedTheme '--quiet' *> $null } catch {} }
+    }
     throw
 }
 Write-RollbackResult 'rolled-back'

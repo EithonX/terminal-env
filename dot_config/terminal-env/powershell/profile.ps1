@@ -16,7 +16,7 @@ function global:Get-TerminalEnvThemeTokens {
     $stateThemeFile = Join-Path $HOME '.local\state\terminal-env\theme'
     if (Test-Path -LiteralPath $stateThemeFile -PathType Leaf) {
         try {
-            $savedName = (Get-Content -LiteralPath $stateThemeFile -Raw -ErrorAction Stop).Trim()
+            $savedName = ([string](Get-Content -LiteralPath $stateThemeFile -Raw -ErrorAction Stop)).Trim()
             if ($savedName) { $tokens.name = $savedName }
         } catch {}
     }
@@ -105,14 +105,14 @@ function global:Invoke-TerminalEnvApplySessionTheme {
     $a = $rgbAccent -join ';'; $s = $rgbSoft -join ';'; $tx = $rgbText -join ';'; $m = $rgbMuted -join ';'; $w = $rgbWarn -join ';'
     $env:EZA_COLORS = "di=1;38;2;${a}:ln=38;2;${s}:ex=1;38;2;${tx}:da=38;2;${m}:sn=38;2;${m}:uu=38;2;${w}:gu=38;2;${w}:ur=38;2;${s}:uw=38;2;${w}:ux=1;38;2;${tx}:gr=38;2;${m}:gw=38;2;${w}:gx=1;38;2;${tx}:tr=38;2;${tx}:tw=38;2;${w}:tx=1;38;2;${tx}:fi=38;2;${tx}"
 
-    if ((Get-Command delta -ErrorAction SilentlyContinue) -and (-not $env:GIT_PAGER -or $env:GIT_PAGER -eq $script:TerminalEnvManagedGitPager)) {
+    if ((Get-Command delta -ErrorAction SilentlyContinue) -and (-not $env:GIT_PAGER -or $env:GIT_PAGER -eq $global:TerminalEnvManagedGitPager)) {
         if ($plain) {
-            $script:TerminalEnvManagedGitPager = 'delta --color-only --no-gitconfig'
+            $global:TerminalEnvManagedGitPager = 'delta --color-only --no-gitconfig'
         } else {
             $deltaMode = if ($t.appearance -eq 'light') { '--light' } else { '--dark' }
-            $script:TerminalEnvManagedGitPager = "delta $deltaMode --line-numbers --navigate --syntax-theme=ansi --plus-style='syntax $($t.diff_plus_bg.ToLowerInvariant())' --plus-emph-style='syntax $($t.diff_plus_emph.ToLowerInvariant())' --minus-style='syntax $($t.diff_minus_bg.ToLowerInvariant())' --minus-emph-style='syntax $($t.diff_minus_emph.ToLowerInvariant())' --file-style='$($t.text.ToLowerInvariant()) bold' --file-decoration-style='$($t.line.ToLowerInvariant()) ul' --hunk-header-style='file line-number syntax' --hunk-header-decoration-style='$($t.line.ToLowerInvariant()) ul' --line-numbers-left-style='$($t.muted.ToLowerInvariant())' --line-numbers-right-style='$($t.muted.ToLowerInvariant())' --line-numbers-minus-style='$($t.danger.ToLowerInvariant())' --line-numbers-plus-style='$($t.success.ToLowerInvariant())' --line-numbers-zero-style='$($t.muted.ToLowerInvariant())'"
+            $global:TerminalEnvManagedGitPager = "delta $deltaMode --line-numbers --navigate --syntax-theme=ansi --plus-style='syntax $($t.diff_plus_bg.ToLowerInvariant())' --plus-emph-style='syntax $($t.diff_plus_emph.ToLowerInvariant())' --minus-style='syntax $($t.diff_minus_bg.ToLowerInvariant())' --minus-emph-style='syntax $($t.diff_minus_emph.ToLowerInvariant())' --file-style='$($t.text.ToLowerInvariant()) bold' --file-decoration-style='$($t.line.ToLowerInvariant()) ul' --hunk-header-style='file line-number syntax' --hunk-header-decoration-style='$($t.line.ToLowerInvariant()) ul' --line-numbers-left-style='$($t.muted.ToLowerInvariant())' --line-numbers-right-style='$($t.muted.ToLowerInvariant())' --line-numbers-minus-style='$($t.danger.ToLowerInvariant())' --line-numbers-plus-style='$($t.success.ToLowerInvariant())' --line-numbers-zero-style='$($t.muted.ToLowerInvariant())'"
         }
-        $env:GIT_PAGER = $script:TerminalEnvManagedGitPager
+        $env:GIT_PAGER = $global:TerminalEnvManagedGitPager
     }
 }
 
@@ -146,7 +146,7 @@ function Get-TerminalEnvCachedInitScript {
     } catch {}
     if ($stamp -and (Test-Path -LiteralPath $cacheScript -PathType Leaf) -and (Test-Path -LiteralPath $cacheStamp -PathType Leaf)) {
         try {
-            if ((Get-Content -LiteralPath $cacheStamp -Raw -ErrorAction Stop).Trim() -ceq $stamp) {
+            if (([string](Get-Content -LiteralPath $cacheStamp -Raw -ErrorAction Stop)).Trim() -ceq $stamp) {
                 return [pscustomobject]@{ Path = $cacheScript; Code = '' }
             }
         } catch {}
@@ -195,7 +195,6 @@ if ($env:TERMINAL_ENV_MISE_ACTIVATE -ne '0') {
 }
 Remove-Variable cachedInit -ErrorAction SilentlyContinue
 
-# FZF, EZA, and delta colors are configured dynamically by Invoke-TerminalEnvApplySessionTheme above.
 if ((Get-Command fzf -ErrorAction SilentlyContinue) -and (Get-Command fd -ErrorAction SilentlyContinue) -and (Get-Module PSReadLine)) {
     $script:TerminalEnvFzfPreviewColor = if ($terminalEnvPlain) { 'never' } else { 'always' }
     $script:TerminalEnvHasBat = [bool](Get-Command bat -ErrorAction SilentlyContinue)

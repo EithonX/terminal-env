@@ -332,8 +332,7 @@ EOF2
     [[ -x "$helper" ]] || die "Managed helper was not installed executable: $helper"
   done
 
-  # Clean up a malformed helper target emitted by early development builds
-  # builds, but only when it contains nothing except managed helper files.
+  # Remove malformed helper target from early builds if it only holds managed helpers.
   legacy_helper_dir="$HOME/executable_dot_local"
   if [[ -d "$legacy_helper_dir/bin" ]]; then
     legacy_safe=1
@@ -352,7 +351,7 @@ EOF2
   if [[ $PROFILE != minimal ]]; then run_install_child env PROFILE="$PROFILE" bash "$SOURCE/scripts/build-zsh-plugins.sh"; fi
   if [[ -r "$STATE/theme" && -x "$HOME/.local/bin/terminal-theme" ]]; then
     saved_theme=$(tr -d '[:space:]' < "$STATE/theme" 2>/dev/null || true)
-    [[ -n $saved_theme ]] && "$HOME/.local/bin/terminal-theme" "$saved_theme" --quiet || true
+    if [[ -n $saved_theme ]]; then "$HOME/.local/bin/terminal-theme" "$saved_theme" --quiet || true; fi
   fi
 
   # Early development builds managed Deja. When upgrading through a full installer run,

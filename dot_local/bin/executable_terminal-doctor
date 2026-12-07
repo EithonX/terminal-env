@@ -249,6 +249,15 @@ else
   add_check color_capability warn Environment 'Color capability' unknown 'COLORTERM is unset; truecolor depends on the client terminal'
 fi
 
+active_theme=$(tr -d '[:space:]' < "$state/theme" 2>/dev/null || true)
+if [[ -n $active_theme ]]; then
+  if [[ -r "$HOME/.config/terminal-env/themes/$active_theme.json" || -r "$source_tree/dot_config/terminal-env/themes/$active_theme.json" ]]; then
+    add_check active_theme pass Configuration Theme "$active_theme"
+  else
+    add_check active_theme warn Configuration Theme "$active_theme" "recorded theme manifest is missing; run terminal theme obsidian-slate"
+  fi
+fi
+
 if [[ -d "$source_tree/.git" ]]; then
   add_check git_source pass Safety 'Installed source' Git-backed
 else

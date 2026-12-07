@@ -51,7 +51,8 @@ $source=Join-Path $HOME '.local\share\terminal-env\source'
 $state=Join-Path $HOME '.local\state\terminal-env'
 $config=Join-Path $HOME '.config\terminal-env\chezmoi.toml'
 $bin=Join-Path $HOME '.local\bin'
-$managedProfile=if(Test-Path -LiteralPath (Join-Path $state 'profile')){(Get-Content -LiteralPath (Join-Path $state 'profile') -Raw).Trim()}else{'workstation'}
+$managedProfile=if(Test-Path -LiteralPath (Join-Path $state 'profile')){([string](Get-Content -LiteralPath (Join-Path $state 'profile') -Raw)).Trim()}else{'workstation'}
+$noTerminalConfig=(Test-Path -LiteralPath (Join-Path $state 'no-terminal-config')) -and (([string](Get-Content -LiteralPath (Join-Path $state 'no-terminal-config') -Raw)).Trim() -eq '1')
 
 function Invoke-NativeProgress {
     param([string]$FilePath,[string[]]$Arguments)
@@ -134,11 +135,13 @@ try {
     Invoke-NativeProgress git @('-C',$source,'merge','--ff-only',$latest)
     Invoke-ScriptProgress (Join-Path $source 'tests\smoke.ps1')
     Invoke-NativeProgress (Join-Path $bin 'chezmoi.exe') @('--source',$source,'--config',$config,'apply','--force')
-    $fragDir=Join-Path $env:LOCALAPPDATA 'Microsoft\Windows Terminal\Fragments\terminal-env'
-    New-Item -ItemType Directory -Force $fragDir | Out-Null
-    Copy-Item -LiteralPath (Join-Path $source 'dot_config\windows-terminal\terminal-env.json') -Destination (Join-Path $fragDir 'terminal-env.json') -Force
+    if($managedProfile -eq 'workstation' -and -not $noTerminalConfig){
+        $fragDir=Join-Path $env:LOCALAPPDATA 'Microsoft\Windows Terminal\Fragments\terminal-env'
+        New-Item -ItemType Directory -Force $fragDir | Out-Null
+        Copy-Item -LiteralPath (Join-Path $source 'dot_config\windows-terminal\terminal-env.json') -Destination (Join-Path $fragDir 'terminal-env.json') -Force
+    }
     if(Test-Path -LiteralPath (Join-Path $state 'theme') -PathType Leaf){
-        $savedTheme=(Get-Content -LiteralPath (Join-Path $state 'theme') -Raw -ErrorAction SilentlyContinue).Trim()
+        $savedTheme=([string](Get-Content -LiteralPath (Join-Path $state 'theme') -Raw -ErrorAction SilentlyContinue)).Trim()
         $themeScript=Join-Path $HOME '.config\terminal-env\powershell\theme.ps1'
         if($savedTheme -and (Test-Path -LiteralPath $themeScript -PathType Leaf)){ try { & $themeScript $savedTheme '--quiet' } catch {} }
     }
@@ -159,9 +162,16 @@ try {
     [Console]::Error.WriteLine('The previous source revision and managed configuration are being restored.')
     & git -C $source reset --hard $old *> $null
     & (Join-Path $bin 'chezmoi.exe') --source $source --config $config apply --force *> $null
-    $fragDir=Join-Path $env:LOCALAPPDATA 'Microsoft\Windows Terminal\Fragments\terminal-env'
-    New-Item -ItemType Directory -Force $fragDir | Out-Null
-    Copy-Item -LiteralPath (Join-Path $source 'dot_config\windows-terminal\terminal-env.json') -Destination (Join-Path $fragDir 'terminal-env.json') -Force
+    if($managedProfile -eq 'workstation' -and -not $noTerminalConfig){
+        $fragDir=Join-Path $env:LOCALAPPDATA 'Microsoft\Windows Terminal\Fragments\terminal-env'
+        New-Item -ItemType Directory -Force $fragDir | Out-Null
+        Copy-Item -LiteralPath (Join-Path $source 'dot_config\windows-terminal\terminal-env.json') -Destination (Join-Path $fragDir 'terminal-env.json') -Force
+    }
+    if(Test-Path -LiteralPath (Join-Path $state 'theme') -PathType Leaf){
+        $savedTheme=([string](Get-Content -LiteralPath (Join-Path $state 'theme') -Raw -ErrorAction SilentlyContinue)).Trim()
+        $themeScript=Join-Path $HOME '.config\terminal-env\powershell\theme.ps1'
+        if($savedTheme -and (Test-Path -LiteralPath $themeScript -PathType Leaf)){ try { & $themeScript $savedTheme '--quiet' *> $null } catch {} }
+    }
     throw
 }
 Write-UpdateResult 'updated' 'update'

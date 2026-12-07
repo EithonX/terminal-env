@@ -134,6 +134,11 @@ rollback_failure(){
     chezmoi --source "$SOURCE" --config "$CONFIG" apply --force >/dev/null 2>&1 || true
   fi
   PROFILE="$managed_profile" SYNC_PLUGINS=0 bash "$SOURCE/scripts/build-zsh-plugins.sh" >/dev/null 2>&1 || true
+  if [[ -r "$STATE/theme" && -x "$HOME/.local/bin/terminal-theme" ]]; then
+    local saved_theme
+    saved_theme=$(tr -d '[:space:]' < "$STATE/theme" 2>/dev/null || true)
+    if [[ -n $saved_theme ]]; then "$HOME/.local/bin/terminal-theme" "$saved_theme" --quiet >/dev/null 2>&1 || true; fi
+  fi
   exit "$rc"
 }
 trap rollback_failure ERR INT TERM
@@ -144,7 +149,7 @@ run_progress chezmoi --source "$SOURCE" --config "$CONFIG" apply --force
 run_progress env PROFILE="$managed_profile" SYNC_PLUGINS=0 bash "$SOURCE/scripts/build-zsh-plugins.sh"
 if [[ -r "$STATE/theme" && -x "$HOME/.local/bin/terminal-theme" ]]; then
   saved_theme=$(tr -d '[:space:]' < "$STATE/theme" 2>/dev/null || true)
-  [[ -n $saved_theme ]] && "$HOME/.local/bin/terminal-theme" "$saved_theme" --quiet || true
+  if [[ -n $saved_theme ]]; then "$HOME/.local/bin/terminal-theme" "$saved_theme" --quiet || true; fi
 fi
 terminal-doctor --quick --quiet
 printf '%s\n' "$cur" > "$STATE/previous-commit"

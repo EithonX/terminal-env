@@ -86,7 +86,7 @@ atomic_write(){
 
 active_theme_name(){
   local saved=''
-  [[ -r "$STATE/theme" ]] && saved=$(tr -d '[:space:]' < "$STATE/theme" 2>/dev/null || true)
+  if [[ -r "$STATE/theme" ]]; then saved=$(tr -d '[:space:]' < "$STATE/theme" 2>/dev/null || true); fi
   printf '%s' "${saved:-obsidian-slate}"
 }
 
@@ -125,9 +125,11 @@ render_list(){
         label=$(theme_field "$f" label)
         appearance=$(theme_field "$f" appearance)
         desc=$(theme_field "$f" description)
+        local is_active=0
+        if [[ $name == "$active" ]]; then is_active=1; fi
         printf 'theme\t%s\t%s\t%s\t%d\t%s\n' \
           "$(te_ui_clean_text "$name")" "$(te_ui_clean_text "$label")" "$(te_ui_clean_text "$appearance")" \
-          "$([[ $name == "$active" ]] && printf 1 || printf 0)" "$(te_ui_clean_text "$desc")"
+          "$is_active" "$(te_ui_clean_text "$desc")"
       done < <(list_theme_files)
       ;;
     json)
@@ -138,9 +140,11 @@ render_list(){
         label=$(theme_field "$f" label)
         appearance=$(theme_field "$f" appearance)
         desc=$(theme_field "$f" description)
+        local active_json=false
+        if [[ $name == "$active" ]]; then active_json=true; fi
         printf '%s{"name":%s,"label":%s,"appearance":%s,"active":%s,"description":%s}' \
           "$comma" "$(te_ui_json_string "$name")" "$(te_ui_json_string "$label")" \
-          "$(te_ui_json_string "$appearance")" "$([[ $name == "$active" ]] && printf true || printf false)" \
+          "$(te_ui_json_string "$appearance")" "$active_json" \
           "$(te_ui_json_string "$desc")"
         comma=','
       done < <(list_theme_files)
@@ -157,8 +161,7 @@ render_status(){
   if [[ -r $file ]]; then
     label=$(theme_field "$file" label)
     appearance=$(theme_field "$file" appearance)
-    desc=$(theme_field "$file" description)
-    bg=$(theme_field "$file" bg)
+      bg=$(theme_field "$file" bg)
     accent=$(theme_field "$file" accent)
   fi
   (( quiet )) && return 0
@@ -190,7 +193,7 @@ apply_theme(){
     exit 2
   fi
 
-  local label appearance desc
+  local label appearance v
   local bg surface surface_active line text soft muted accent warning danger success
   local dp dpe dm dme
   local a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
@@ -226,7 +229,6 @@ apply_theme(){
 
   local updated_surfaces=()
 
-  # 1. Semantic UI tokens (~/.config/terminal-env/theme.json)
   atomic_write "$CONFIG_ROOT/terminal-env/theme.json" "{
   \"bg\": \"$bg\",
   \"surface\": \"$surface\",
@@ -243,14 +245,13 @@ apply_theme(){
 "
   updated_surfaces+=('theme.json')
 
-  # 2. Fast-load Zsh theme variables (~/.config/terminal-env/theme.zsh)
   local rgb_accent rgb_soft rgb_text rgb_muted rgb_warning delta_mode fzf_color eza_colors delta_pager
   rgb_accent=$(hex_to_rgb_semi "$accent")
   rgb_soft=$(hex_to_rgb_semi "$soft")
   rgb_text=$(hex_to_rgb_semi "$text")
   rgb_muted=$(hex_to_rgb_semi "$muted")
   rgb_warning=$(hex_to_rgb_semi "$warning")
-  delta_mode=$([[ $appearance == light ]] && printf -- '--light' || printf -- '--dark')
+  if [[ $appearance == light ]]; then delta_mode='--light'; else delta_mode='--dark'; fi
   fzf_color="bg+:${surface_l},bg:${bg_l},spinner:${muted_l},hl:${accent_l},fg:${text_l},header:${muted_l},info:${muted_l},pointer:${accent_l},marker:${accent_l},prompt:${accent_l},hl+:${accent_l},border:${line_l},label:${soft_l}"
   eza_colors="di=1;38;2;${rgb_accent}:ln=38;2;${rgb_soft}:ex=1;38;2;${rgb_text}:da=38;2;${rgb_muted}:sn=38;2;${rgb_muted}:uu=38;2;${rgb_warning}:gu=38;2;${rgb_warning}:ur=38;2;${rgb_soft}:uw=38;2;${rgb_warning}:ux=1;38;2;${rgb_text}:gr=38;2;${rgb_muted}:gw=38;2;${rgb_warning}:gx=1;38;2;${rgb_text}:tr=38;2;${rgb_text}:tw=38;2;${rgb_warning}:tx=1;38;2;${rgb_text}:fi=38;2;${rgb_text}"
   delta_pager="delta ${delta_mode} --line-numbers --navigate --syntax-theme=ansi --plus-style='syntax $(lower_hex "$dp")' --plus-emph-style='syntax $(lower_hex "$dpe")' --minus-style='syntax $(lower_hex "$dm")' --minus-emph-style='syntax $(lower_hex "$dme")' --file-style='${text_l} bold' --file-decoration-style='${line_l} ul' --hunk-header-style='file line-number syntax' --hunk-header-decoration-style='${line_l} ul' --line-numbers-left-style='${muted_l}' --line-numbers-right-style='${muted_l}' --line-numbers-minus-style='${danger_l}' --line-numbers-plus-style='${success_l}' --line-numbers-zero-style='${muted_l}'"
@@ -275,7 +276,6 @@ export TERMINAL_ENV_DELTA_PAGER=\"$delta_pager\"
 "
   updated_surfaces+=('zsh')
 
-  # 3. Atuin theme (~/.config/atuin/themes/terminal-env.toml)
   if [[ -d "$CONFIG_ROOT/atuin" ]]; then
     atomic_write "$CONFIG_ROOT/atuin/themes/terminal-env.toml" "[theme]
 name = \"terminal-env\"
@@ -301,7 +301,6 @@ SyntaxComment = \"$muted\"
     updated_surfaces+=('atuin')
   fi
 
-  # 4. vivid theme + LS_COLORS cache
   if [[ -d "$CONFIG_ROOT/vivid" || -f "$CONFIG_ROOT/vivid/themes/terminal-env.yml" ]]; then
     atomic_write "$CONFIG_ROOT/vivid/themes/terminal-env.yml" "colors:
   text: '$(strip_hash_lower "$text")'
@@ -359,7 +358,6 @@ unimportant: { foreground: muted }
     updated_surfaces+=('vivid')
   fi
 
-  # 5. Ghostty config (in-place key replacement preserves user settings)
   local ghostty_cfg="$CONFIG_ROOT/ghostty/config"
   if [[ -f $ghostty_cfg ]]; then
     local ghostty_tmp="${ghostty_cfg}.tmp.$$"
@@ -390,7 +388,6 @@ unimportant: { foreground: muted }
     updated_surfaces+=('ghostty')
   fi
 
-  # 6. tmux config + live reload if running
   local tmux_cfg="$CONFIG_ROOT/tmux/tmux.conf"
   if [[ -f $tmux_cfg ]]; then
     local tmux_tmp="${tmux_cfg}.tmp.$$"
@@ -415,7 +412,6 @@ unimportant: { foreground: muted }
     updated_surfaces+=('tmux')
   fi
 
-  # 7. lazygit config (themed borders/selection; adds delta pager only if delta is installed)
   if [[ -d "$CONFIG_ROOT/lazygit" ]]; then
     local lg_pager=''
     if command -v delta >/dev/null 2>&1; then
@@ -462,7 +458,6 @@ ${lg_pager}"
     updated_surfaces+=('lazygit')
   fi
 
-  # 8. yazi theme
   if [[ -d "$CONFIG_ROOT/yazi" ]]; then
     atomic_write "$CONFIG_ROOT/yazi/theme.toml" "[mgr]
 cwd = { fg = \"$accent\", bold = true }
@@ -543,7 +538,6 @@ footer = { fg = \"$muted\", bg = \"$surface\" }
     updated_surfaces+=('yazi')
   fi
 
-  # 9. btop theme
   if [[ -d "$CONFIG_ROOT/btop" ]]; then
     atomic_write "$CONFIG_ROOT/btop/themes/terminal-env.theme" "# Terminal Environment btop theme ($name)
 theme[main_bg]=\"$bg\"
@@ -592,7 +586,6 @@ theme[process_end]=\"$danger\"
     updated_surfaces+=('btop')
   fi
 
-  # Persist active theme state & reload UI colors for our own output
   mkdir -p "$STATE"
   atomic_write "$STATE/theme" "$name
 "

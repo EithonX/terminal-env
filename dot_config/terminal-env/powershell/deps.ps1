@@ -54,9 +54,9 @@ $manifest=Join-Path $source 'versions.env'
 if(-not(Test-Path -LiteralPath $manifest)){throw 'Installed dependency manifest is missing.'}
 $versions=@{}
 Get-Content -LiteralPath $manifest|Where-Object{$_ -match '^[A-Z0-9_]+='}|ForEach-Object{$k,$v=$_ -split '=',2;$versions[$k]=$v}
-$managedProfile=if(Test-Path -LiteralPath (Join-Path $state 'profile')){(Get-Content -LiteralPath (Join-Path $state 'profile') -Raw).Trim()}else{'workstation'}
-$noFont=(Test-Path -LiteralPath (Join-Path $state 'no-font')) -and ((Get-Content -LiteralPath (Join-Path $state 'no-font') -Raw).Trim() -eq '1')
-$noTerminalConfig=(Test-Path -LiteralPath (Join-Path $state 'no-terminal-config')) -and ((Get-Content -LiteralPath (Join-Path $state 'no-terminal-config') -Raw).Trim() -eq '1')
+$managedProfile=if(Test-Path -LiteralPath (Join-Path $state 'profile')){([string](Get-Content -LiteralPath (Join-Path $state 'profile') -Raw)).Trim()}else{'workstation'}
+$noFont=(Test-Path -LiteralPath (Join-Path $state 'no-font')) -and (([string](Get-Content -LiteralPath (Join-Path $state 'no-font') -Raw)).Trim() -eq '1')
+$noTerminalConfig=(Test-Path -LiteralPath (Join-Path $state 'no-terminal-config')) -and (([string](Get-Content -LiteralPath (Join-Path $state 'no-terminal-config') -Raw)).Trim() -eq '1')
 
 function Tool-Version($Command){
     try{$line=[string](& $Command.Source --version 2>$null|Select-Object -First 1)}catch{$line=''}

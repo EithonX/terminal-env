@@ -1,5 +1,5 @@
 export TERMINAL_ENV_PROFILE={{ .profile | quote }}
-export TERMINAL_ENV_VERSION='8'
+export TERMINAL_ENV_VERSION={{ .terminal_env.version | toString | quote }}
 if [[ -r "${XDG_CONFIG_HOME:-$HOME/.config}/terminal-env/theme.zsh" ]]; then
   source "${XDG_CONFIG_HOME:-$HOME/.config}/terminal-env/theme.zsh"
 fi

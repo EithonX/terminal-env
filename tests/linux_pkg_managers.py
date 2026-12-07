@@ -80,8 +80,6 @@ with tempfile.TemporaryDirectory(prefix='terminal-env-linux-pm-') as td:
         assert expect_opt in dry.stdout, f'{pm_name} dry-run missing {expect_opt}: {dry.stdout}'
         assert not log.exists(), f'{pm_name} dry-run executed package manager'
 
-        live = run_tools(pm_bin, sys_bin, home, {'PROFILE': 'minimal', 'DRY_RUN': '0', 'NO_FONT': '1', 'PM_LOG': str(log)})
-        # Minimal profile still attempts chezmoi download unless already installed, so pre-seed fake chezmoi
         fake_chezmoi = home / '.local/bin/chezmoi'
         fake_chezmoi.parent.mkdir(parents=True, exist_ok=True)
         versions = dict(
@@ -96,7 +94,6 @@ with tempfile.TemporaryDirectory(prefix='terminal-env-linux-pm-') as td:
         logged = log.read_text()
         assert expect_cmd in logged and 'zsh' in logged, f'{pm_name} log missing install: {logged}'
 
-        # bootstrap.sh accepts this PM in dry-run (when git is present and fails cleanly at clone or dry-run git missing)
         boot_env = {'HOME': str(home), 'PATH': os.pathsep.join((str(pm_bin), str(sys_bin))), 'TERM': 'dumb'}
         boot = subprocess.run([BASH, str(ROOT / 'bootstrap.sh'), '--dry-run'], env=boot_env, text=True, capture_output=True)
         assert boot.returncode == 1 and 'Git is not installed' in boot.stderr, f'{pm_name} bootstrap: {boot.stderr}'

@@ -112,9 +112,9 @@ $Source = Join-Path $HOME '.local\share\terminal-env\source'
 $Bin = Join-Path $HOME '.local\bin'
 $Transactions = Join-Path $State 'backups\transactions'
 $Backup = Join-Path $Transactions ('install-' + (Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ'))
-$PreviousLastBackup = if(Test-Path (Join-Path $State 'last-install-backup')){(Get-Content -LiteralPath (Join-Path $State 'last-install-backup') -Raw).Trim()}else{''}
-$PreviousNoFont = if(Test-Path (Join-Path $State 'no-font')){(Get-Content -LiteralPath (Join-Path $State 'no-font') -Raw).Trim()}else{''}
-$PreviousNoTerminalConfig = if(Test-Path (Join-Path $State 'no-terminal-config')){(Get-Content -LiteralPath (Join-Path $State 'no-terminal-config') -Raw).Trim()}else{''}
+$PreviousLastBackup = if(Test-Path (Join-Path $State 'last-install-backup')){([string](Get-Content -LiteralPath (Join-Path $State 'last-install-backup') -Raw)).Trim()}else{''}
+$PreviousNoFont = if(Test-Path (Join-Path $State 'no-font')){([string](Get-Content -LiteralPath (Join-Path $State 'no-font') -Raw)).Trim()}else{''}
+$PreviousNoTerminalConfig = if(Test-Path (Join-Path $State 'no-terminal-config')){([string](Get-Content -LiteralPath (Join-Path $State 'no-terminal-config') -Raw)).Trim()}else{''}
 $Config = Join-Path $HOME '.config\terminal-env\chezmoi.toml'
 $SameSource = ([IO.Path]::GetFullPath($Root).TrimEnd('\') -eq [IO.Path]::GetFullPath($Source).TrimEnd('\'))
 $InstallActive = $false
@@ -696,7 +696,7 @@ try {
         }
     }
     if(-not $DryRun -and (Test-Path -LiteralPath (Join-Path $State 'theme') -PathType Leaf)){
-        $savedTheme=(Get-Content -LiteralPath (Join-Path $State 'theme') -Raw -ErrorAction SilentlyContinue).Trim()
+        $savedTheme=([string](Get-Content -LiteralPath (Join-Path $State 'theme') -Raw -ErrorAction SilentlyContinue)).Trim()
         $themeScript=Join-Path $HOME '.config\terminal-env\powershell\theme.ps1'
         if($savedTheme -and (Test-Path -LiteralPath $themeScript -PathType Leaf)){ try { & $themeScript $savedTheme '--quiet' } catch {} }
     }

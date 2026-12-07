@@ -1,7 +1,4 @@
-# Shared visual language for fuzzy search and interactive file listings.
 _fzf_terminal_env_base=' --style=minimal --height=~60% --min-height=10+ --layout=reverse --info=inline-right --no-separator --pointer=› --marker=+'
-# Nested shells inherit these exported options. Replace our previous contribution
-# so repeated shells/reloads preserve user options without growing the value.
 if [[ -n ${TERMINAL_ENV_FZF_OPTS:-} ]]; then
   FZF_DEFAULT_OPTS=${FZF_DEFAULT_OPTS//"$TERMINAL_ENV_FZF_OPTS"/}
 fi
@@ -52,12 +49,13 @@ if [[ ${TERM:-} != dumb && -z ${NO_COLOR:-} && -z ${MANPAGER:-} ]] && (( $+comma
   export MANPAGER="sh -c 'col -bx | bat -l man -p'"
   export MANROFFOPT='-c'
 fi
-if (( $+commands[delta] )) && [[ -z ${GIT_PAGER:-} ]]; then
+if (( $+commands[delta] )) && [[ -z ${GIT_PAGER:-} || ${GIT_PAGER:-} == "${TERMINAL_ENV_MANAGED_GIT_PAGER:-}" ]]; then
   if [[ ${TERM:-} == dumb || -n ${NO_COLOR:-} ]]; then
-    export GIT_PAGER='delta --color-only --no-gitconfig'
+    export TERMINAL_ENV_MANAGED_GIT_PAGER='delta --color-only --no-gitconfig'
   else
-    export GIT_PAGER="${TERMINAL_ENV_DELTA_PAGER:-delta --dark --line-numbers --navigate --syntax-theme=ansi --plus-style='syntax #12241c' --plus-emph-style='syntax #1b3b2c' --minus-style='syntax #28161a' --minus-emph-style='syntax #442128' --file-style='#e6ebf0 bold' --file-decoration-style='#28323d ul' --hunk-header-style='file line-number syntax' --hunk-header-decoration-style='#28323d ul' --line-numbers-left-style='#707c88' --line-numbers-right-style='#707c88' --line-numbers-minus-style='#e07880' --line-numbers-plus-style='#8bb594' --line-numbers-zero-style='#707c88'}"
+    export TERMINAL_ENV_MANAGED_GIT_PAGER="${TERMINAL_ENV_DELTA_PAGER:-delta --dark --line-numbers --navigate --syntax-theme=ansi --plus-style='syntax #12241c' --plus-emph-style='syntax #1b3b2c' --minus-style='syntax #28161a' --minus-emph-style='syntax #442128' --file-style='#e6ebf0 bold' --file-decoration-style='#28323d ul' --hunk-header-style='file line-number syntax' --hunk-header-decoration-style='#28323d ul' --line-numbers-left-style='#707c88' --line-numbers-right-style='#707c88' --line-numbers-minus-style='#e07880' --line-numbers-plus-style='#8bb594' --line-numbers-zero-style='#707c88'}"
   fi
+  export GIT_PAGER="$TERMINAL_ENV_MANAGED_GIT_PAGER"
 fi
 
 if [[ ${TERM:-} != dumb && -z ${NO_COLOR:-} ]]; then
