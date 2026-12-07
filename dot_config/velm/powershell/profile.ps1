@@ -323,7 +323,8 @@ try {
 $script:VelmFallbackMarker = if ($script:VelmIsElevated) { '#' } else { '❯' }
 
 function global:Get-VelmTitleFolder {
-    $cwd = $executionContext.SessionState.Path.CurrentLocation.ProviderPath
+    $cwd = ''
+    try { $cwd = (Get-Location).ProviderPath } catch {}
     if (-not $cwd) { return '' }
     $homeNorm = $HOME.TrimEnd('\','/')
     $cwdNorm = $cwd.TrimEnd('\','/')
@@ -383,13 +384,22 @@ function global:Set-VelmWindowTitle([string]$Title) {
     try { if ([Console]::IsOutputRedirected) { return } } catch { return }
     $safe = [regex]::Replace($Title, '[\x00-\x1F\x7F]', ' ').Trim()
     if (-not $safe) { return }
-    try { [Console]::Write("`e]0;$safe`a") } catch {}
+    $applied = $false
+    try {
+        if ($Host -and $Host.UI -and $Host.UI.RawUI) {
+            $Host.UI.RawUI.WindowTitle = $safe
+            $applied = $true
+        }
+    } catch {}
+    if (-not $applied) {
+        try { [Console]::Write("`e]0;$safe`a") } catch {}
+    }
 }
 
 function global:Set-VelmTerminalCwd {
     if (-not $env:WT_SESSION -or $env:TERM -eq 'dumb') { return }
     try { if ([Console]::IsOutputRedirected) { return } } catch { return }
-    $loc = $executionContext.SessionState.Path.CurrentLocation
+    $loc = Get-Location
     if ($loc.Provider.Name -eq 'FileSystem' -and $loc.ProviderPath) {
         try { [Console]::Write("`e]9;9;$($loc.ProviderPath)`a") } catch {}
     }
@@ -400,21 +410,21 @@ function global:Update-VelmJobsCount {
     try { $runningJobs = @(Get-Job -State Running -ErrorAction SilentlyContinue).Count } catch {}
     $env:VELM_JOBS = if ($runningJobs -gt 0) { [string]$runningJobs } else { '' }
 }
-function global:Set-VelmPoshContext([bool]$originalStatus) {
-    $terminalEnvSavedExitCode = $global:LASTEXITCODE
+
+function global:Set-PoshContext {
+    $velmSavedExitCode = $global:LASTEXITCODE
     try {
         Set-VelmTerminalCwd
         Set-VelmWindowTitle (Get-VelmIdleTitle)
         Update-VelmJobsCount
         if (Get-Command Update-VelmProjectContext -ErrorAction SilentlyContinue) { Update-VelmProjectContext }
     } catch {}
-    finally { $global:LASTEXITCODE = $terminalEnvSavedExitCode }
+    finally { $global:LASTEXITCODE = $velmSavedExitCode }
 }
-New-Alias -Name 'Set-PoshContext' -Value 'Set-VelmPoshContext' -Scope Global -Force
 
 if (Get-Module PSReadLine) {
     try {
-        $prevHistoryHandler = (Get-PSReadLineOption).AddToHistoryHandler
+        $global:VelmPrevAddToHistoryHandler = (Get-PSReadLineOption).AddToHistoryHandler
         Set-PSReadLineOption -AddToHistoryHandler {
             param([string]$line)
             if (-not [string]::IsNullOrEmpty($line) -and [char]::IsWhiteSpace($line[0])) { return $false }
@@ -422,11 +432,12 @@ if (Get-Module PSReadLine) {
                 $cmdTitle = Get-VelmCommandTitle $line
                 if ($cmdTitle) { Set-VelmWindowTitle $cmdTitle }
             } catch {}
-            if ($null -ne $prevHistoryHandler) { return [bool](& $prevHistoryHandler $line) }
+            if ($null -ne $global:VelmPrevAddToHistoryHandler) {
+                return [bool](& $global:VelmPrevAddToHistoryHandler $line)
+            }
             return $true
-        }.GetNewClosure()
+        }
     } catch {}
-    Remove-Variable prevHistoryHandler -ErrorAction SilentlyContinue
 }
 
 if (-not $terminalEnvPlain -and $env:VELM_NO_WELCOME -ne '1') {
@@ -468,3 +479,4 @@ if ($env:TERM -ne 'dumb' -and (Get-Command oh-my-posh -ErrorAction SilentlyConti
     } catch {}
     Remove-Variable ompInit -ErrorAction SilentlyContinue
 }
+Set-VelmWindowTitle (Get-VelmIdleTitle)
