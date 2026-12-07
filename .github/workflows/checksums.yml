@@ -1,0 +1,52 @@
+name: checksums
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: checksums
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lock-and-verify:
+    name: Refresh and verify pinned SHA-256 manifest
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate checksums.env from versions.env
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          cp checksums.env checksums.env.prev 2>/dev/null || true
+          bash ./scripts/lock-checksums.sh | tee lock-output.txt
+          {
+            echo "### Checksum Manifest Summary"
+            echo ""
+            echo "Entries pinned: $(grep -c '=' checksums.env)"
+            if [[ -f checksums.env.prev ]]; then
+              if diff -u checksums.env.prev checksums.env > checksums.diff; then
+                echo "Status: matches committed checksums.env."
+              else
+                echo "Status: drift detected against committed checksums.env."
+              fi
+            else
+              echo "Status: checksums.env is not yet committed (download artifact to commit)."
+            fi
+            echo ""
+            echo '```'
+            tail -n 6 lock-output.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload checksums.env artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: checksums-manifest
+          path: checksums.env

@@ -220,7 +220,11 @@ assert 'ludeeus/action-shellcheck@00cae500b08a931fb5698e11e79bfbd38e612a38e' in 
 assert 'version: v0.11.0' in workflow
 assert 'severity: warning' in workflow
 assert 'macos-latest' in workflow and workflow.count('ubuntu-latest') >= 2
+assert 'concurrency:' in workflow and 'timeout-minutes:' in workflow
+assert 'linux-distros:' in workflow and 'PSScriptAnalyzer' in workflow
 assert 'live-integration-unix:' in workflow and 'live-integration-windows:' in workflow
+assert (r/'.github/workflows/release.yml').is_file() and (r/'.github/workflows/checksums.yml').is_file()
+assert (r/'.github/dependabot.yml').is_file() and (r/'CHANGELOG.md').is_file()
 for f in ('scripts/lib/common.sh','scripts/install-tools-unix.sh','uninstall.sh','dot_local/bin/executable_terminal-doctor'):
     assert '-maxdepth' not in (r/f).read_text(), f'{f} uses GNU-only find -maxdepth'
 PY

@@ -2,7 +2,12 @@ name: ci
 
 on:
   push:
+    branches: [master, main, 'upgrade-*']
   pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' && github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -11,6 +16,7 @@ jobs:
   shellcheck:
     name: ShellCheck
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - name: Lint shell scripts
@@ -38,18 +44,13 @@ jobs:
             dot_local/lib/terminal-env/output.sh
 
   unix:
-    name: ${{ matrix.os }} / ${{ matrix.profile }}
+    name: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-            profile: server
-          - os: ubuntu-latest
-            profile: workstation
-          - os: macos-latest
-            profile: workstation
+        os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - name: Install Linux validation shell
@@ -58,37 +59,74 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y zsh
-      - name: Source smoke
+      - name: Source smoke and Python-free gate
         shell: bash
-        run: bash ./tests/smoke.sh
-      - name: Installer dry run
+        run: |
+          bash ./tests/smoke.sh
+          bash ./tests/smoke.sh --source-only
+      - name: Installer dry runs
         shell: bash
-        run: bash ./install.sh --dry-run --profile "${{ matrix.profile }}" --no-shell-change
+        run: |
+          if [[ "${{ runner.os }}" == Linux ]]; then
+            bash ./install.sh --dry-run --profile server --no-shell-change
+          fi
+          bash ./install.sh --dry-run --profile workstation --no-shell-change
+          bash ./install.sh --dry-run --profile minimal --no-shell-change --no-font
 
   windows:
-    name: windows / workstation
+    name: windows
     runs-on: windows-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - name: PowerShell static analysis
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Get-Module -ListAvailable -Name PSScriptAnalyzer)) {
+            Install-Module -Name PSScriptAnalyzer -Force -Scope CurrentUser -Repository PSGallery
+          }
+          $findings = @(Invoke-ScriptAnalyzer -Path . -Recurse -Severity Error)
+          if ($findings.Count -gt 0) {
+            $findings | Format-Table -AutoSize
+            throw "PSScriptAnalyzer reported $($findings.Count) error(s)."
+          }
       - name: PowerShell source validation
         shell: pwsh
         run: .\tests\smoke.ps1
-      - name: Workstation installer dry run
+      - name: Installer dry runs
         shell: pwsh
-        run: .\install.ps1 -DryRun -Profile workstation -NoFont -NoTerminalConfig
-      - name: Minimal installer dry run
-        shell: pwsh
-        run: .\install.ps1 -DryRun -Profile minimal -NoFont -NoTerminalConfig
+        run: |
+          .\install.ps1 -DryRun -Profile workstation -NoFont -NoTerminalConfig
+          .\install.ps1 -DryRun -Profile minimal -NoFont -NoTerminalConfig
+
+  linux-distros:
+    name: linux-distros / dry-run
+    needs: [shellcheck]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify dnf, pacman, and zypper installer dry runs
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          for image in fedora:latest archlinux:latest opensuse/leap:latest; do
+            echo "::group::$image"
+            docker run --rm -v "$PWD:/repo:ro" -w /repo "$image"               bash ./install.sh --dry-run --profile server --no-shell-change --no-font --format json               | jq -e '.status == "dry-run" and .profile == "server"' >/dev/null
+            echo "::endgroup::"
+          done
 
   live-integration-unix:
     name: live-integration / ubuntu / server
     needs: [shellcheck, unix]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
-      - name: Live install, verify, theme switch, backup, and uninstall
+      - name: Live install, interactive Zsh smoke, theme switch, backup, and uninstall
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -98,21 +136,24 @@ jobs:
           terminal doctor --quick --format json | jq -e '.summary.failure == 0' >/dev/null
           terminal deps status --format json | jq -e '.summary.mismatch == 0 and .summary.pending == false' >/dev/null
           terminal theme alabaster-slate --format json | jq -e '.status == "applied" and .theme == "alabaster-slate"' >/dev/null
+          terminal doctor --quick --format json | jq -e '.checks[] | select(.id == "active_theme" and .value == "alabaster-slate")' >/dev/null
           terminal theme obsidian-slate --format json | jq -e '.status == "applied" and .theme == "obsidian-slate"' >/dev/null
           terminal keys --format json | jq -e '.keys | length >= 15' >/dev/null
           terminal context --cwd "$PWD" --format json | jq -e '.schema_version == 1' >/dev/null
           terminal backup --format json | jq -e '.status == "created" and .bytes > 0' >/dev/null
+          TERM=xterm-256color script -qec 'zsh -ic "print -r -- \$TERMINAL_ENV_PROFILE"' /dev/null | grep -q 'server'
           "$HOME/.local/share/terminal-env/source/uninstall.sh" --yes --format json | jq -e '.status == "uninstalled" and .restored == true' >/dev/null
 
   live-integration-windows:
     name: live-integration / windows / minimal
     needs: [windows]
     runs-on: windows-latest
+    timeout-minutes: 15
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
-      - name: Live install, verify, theme switch, backup, and uninstall
+      - name: Live install, profile load, theme switch, backup, and uninstall
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -128,6 +169,9 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or $keysObj.keys.Count -lt 8) { throw 'Live Windows keys failed' }
           $bakObj = ((& $terminal backup --format json) -join "`n") | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $bakObj.status -ne 'created') { throw 'Live Windows backup failed' }
+          $profileScript = Join-Path $HOME '.config\terminal-env\powershell\profile.ps1'
+          & pwsh -NoLogo -NoProfile -Command ". '$profileScript'; if (`$env:TERMINAL_ENV_THEME -ne 'alabaster-slate') { throw 'Profile did not load active theme' }"
+          if ($LASTEXITCODE -ne 0) { throw 'Live Windows profile load failed' }
           $uninst = Join-Path $HOME '.local\share\terminal-env\source\uninstall.ps1'
           $unObj = ((& $uninst --yes --format json) -join "`n") | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $unObj.status -ne 'uninstalled' -or -not $unObj.restored) { throw 'Live Windows uninstall failed' }
