@@ -354,7 +354,8 @@ EOF2
 
   if [[ $PROFILE != minimal ]]; then run_install_child env PROFILE="$PROFILE" bash "$SOURCE/scripts/build-zsh-plugins.sh"; fi
   if [[ -x "$HOME/.local/bin/velm-theme" ]]; then
-    saved_theme=$(tr -d '[:space:]' < "$STATE/theme" 2>/dev/null || true)
+    saved_theme=''
+    if [[ -r "$STATE/theme" ]]; then saved_theme=$(tr -d '[:space:]' < "$STATE/theme" 2>/dev/null || true); fi
     if [[ -n $saved_theme ]]; then
       "$HOME/.local/bin/velm-theme" "$saved_theme" --quiet || true
     elif [[ $PROFILE != minimal && -d "$HOME/.config/velm/themes" ]]; then

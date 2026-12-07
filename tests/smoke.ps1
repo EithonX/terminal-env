@@ -129,7 +129,7 @@ $contextFunctionNames=@($asts[$contextScriptPath].FindAll({param($node) $node -i
 $commandFunctionCollisions=@($terminalFunctionNames | Where-Object { $contextFunctionNames -contains $_ })
 if($commandFunctionCollisions.Count){throw "PowerShell command modules collide in the profile scope: $($commandFunctionCollisions -join ', ')"}
 $terminalHelp=@(& $terminalPath '--help')
-Assert-VelmOutputLines -CapturedOutput $terminalHelp -RequiredLines @('Usage','terminal <command> [options]') -Message 'Unified terminal root help is invalid'
+Assert-VelmOutputLines -CapturedOutput $terminalHelp -RequiredLines @('Usage','velm <command> [options]') -Message 'Unified terminal root help is invalid'
 $terminalVersionJson=@(& $terminalPath 'version' '--format' 'json' '--color' 'never') -join "`n"
 $terminalVersionPayload=$terminalVersionJson|ConvertFrom-Json
 if($terminalVersionPayload.command -ne 'version' -or [string]::IsNullOrWhiteSpace([string]$terminalVersionPayload.profile)){throw 'Unified velm version JSON contract is invalid'}

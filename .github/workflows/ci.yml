@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Lint shell scripts
         uses: ludeeus/action-shellcheck@00cae500b08a931fb5698e11e79bfbd38e612a38e # v2.0.0
         env:
@@ -52,7 +52,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Install Linux validation shell
         if: runner.os == 'Linux'
         shell: bash
@@ -78,7 +78,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: PowerShell static analysis
         shell: pwsh
         run: |
@@ -106,7 +106,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Verify dnf, pacman, and zypper installer dry runs
         shell: bash
         run: |
@@ -125,7 +125,7 @@ jobs:
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Live install, interactive Zsh smoke, theme switch, backup, and uninstall
         shell: bash
         run: |
@@ -152,7 +152,7 @@ jobs:
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Live install, profile load, theme switch, backup, and uninstall
         shell: pwsh
         run: |
@@ -161,13 +161,13 @@ jobs:
           $installObj = $installJson | ConvertFrom-Json
           if ($installObj.status -ne 'installed' -or $installObj.profile -ne 'minimal') { throw "Unexpected install result: $installJson" }
           $velmCli = Join-Path $HOME '.config\velm\powershell\velm.ps1'
-          $docObj = ((& $velm doctor --quick --format json) -join "`n") | ConvertFrom-Json
+          $docObj = ((& $velmCli doctor --quick --format json) -join "`n") | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $docObj.summary.failure -ne 0) { throw 'Live Windows doctor failed' }
-          $themeObj = ((& $velm theme alabaster-slate --format json) -join "`n") | ConvertFrom-Json
+          $themeObj = ((& $velmCli theme alabaster-slate --format json) -join "`n") | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $themeObj.status -ne 'applied') { throw 'Live Windows theme switch failed' }
-          $keysObj = ((& $velm keys --format json) -join "`n") | ConvertFrom-Json
+          $keysObj = ((& $velmCli keys --format json) -join "`n") | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $keysObj.keys.Count -lt 8) { throw 'Live Windows keys failed' }
-          $bakObj = ((& $velm backup --format json) -join "`n") | ConvertFrom-Json
+          $bakObj = ((& $velmCli backup --format json) -join "`n") | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $bakObj.status -ne 'created') { throw 'Live Windows backup failed' }
           $profileScript = Join-Path $HOME '.config\velm\powershell\profile.ps1'
           & pwsh -NoLogo -NoProfile -Command ". '$profileScript'; if (`$env:VELM_THEME -ne 'alabaster-slate') { throw 'Profile did not load active theme' }"

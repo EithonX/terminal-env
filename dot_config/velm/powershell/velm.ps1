@@ -3,7 +3,7 @@ function Show-VelmRootHelp {
 velm
 
 Usage
-  terminal <command> [options]
+  velm <command> [options]
 
 Commands
   doctor      Check the environment
@@ -16,14 +16,14 @@ Commands
   keys        Show daily keybindings and shortcuts
   version     Show installed source identity
 
-Run `terminal <command> --help` for details.
+Run `velm <command> --help` for details.
 '@
 }
 
 function Resolve-VelmCommandScript {
     param([Parameter(Mandatory=$true)][string]$Name)
     $path = Join-Path $PSScriptRoot "$Name.ps1"
-    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Managed command is missing: terminal-$Name" }
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Managed command is missing: velm-$Name" }
     return $path
 }
 

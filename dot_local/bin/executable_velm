@@ -7,7 +7,7 @@ usage(){ cat <<'USAGE'
 velm
 
 Usage
-  terminal <command> [options]
+  velm <command> [options]
 
 Commands
   doctor      Check the environment
@@ -20,7 +20,7 @@ Commands
   keys        Show daily keybindings and shortcuts
   version     Show installed source identity
 
-Run `terminal <command> --help` for details.
+Run `velm <command> --help` for details.
 USAGE
 }
 
@@ -31,15 +31,15 @@ fail_usage(){
 }
 
 resolve_command(){
-  local name=$1 candidate="$script_dir/terminal-$1"
+  local name=$1 candidate="$script_dir/velm-$1"
   if [[ -x $candidate ]]; then printf '%s\n' "$candidate"; return 0; fi
-  command -v "terminal-$name" 2>/dev/null || return 1
+  command -v "velm-$name" 2>/dev/null || return 1
 }
 
 run_command(){
   local name=$1 target
   shift
-  target=$(resolve_command "$name") || { printf 'Managed command is missing: terminal-%s\n' "$name" >&2; exit 2; }
+  target=$(resolve_command "$name") || { printf 'Managed command is missing: velm-%s\n' "$name" >&2; exit 2; }
   exec "$target" "$@"
 }
 

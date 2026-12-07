@@ -55,7 +55,7 @@ with tempfile.TemporaryDirectory(prefix='velm-cli-') as td:
 
     log = base / 'delegated.log'
     for name in ('doctor', 'update', 'deps', 'context', 'backup', 'rollback', 'theme'):
-        helper = bin_dir / f'terminal-{name}'
+        helper = bin_dir / f'velm-{name}'
         helper.write_text(f'''#!/usr/bin/env bash\nprintf '%s\\n' "{name}|$*" > "$TERMINAL_TEST_LOG"\nexit "${{TERMINAL_TEST_EXIT:-0}}"\n''')
         helper.chmod(0o755)
 

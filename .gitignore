@@ -2,8 +2,9 @@
 *.swp
 *.tmp
 *.log
+__pycache__/
+*.pyc
 .local-test/
 rendered/
 
 .velm-source
-__pycache__/
