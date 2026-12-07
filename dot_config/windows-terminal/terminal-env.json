@@ -10,7 +10,7 @@
     },
     {
       "guid": "{f4fcbca4-728d-4e4d-a520-45a0e623d5ff}",
-      "name": "Terminal Environment",
+      "name": "Terminal",
       "commandline": "pwsh.exe -NoLogo",
       "startingDirectory": "%USERPROFILE%",
       "colorScheme": "Terminal Environment",
@@ -23,7 +23,10 @@
       "cursorShape": "bar",
       "historySize": 50000,
       "padding": "14, 11, 14, 11",
-      "scrollbarState": "hidden"
+      "scrollbarState": "hidden",
+      "tabColor": "#0A0E13",
+      "suppressApplicationTitle": false,
+      "bellStyle": "none"
     }
   ],
   "schemes": [

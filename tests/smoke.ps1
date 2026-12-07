@@ -188,6 +188,8 @@ try {
         if ($LASTEXITCODE -ne 0 -or $setPayload.status -ne 'applied' -or $setPayload.appearance -ne 'light') { throw 'PowerShell theme apply contract failed' }
         $wtUpdated = Get-Content -LiteralPath (Join-Path $wtFragDir 'terminal-env.json') -Raw | ConvertFrom-Json
         if ($wtUpdated.schemes[0].background -ne '#F6F8FA') { throw 'Windows Terminal fragment did not update to alabaster-slate' }
+        $wtProfUpdated = @($wtUpdated.profiles | Where-Object { $_.guid -eq '{f4fcbca4-728d-4e4d-a520-45a0e623d5ff}' })[0]
+        if ($wtProfUpdated.tabColor -ne '#F6F8FA') { throw 'Windows Terminal tabColor did not update to alabaster-slate' }
         if ((Get-Content -LiteralPath (Join-Path $themeTestHome '.config\lazygit\config.yml') -Raw) -notmatch '#1A6FA0') { throw 'lazygit config did not update to alabaster-slate' }
         if ((Get-Content -LiteralPath (Join-Path $themeTestHome '.config\yazi\theme.toml') -Raw) -notmatch '#1A6FA0') { throw 'yazi theme did not update to alabaster-slate' }
     } finally {
@@ -254,6 +256,16 @@ $wtExistingOut = Set-WindowsTerminalDefaultProfile -Raw $wtExisting -Guid $wtGui
 if ($wtExistingOut -notmatch '/\* header \*/' -or ($wtExistingOut | ConvertFrom-Json).defaultProfile -ne $wtGuid) { throw 'JSONC patcher failed to replace existing defaultProfile' }
 if ($profileText -notmatch 'GIT_PAGER' -or $profileText -notmatch 'function la ' -or $profileText -notmatch 'function \.\. ') { throw 'PowerShell profile is missing Zsh ergonomics parity (GIT_PAGER, la, ..)' }
 if ($profileText -notmatch 'function Get-TerminalEnvCachedInitScript' -or $profileText -notmatch '--preview-window=right,55%,border-left') { throw 'PowerShell profile is missing init caching or fzf previews' }
+$profileAst = $asts[(Join-Path $root 'dot_config\terminal-env\powershell\profile.ps1')]
+$titleFolderFn = @($profileAst.FindAll({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'global:Get-TerminalEnvTitleFolder'}, $true))
+$titleCmdFn = @($profileAst.FindAll({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'global:Get-TerminalEnvCommandTitle'}, $true))
+if ($titleFolderFn.Count -ne 1 -or $titleCmdFn.Count -ne 1) { throw 'PowerShell profile is missing dynamic tab title functions' }
+. ([scriptblock]::Create($titleFolderFn[0].Extent.Text))
+. ([scriptblock]::Create($titleCmdFn[0].Extent.Text))
+if ((Get-TerminalEnvCommandTitle 'ssh -p 2222 -i C:\key root@prod-01.internal') -ne 'ssh · prod-01.internal') { throw 'PowerShell dynamic title did not extract SSH target' }
+if ((Get-TerminalEnvCommandTitle ' yy') -ne '') { throw 'PowerShell dynamic title leaked leading-space command' }
+if (-not (Get-TerminalEnvCommandTitle 'yy').StartsWith('yazi · ')) { throw 'PowerShell dynamic title did not map yy to yazi' }
+if ((Get-TerminalEnvCommandTitle 'cd ..') -ne '') { throw 'PowerShell dynamic title should ignore trivial cd' }
 if ((Get-Content -LiteralPath (Join-Path $root 'uninstall.ps1') -Raw) -notmatch '\.cache\\terminal-env') { throw 'Windows uninstaller does not clean .cache\terminal-env' }
 $ctxText = Get-Content -LiteralPath $contextScriptPath -Raw
 if ($ctxText -notmatch 'function Get-TerminalEnvContextFingerprint') { throw 'PowerShell context resolver is missing change-driven manifest fingerprinting' }

@@ -136,7 +136,7 @@ function Write-InstallStage([string]$Name) {
 }
 function Write-InstallResult([string]$Status) {
     if($Quiet){return}
-    $nextAction=if($Profile -eq 'workstation' -and -not $NoTerminalConfig){'Open a new Windows Terminal tab using the Terminal Environment profile.'}else{'Open a new PowerShell 7 session.'}
+    $nextAction=if($Profile -eq 'workstation' -and -not $NoTerminalConfig){'Open a new Windows Terminal tab using the Terminal profile.'}else{'Open a new PowerShell 7 session.'}
     $backupValue=if($Status -eq 'installed'){Get-TerminalEnvSafeText $Backup}else{$null}
     if($Format -eq 'json'){
         [pscustomobject]@{

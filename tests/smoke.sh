@@ -326,6 +326,16 @@ EOF
     [[ $PROMPT == *"node 24 ≠ 22 · 100%%"* ]] || exit 33
     [[ $PROMPT != *"%F{"* ]] || exit 34
   ' || bad 'fallback prompt project context'
+  ROOT_FOR_ZSH="$ROOT" zsh -dfc '
+    export TERM=xterm-256color
+    source "$ROOT_FOR_ZSH/dot_config/zsh/conf.d/75-title.zsh"
+    cd /tmp
+    [[ $(_terminal_env_command_title "ssh -p 2222 -i ~/.ssh/id_ed25519 root@prod-01.internal") == "ssh · prod-01.internal" ]] || exit 41
+    [[ $(_terminal_env_command_title "sudo lazygit") == "lazygit · tmp" ]] || exit 42
+    [[ $(_terminal_env_command_title "yy") == "yazi · tmp" ]] || exit 43
+    [[ -z $(_terminal_env_command_title " export SECRET=123") ]] || exit 44
+    [[ -z $(_terminal_env_command_title "cd /var") ]] || exit 45
+  ' || bad 'dynamic tab title parser'
 fi
 (( source_only )) || echo "smoke: $([[ $fail == 0 ]] && echo PASS || echo FAIL)"
 exit "$fail"

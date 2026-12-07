@@ -279,6 +279,85 @@ if (Test-Path -LiteralPath $terminalContextScript) {
     try { . $terminalContextScript } catch {}
 }
 function terminal-context { & $terminalContextScript @args }
+$script:TerminalEnvIsElevated = $false
+try {
+    if ($IsWindows -and ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { $script:TerminalEnvIsElevated = $true }
+} catch {}
+$script:TerminalEnvFallbackMarker = if ($script:TerminalEnvIsElevated) { '#' } else { '❯' }
+
+function global:Get-TerminalEnvTitleFolder {
+    $cwd = $executionContext.SessionState.Path.CurrentLocation.ProviderPath
+    if (-not $cwd) { return '' }
+    $homeNorm = $HOME.TrimEnd('\','/')
+    $cwdNorm = $cwd.TrimEnd('\','/')
+    if ($cwdNorm.Equals($homeNorm, [StringComparison]::OrdinalIgnoreCase)) { return '~' }
+    $leaf = Split-Path -Leaf $cwdNorm
+    if ($leaf) { return $leaf }
+    return $cwd
+}
+
+function global:Get-TerminalEnvIdleTitle {
+    $folder = Get-TerminalEnvTitleFolder
+    if (-not $folder) { $folder = 'Terminal' }
+    $title = if ($env:SSH_CONNECTION -or $env:SSH_TTY) { "$([Environment]::MachineName) · $folder" } else { $folder }
+    if ($script:TerminalEnvIsElevated) { $title += ' · admin' }
+    return $title
+}
+
+function global:Get-TerminalEnvCommandTitle([string]$Line) {
+    if ([string]::IsNullOrEmpty($Line) -or [char]::IsWhiteSpace($Line[0])) { return '' }
+    $tokens = @([regex]::Matches($Line, '("([^"\\]|\\.)*"|''[^'']*''|\S+)') | ForEach-Object { $_.Value.Trim('"', "'") })
+    if ($tokens.Count -eq 0) { return '' }
+    $idx = 0
+    while ($idx -lt $tokens.Count -and $tokens[$idx] -in @('sudo','gsudo','&','.')) { $idx++ }
+    if ($idx -ge $tokens.Count) { return '' }
+    $cmd = ([IO.Path]::GetFileNameWithoutExtension($tokens[$idx])).ToLowerInvariant()
+    if (-not $cmd -or $cmd -in @('cd','sl','set-location','z','zi','..','...','....','clear','cls','clear-host','exit')) { return '' }
+
+    if ($cmd -in @('ssh','mosh')) {
+        $valueFlags = @('-b','-c','-D','-E','-e','-F','-I','-i','-J','-L','-l','-m','-O','-o','-p','-Q','-R','-S','-W','-w')
+        $target = ''
+        for ($i = $idx + 1; $i -lt $tokens.Count; $i++) {
+            $arg = $tokens[$i]
+            if ($arg -eq '--') {
+                if (($i + 1) -lt $tokens.Count) { $target = $tokens[$i + 1] }
+                break
+            }
+            if ($arg -cin $valueFlags) { $i++; continue }
+            if ($arg.StartsWith('-')) { continue }
+            $target = $arg
+            break
+        }
+        if ($target) {
+            if ($target.Contains('@')) { $target = $target.Substring($target.LastIndexOf('@') + 1) }
+            if ($target.Contains(':')) { $target = $target.Substring(0, $target.IndexOf(':')) }
+            return "$cmd · $target"
+        }
+    }
+
+    if ($cmd -eq 'yy') { $cmd = 'yazi' }
+    $folder = Get-TerminalEnvTitleFolder
+    if ($folder) { return "$cmd · $folder" }
+    return $cmd
+}
+
+function global:Set-TerminalEnvWindowTitle([string]$Title) {
+    if (-not $Title -or $env:TERM -eq 'dumb') { return }
+    try { if ([Console]::IsOutputRedirected) { return } } catch { return }
+    $safe = [regex]::Replace($Title, '[\x00-\x1F\x7F]', ' ').Trim()
+    if (-not $safe) { return }
+    try { [Console]::Write("`e]0;$safe`a") } catch {}
+}
+
+function global:Set-TerminalEnvTerminalCwd {
+    if (-not $env:WT_SESSION -or $env:TERM -eq 'dumb') { return }
+    try { if ([Console]::IsOutputRedirected) { return } } catch { return }
+    $loc = $executionContext.SessionState.Path.CurrentLocation
+    if ($loc.Provider.Name -eq 'FileSystem' -and $loc.ProviderPath) {
+        try { [Console]::Write("`e]9;9;$($loc.ProviderPath)`a") } catch {}
+    }
+}
+
 function global:Update-TerminalEnvJobsCount {
     $runningJobs = 0
     try { $runningJobs = @(Get-Job -State Running -ErrorAction SilentlyContinue).Count } catch {}
@@ -287,21 +366,39 @@ function global:Update-TerminalEnvJobsCount {
 function global:Set-TerminalEnvPoshContext([bool]$originalStatus) {
     $terminalEnvSavedExitCode = $global:LASTEXITCODE
     try {
+        Set-TerminalEnvTerminalCwd
+        Set-TerminalEnvWindowTitle (Get-TerminalEnvIdleTitle)
         Update-TerminalEnvJobsCount
         if (Get-Command Update-TerminalEnvProjectContext -ErrorAction SilentlyContinue) { Update-TerminalEnvProjectContext }
     } catch {}
     finally { $global:LASTEXITCODE = $terminalEnvSavedExitCode }
 }
 New-Alias -Name 'Set-PoshContext' -Value 'Set-TerminalEnvPoshContext' -Scope Global -Force
+
+if (Get-Module PSReadLine) {
+    try {
+        $prevHistoryHandler = (Get-PSReadLineOption).AddToHistoryHandler
+        Set-PSReadLineOption -AddToHistoryHandler {
+            param([string]$line)
+            if (-not [string]::IsNullOrEmpty($line) -and [char]::IsWhiteSpace($line[0])) { return $false }
+            try {
+                $cmdTitle = Get-TerminalEnvCommandTitle $line
+                if ($cmdTitle) { Set-TerminalEnvWindowTitle $cmdTitle }
+            } catch {}
+            if ($null -ne $prevHistoryHandler) { return [bool](& $prevHistoryHandler $line) }
+            return $true
+        }.GetNewClosure()
+    } catch {}
+    Remove-Variable prevHistoryHandler -ErrorAction SilentlyContinue
+}
+
 $localProfile = Join-Path $HOME '.config\terminal-env\local.ps1'; if (Test-Path $localProfile) { . $localProfile }
 $ompTheme = Join-Path $HOME '.config\oh-my-posh\terminal.omp.json'
-$script:TerminalEnvFallbackMarker = '❯'
-try {
-    if ($IsWindows -and ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { $script:TerminalEnvFallbackMarker = '#' }
-} catch {}
 function global:prompt {
     $terminalEnvSavedExitCode = $global:LASTEXITCODE
     try {
+        Set-TerminalEnvTerminalCwd
+        Set-TerminalEnvWindowTitle (Get-TerminalEnvIdleTitle)
         Update-TerminalEnvJobsCount
         if (Get-Command Update-TerminalEnvProjectContext -ErrorAction SilentlyContinue) { Update-TerminalEnvProjectContext }
     } catch {}

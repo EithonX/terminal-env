@@ -141,7 +141,13 @@ atuin_expected = {
 if atuin != atuin_expected:
     fail("Atuin semantic roles do not match the Terminal Environment palette")
 
-wt = read_json("dot_config/windows-terminal/terminal-env.json")["schemes"][0]
+wt_doc = read_json("dot_config/windows-terminal/terminal-env.json")
+wt_profile = next(p for p in wt_doc["profiles"] if p.get("guid") == "{f4fcbca4-728d-4e4d-a520-45a0e623d5ff}")
+if wt_profile.get("name") != "Terminal" or wt_profile.get("suppressApplicationTitle") is not False:
+    fail("Windows Terminal profile must use the concise 'Terminal' name and allow dynamic OSC titles")
+if wt_profile.get("tabColor") != EXPECTED["bg"]:
+    fail("Windows Terminal profile tabColor does not blend with the canvas background")
+wt = wt_doc["schemes"][0]
 wt_expected = {
     "background": EXPECTED["bg"],
     "foreground": EXPECTED["text"],
@@ -176,6 +182,8 @@ if ghostty.get("split-divider-color") != EXPECTED["line"].lower():
     fail("Ghostty split-divider-color does not match semantic line role")
 if "font-feature = calt" not in (ROOT / "dot_config/ghostty/config.tmpl").read_text(encoding="utf-8"):
     fail("Ghostty does not enable Monaspace texture healing (calt)")
+if ghostty.get("window-padding-balance") != "true" or ghostty.get("mouse-hide-while-typing") != "true":
+    fail("Ghostty is missing visual polish defaults (window-padding-balance, mouse-hide-while-typing)")
 
 themes_dir = ROOT / "dot_config/terminal-env/themes"
 theme_files = sorted(themes_dir.glob("*.json"))

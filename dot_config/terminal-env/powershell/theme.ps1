@@ -199,6 +199,11 @@ if($env:LOCALAPPDATA){
     if(Test-Path -LiteralPath $fragFile -PathType Leaf){
         try {
             $wt=Get-Content -LiteralPath $fragFile -Raw | ConvertFrom-Json
+            foreach($prof in @($wt.profiles)){
+                if($prof.guid -eq '{f4fcbca4-728d-4e4d-a520-45a0e623d5ff}'){
+                    $prof | Add-Member -NotePropertyName tabColor -NotePropertyValue ([string]$t.bg) -Force
+                }
+            }
             $schemes=@($wt.schemes)
             if($schemes.Count -gt 0){
                 $s=$schemes[0]
