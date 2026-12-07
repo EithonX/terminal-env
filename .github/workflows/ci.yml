@@ -79,3 +79,55 @@ jobs:
       - name: Minimal installer dry run
         shell: pwsh
         run: .\install.ps1 -DryRun -Profile minimal -NoFont -NoTerminalConfig
+
+  live-integration-unix:
+    name: live-integration / ubuntu / server
+    needs: [shellcheck, unix]
+    runs-on: ubuntu-latest
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Live install, verify, theme switch, backup, and uninstall
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          install_json=$(bash ./install.sh --profile server --no-shell-change --no-font --format json)
+          printf '%s\n' "$install_json" | jq -e '.status == "installed" and .profile == "server"' >/dev/null
+          export PATH="$HOME/.local/bin:$PATH"
+          terminal doctor --quick --format json | jq -e '.summary.failure == 0' >/dev/null
+          terminal deps status --format json | jq -e '.summary.mismatch == 0 and .summary.pending == false' >/dev/null
+          terminal theme alabaster-slate --format json | jq -e '.status == "applied" and .theme == "alabaster-slate"' >/dev/null
+          terminal theme obsidian-slate --format json | jq -e '.status == "applied" and .theme == "obsidian-slate"' >/dev/null
+          terminal keys --format json | jq -e '.keys | length >= 15' >/dev/null
+          terminal context --cwd "$PWD" --format json | jq -e '.schema_version == 1' >/dev/null
+          terminal backup --format json | jq -e '.status == "created" and .bytes > 0' >/dev/null
+          "$HOME/.local/share/terminal-env/source/uninstall.sh" --yes --format json | jq -e '.status == "uninstalled" and .restored == true' >/dev/null
+
+  live-integration-windows:
+    name: live-integration / windows / minimal
+    needs: [windows]
+    runs-on: windows-latest
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Live install, verify, theme switch, backup, and uninstall
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installJson = (& .\install.ps1 -Profile minimal -NoFont -NoTerminalConfig -Format json) -join "`n"
+          $installObj = $installJson | ConvertFrom-Json
+          if ($installObj.status -ne 'installed' -or $installObj.profile -ne 'minimal') { throw "Unexpected install result: $installJson" }
+          $terminal = Join-Path $HOME '.config\terminal-env\powershell\terminal.ps1'
+          $docObj = ((& $terminal doctor --quick --format json) -join "`n") | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $docObj.summary.failure -ne 0) { throw 'Live Windows doctor failed' }
+          $themeObj = ((& $terminal theme alabaster-slate --format json) -join "`n") | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $themeObj.status -ne 'applied') { throw 'Live Windows theme switch failed' }
+          $keysObj = ((& $terminal keys --format json) -join "`n") | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $keysObj.keys.Count -lt 8) { throw 'Live Windows keys failed' }
+          $bakObj = ((& $terminal backup --format json) -join "`n") | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $bakObj.status -ne 'created') { throw 'Live Windows backup failed' }
+          $uninst = Join-Path $HOME '.local\share\terminal-env\source\uninstall.ps1'
+          $unObj = ((& $uninst --yes --format json) -join "`n") | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $unObj.status -ne 'uninstalled' -or -not $unObj.restored) { throw 'Live Windows uninstall failed' }

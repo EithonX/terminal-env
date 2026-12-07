@@ -1,6 +1,6 @@
 # Terminal Environment
 
-A managed terminal environment for Windows, macOS, and Ubuntu/Debian.
+A managed terminal environment for Windows, macOS, and Linux.
 
 PowerShell 7 or Zsh, with managed tools, history, completion, diagnostics, updates, and recovery.
 
@@ -28,7 +28,7 @@ curl -fsSL https://raw.githubusercontent.com/EithonX/terminal-env/master/bootstr
 
 If Homebrew is missing, the bootstrap obtains it through Homebrew's official installer, then installs Git when needed and continues with the normal workstation installation.
 
-### Ubuntu / Debian
+### Linux (Ubuntu/Debian, Fedora/RHEL, Arch, openSUSE)
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/EithonX/terminal-env/master/bootstrap.sh | bash
@@ -171,7 +171,7 @@ Uninstall shows its plan before mutation and requires confirmation. Redirected/n
 
 - **Windows 10/11:** WinGet + PowerShell 7 + Windows Terminal.
 - **macOS:** Homebrew; Ghostty is installed as a cask.
-- **Ubuntu/Debian:** `apt`. Ghostty is optional and only installed when the distro provides it; the shell works in any terminal.
+- **Linux:** `apt`, `dnf`, `pacman`, and `zypper`. Optional tools and Ghostty are installed when provided by the distro; the shell works in any terminal.
 
 Run `terminal doctor` after installation if anything looks wrong.
 

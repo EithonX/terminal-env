@@ -8,31 +8,86 @@ OS=$(os_name); ARCH=$(arch_name)
 [[ $OS != unsupported && $ARCH != unsupported ]] || die "Unsupported platform $(uname -s)/$(uname -m)"
 LOCAL_BIN="$HOME/.local/bin"; ensure_dir "$LOCAL_BIN"
 
+pkg_available(){
+  local pm=$1 pkg=$2
+  case "$pm" in
+    apt) apt-cache show "$pkg" >/dev/null 2>&1 ;;
+    dnf) dnf -q list "$pkg" >/dev/null 2>&1 ;;
+    pacman) pacman -Si "$pkg" >/dev/null 2>&1 ;;
+    zypper) zypper --non-interactive info "$pkg" >/dev/null 2>&1 ;;
+    *) return 1 ;;
+  esac
+}
+
+pkg_install_cmd(){
+  local pm=$1
+  shift
+  local sudo_cmd=()
+  if (( EUID != 0 )); then sudo_cmd=(sudo); fi
+  case "$pm" in
+    apt) run "${sudo_cmd[@]}" env DEBIAN_FRONTEND=noninteractive apt-get install -y "$@" ;;
+    dnf) run "${sudo_cmd[@]}" dnf install -y "$@" ;;
+    pacman) run "${sudo_cmd[@]}" pacman -S --noconfirm --needed "$@" ;;
+    zypper) run "${sudo_cmd[@]}" zypper --non-interactive install -y "$@" ;;
+  esac
+}
+
 install_system_packages(){
   if [[ $OS == linux ]]; then
-    have apt-get || die "Linux provisioning currently supports Ubuntu/Debian systems with apt-get."
+    local pm
+    pm=$(linux_pkg_manager)
+    [[ $pm != unsupported ]] || die "Unsupported Linux package manager. Supported: apt-get, dnf, pacman, zypper."
     local sudo_cmd=()
-    if [[ $EUID -ne 0 ]]; then
-      have sudo || die "sudo is required to install system packages on Ubuntu/Debian. Install prerequisites manually or rerun on a machine with sudo."
+    if (( EUID != 0 )); then
+      have sudo || die "sudo is required to install system packages on Linux. Install prerequisites manually or rerun on a machine with sudo."
       sudo_cmd=(sudo)
     fi
-    run "${sudo_cmd[@]}" apt-get update
-    local required=(zsh git curl ca-certificates gnupg jq unzip xz-utils tar)
-    local optional=()
-    [[ $PROFILE != minimal ]] && optional+=(ripgrep bat fd-find eza git-delta vivid btop)
+
+    local required=() optional=()
+    case "$pm" in
+      apt)
+        required=(zsh git curl ca-certificates gnupg jq unzip xz-utils tar)
+        [[ $PROFILE != minimal ]] && optional+=(ripgrep bat fd-find eza git-delta vivid btop)
+        [[ $PROFILE == workstation ]] && optional+=(ghostty)
+        run "${sudo_cmd[@]}" env DEBIAN_FRONTEND=noninteractive apt-get update
+        ;;
+      dnf)
+        required=(zsh git curl ca-certificates gnupg2 jq unzip xz tar)
+        [[ $PROFILE != minimal ]] && optional+=(ripgrep bat fd-find eza git-delta btop)
+        [[ $PROFILE == workstation ]] && optional+=(lazygit yazi ghostty)
+        ;;
+      pacman)
+        required=(zsh git curl ca-certificates gnupg jq unzip xz tar)
+        [[ $PROFILE != minimal ]] && optional+=(ripgrep bat fd eza git-delta vivid btop)
+        [[ $PROFILE == workstation ]] && optional+=(lazygit yazi ghostty)
+        run "${sudo_cmd[@]}" pacman -Sy --noconfirm
+        ;;
+      zypper)
+        required=(zsh git curl ca-certificates gpg2 jq unzip xz tar)
+        [[ $PROFILE != minimal ]] && optional+=(ripgrep bat fd eza git-delta btop)
+        [[ $PROFILE == workstation ]] && optional+=(lazygit yazi ghostty)
+        run "${sudo_cmd[@]}" zypper --non-interactive refresh
+        ;;
+    esac
     [[ $PROFILE == server ]] && optional+=(tmux)
-    [[ $PROFILE == workstation ]] && optional+=(ghostty)
+
     if [[ $DRY_RUN == 1 ]]; then
-      run "${sudo_cmd[@]}" apt-get install -y "${required[@]}" "${optional[@]}"
+      pkg_install_cmd "$pm" "${required[@]}" "${optional[@]}"
       return 0
     fi
+
     local p missing=()
-    for p in "${required[@]}"; do apt-cache show "$p" >/dev/null 2>&1 || missing+=("$p"); done
-    ((${#missing[@]} == 0)) || die "Required apt packages are unavailable: ${missing[*]}"
-    run "${sudo_cmd[@]}" apt-get install -y "${required[@]}"
+    for p in "${required[@]}"; do
+      pkg_available "$pm" "$p" || missing+=("$p")
+    done
+    ((${#missing[@]} == 0)) || die "Required $pm packages are unavailable: ${missing[*]}"
+    pkg_install_cmd "$pm" "${required[@]}"
+
     local available=() unavailable=()
-    for p in "${optional[@]}"; do if apt-cache show "$p" >/dev/null 2>&1; then available+=("$p"); else unavailable+=("$p"); fi; done
-    ((${#available[@]} == 0)) || run "${sudo_cmd[@]}" apt-get install -y "${available[@]}"
+    for p in "${optional[@]}"; do
+      if pkg_available "$pm" "$p"; then available+=("$p"); else unavailable+=("$p"); fi
+    done
+    ((${#available[@]} == 0)) || pkg_install_cmd "$pm" "${available[@]}"
     ((${#unavailable[@]} == 0)) || warn "Optional distro packages unavailable here: ${unavailable[*]}. Core shell features do not depend on them."
   else
     if ! have brew && [[ $DRY_RUN == 0 ]]; then

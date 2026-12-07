@@ -40,7 +40,15 @@ case "$color" in auto|always|never) ;; *) printf 'Invalid color mode: %s\n' "$co
 if [[ $EUID -eq 0 && -n ${SUDO_USER:-} && ${SUDO_USER:-root} != root ]]; then printf 'Do not run Terminal Environment with sudo. Run it as your user.\n' >&2; exit 1; fi
 os=$(uname -s)
 case "$os" in Darwin|Linux) ;; *) printf 'Unsupported platform: %s\n' "$os" >&2; exit 1 ;; esac
-if [[ $os == Linux ]] && ! command -v apt-get >/dev/null 2>&1; then printf 'Linux bootstrap currently supports Ubuntu/Debian with apt-get.\n' >&2; exit 1; fi
+linux_pm=''
+if [[ $os == Linux ]]; then
+  if command -v apt-get >/dev/null 2>&1; then linux_pm=apt
+  elif command -v dnf >/dev/null 2>&1; then linux_pm=dnf
+  elif command -v pacman >/dev/null 2>&1; then linux_pm=pacman
+  elif command -v zypper >/dev/null 2>&1; then linux_pm=zypper
+  else printf 'Unsupported Linux package manager. Supported: apt-get, dnf, pacman, zypper.\n' >&2; exit 1
+  fi
+fi
 if (( ! quiet )) && [[ $format == human ]]; then
   printf '%s\n' 'Terminal Environment'
   printf '  source  %s@%s\n' "$source_name" "$branch"
@@ -67,8 +75,21 @@ if ! command -v git >/dev/null 2>&1 || ! git --version >/dev/null 2>&1; then
     sudo_cmd=()
     if (( EUID != 0 )); then command -v sudo >/dev/null 2>&1 || { printf 'sudo is required to install Git.\n' >&2; exit 1; }; sudo_cmd=(sudo); fi
     bootstrap_progress 'Preparing Git prerequisite...'
-    "${sudo_cmd[@]}" env DEBIAN_FRONTEND=noninteractive apt-get update 1>&2
-    "${sudo_cmd[@]}" env DEBIAN_FRONTEND=noninteractive apt-get install -y git ca-certificates 1>&2
+    case "$linux_pm" in
+      apt)
+        "${sudo_cmd[@]}" env DEBIAN_FRONTEND=noninteractive apt-get update 1>&2
+        "${sudo_cmd[@]}" env DEBIAN_FRONTEND=noninteractive apt-get install -y git ca-certificates 1>&2
+        ;;
+      dnf)
+        "${sudo_cmd[@]}" dnf install -y git ca-certificates 1>&2
+        ;;
+      pacman)
+        "${sudo_cmd[@]}" pacman -Sy --noconfirm --needed git ca-certificates 1>&2
+        ;;
+      zypper)
+        "${sudo_cmd[@]}" zypper --non-interactive install -y git ca-certificates 1>&2
+        ;;
+    esac
   else
     brew install git 1>&2
   fi

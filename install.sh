@@ -175,8 +175,8 @@ preflight_install(){
     die "$SOURCE exists and is not managed by Terminal Environment. Use --force only if you intend to replace it."
   fi
   if [[ $PLATFORM == Linux ]]; then
-    have apt-get || die 'Linux provisioning currently supports Ubuntu/Debian systems with apt-get.'
-    if (( EUID != 0 )); then have sudo || die 'sudo is required to install system packages on Ubuntu/Debian.'; fi
+    [[ $(linux_pkg_manager) != unsupported ]] || die 'Unsupported Linux package manager. Supported: apt-get, dnf, pacman, zypper.'
+    if (( EUID != 0 )); then have sudo || die 'sudo is required to install system packages on Linux.'; fi
   elif (( ! DRY_RUN )); then
     have brew || die 'Homebrew is required for macOS provisioning. Install Homebrew once, then rerun the installer.'
   fi

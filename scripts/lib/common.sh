@@ -60,6 +60,14 @@ pinned_asset_sha256(){
 }
 os_name(){ case "$(uname -s)" in Linux) echo linux;; Darwin) echo darwin;; *) echo unsupported;; esac; }
 arch_name(){ case "$(uname -m)" in x86_64|amd64) echo amd64;; arm64|aarch64) echo arm64;; *) echo unsupported;; esac; }
+linux_pkg_manager(){
+  if have apt-get; then echo apt
+  elif have dnf; then echo dnf
+  elif have pacman; then echo pacman
+  elif have zypper; then echo zypper
+  else echo unsupported
+  fi
+}
 
 backup_path(){
   local src=$1 backup_root=$2 rel

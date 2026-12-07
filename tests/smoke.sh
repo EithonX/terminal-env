@@ -84,6 +84,7 @@ python3 "$ROOT/tests/installer_output.py" >/dev/null || bad 'installer output be
 python3 "$ROOT/tests/uninstall_output.py" >/dev/null || bad 'uninstall output behavior'
 python3 "$ROOT/tests/terminal_cli.py" >/dev/null || bad 'unified terminal CLI behavior'
 python3 "$ROOT/tests/theme_output.py" >/dev/null || bad 'theme switcher behavior'
+python3 "$ROOT/tests/linux_pkg_managers.py" >/dev/null || bad 'Linux package manager support'
 python3 "$ROOT/tests/docs_quality.py" >/dev/null || bad 'documentation quality'
 ROOT_FOR_PY="$ROOT" python3 - <<'PY' || bad 'configuration invariants'
 import json, os, pathlib, re
@@ -191,7 +192,7 @@ assert 'https://github.com/EithonX/terminal-env.git' in bootstrap_sh
 assert 'TERMINAL_ENV_REPO' in bootstrap_sh
 assert 'git clone --quiet --depth 1 --single-branch --branch' in bootstrap_sh
 assert 'Homebrew/install/HEAD/install.sh' in bootstrap_sh
-assert 'brew --version' in bootstrap_sh and 'apt-get' in bootstrap_sh
+assert 'brew --version' in bootstrap_sh and all(pm in bootstrap_sh for pm in ('apt-get', 'dnf', 'pacman', 'zypper'))
 for face in ('Regular','Bold','Italic','BoldItalic'):
     assert face in install_unix
 installer=(r/'install.sh').read_text()
@@ -219,6 +220,7 @@ assert 'ludeeus/action-shellcheck@00cae500b08a931fb5698e11e79bfbd38e612a38e' in 
 assert 'version: v0.11.0' in workflow
 assert 'severity: warning' in workflow
 assert 'macos-latest' in workflow and workflow.count('ubuntu-latest') >= 2
+assert 'live-integration-unix:' in workflow and 'live-integration-windows:' in workflow
 for f in ('scripts/lib/common.sh','scripts/install-tools-unix.sh','uninstall.sh','dot_local/bin/executable_terminal-doctor'):
     assert '-maxdepth' not in (r/f).read_text(), f'{f} uses GNU-only find -maxdepth'
 PY
