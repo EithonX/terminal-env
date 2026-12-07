@@ -18,9 +18,9 @@ _velm_set_title() {
 
 _velm_emit_osc7() {
   [[ -t 1 && ${TERM:-} != dumb && -z ${TMUX:-} ]] || return 0
-  local path=$PWD encoded='' i ch hex
-  for (( i = 1; i <= ${#path}; i++ )); do
-    ch=${path[i]}
+  local LC_ALL=C dir=$PWD encoded='' i ch hex
+  for (( i = 1; i <= ${#dir}; i++ )); do
+    ch=${dir[i]}
     case "$ch" in
       [A-Za-z0-9._~/-]) encoded+=$ch ;;
       *) printf -v hex '%%%02X' "'$ch"; encoded+=$hex ;;
@@ -46,16 +46,20 @@ _velm_command_title() {
   [[ -n $raw && $raw != [[:space:]]* ]] || return 0
   local -a words
   words=(${(z)raw})
-  local idx=1 n=${#words} cmd=''
+  local idx=1 n=${#words} cmd='' w=''
   while (( idx <= n )); do
-    local w=${words[idx]}
+    w=${words[idx]}
     if [[ $w == [A-Za-z_][A-Za-z0-9_]*=* ]]; then
       idx=$((idx+1)); continue
     fi
     case "$w" in
       sudo|env|command|builtin|exec|time|noglob)
         idx=$((idx+1))
-        while (( idx <= n && ${words[idx]} == -* )); do
+        while (( idx <= n )) && [[ ${words[idx]} == -* ]]; do
+          if [[ ${words[idx]} == -- ]]; then
+            idx=$((idx+1))
+            break
+          fi
           [[ ${words[idx]} == -[ugCp] ]] && idx=$((idx+1))
           idx=$((idx+1))
         done

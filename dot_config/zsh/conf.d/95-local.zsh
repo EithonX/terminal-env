@@ -7,6 +7,6 @@ if [[ -t 1 && ${TERM:-} != dumb && -z ${NO_COLOR:-} && ${VELM_NO_WELCOME:-0} != 
   unset _velm_state
 fi
 
-local _velm_local="$XDG_CONFIG_HOME/velm/local.zsh"
+_velm_local="$XDG_CONFIG_HOME/velm/local.zsh"
 [[ -r "$_velm_local" ]] && source "$_velm_local"
 unset _velm_local

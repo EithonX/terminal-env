@@ -338,6 +338,10 @@ EOF
     cd /tmp
     [[ $(_velm_command_title "ssh -p 2222 -i ~/.ssh/id_ed25519 root@prod-01.internal") == "ssh · prod-01.internal" ]] || exit 41
     [[ $(_velm_command_title "sudo lazygit") == "lazygit · tmp" ]] || exit 42
+    [[ $(_velm_command_title "sudo -u root lazygit") == "lazygit · tmp" ]] || exit 46
+    [[ $(_velm_command_title "sudo -- lazygit") == "lazygit · tmp" ]] || exit 47
+    [[ -z $(_velm_command_title "sudo -i") ]] || exit 48
+    [[ $(_velm_command_title "env -i FOO=1 ssh -p 2222 root@prod-01.internal") == "ssh · prod-01.internal" ]] || exit 49
     [[ $(_velm_command_title "yy") == "yazi · tmp" ]] || exit 43
     [[ -z $(_velm_command_title " export SECRET=123") ]] || exit 44
     [[ -z $(_velm_command_title "cd /var") ]] || exit 45
