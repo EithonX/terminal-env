@@ -23,7 +23,7 @@ jobs:
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Install velm workstation tools and fonts
         shell: bash
         run: |
@@ -46,7 +46,7 @@ jobs:
           bash ./scripts/render-demos.sh "${tape_args[@]}"
           ls -lh docs/media/
       - name: Upload rendered media artifacts
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: velm-demos
           path: |
