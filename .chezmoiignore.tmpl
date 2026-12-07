@@ -2,7 +2,9 @@ README.md
 ARCHITECTURE.md
 CONTRIBUTING.md
 SECURITY.md
+CHANGELOG.md
 LICENSE
+VERSION
 bootstrap.sh
 bootstrap.ps1
 install.sh
@@ -10,21 +12,24 @@ install.ps1
 uninstall.sh
 uninstall.ps1
 versions.env
+checksums.env
+docs/**
 scripts/**
 tests/**
 .github/**
 .gitignore
 .config/windows-terminal/**
 {{ if eq .chezmoi.os "windows" }}
-.local/bin/terminal
-.local/bin/terminal-*
-.local/lib/terminal-env/**
+.local/bin/velm
+.local/bin/velm-*
+.local/lib/velm/**
 .zshenv
 .config/zsh/**
 .config/ghostty/**
 .config/tmux/**
+.config/btop/**
 {{ else }}
-.config/terminal-env/powershell/**
+.config/velm/powershell/**
 {{ if eq .profile "server" }}
 .config/ghostty/**
 {{ end }}

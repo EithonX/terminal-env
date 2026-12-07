@@ -1,5 +1,7 @@
-terminal_env:
-  version: 8
+velm:
+  brand: velm
+  cli: velm
+  schema_version: 9
   theme: obsidian-slate
   streaming_ms: 100
   font_family: MonaspiceNe Nerd Font

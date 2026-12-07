@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-ROLLBACK = ROOT / 'dot_local/bin/executable_terminal-rollback'
+ROLLBACK = ROOT / 'dot_local/bin/executable_velm-rollback'
 BASH = shutil.which('bash')
 GIT = shutil.which('git')
 if not BASH or not GIT:
@@ -55,27 +55,27 @@ def run_rollback(home: Path, fakebin: Path, *args: str, extra_env: dict[str, str
     return run(BASH, str(ROLLBACK), *args, env=env)
 
 
-with tempfile.TemporaryDirectory(prefix='terminal-env-rollback-') as td:
+with tempfile.TemporaryDirectory(prefix='velm-rollback-') as td:
     base = Path(td)
     home = base / 'home'
-    source = home / '.local/share/terminal-env/source'
-    state = home / '.local/state/terminal-env'
+    source = home / '.local/share/velm/source'
+    state = home / '.local/state/velm'
     fakebin = base / 'bin'
     source.mkdir(parents=True)
     state.mkdir(parents=True)
     fakebin.mkdir()
-    (home / '.config/terminal-env').mkdir(parents=True)
+    (home / '.config/velm').mkdir(parents=True)
     (state / 'profile').write_text('server\n')
 
     git(source, 'init', '-b', 'master')
-    git(source, 'config', 'user.name', 'Terminal Environment Test')
-    git(source, 'config', 'user.email', 'terminal-env@example.invalid')
+    git(source, 'config', 'user.name', 'velm Test')
+    git(source, 'config', 'user.email', 'velm@example.invalid')
     first = commit(source, 'first', '0.74.4')
     second = commit(source, 'second', '0.74.4')
     (state / 'previous-commit').write_text(first + '\n')
 
     write_exe(fakebin / 'chezmoi', "printf 'chezmoi progress\\n'\nexit 0\n")
-    write_exe(fakebin / 'terminal-doctor', "[[ \" $* \" == *' --quick '* && \" $* \" == *' --quiet '* ]] || exit 7\nexit 0\n")
+    write_exe(fakebin / 'velm-doctor', "[[ \" $* \" == *' --quick '* && \" $* \" == *' --quiet '* ]] || exit 7\nexit 0\n")
 
     planned = run_rollback(home, fakebin, '--dry-run', '--format=json', '--color=always')
     assert planned.returncode == 0, planned.stderr
@@ -104,7 +104,7 @@ with tempfile.TemporaryDirectory(prefix='terminal-env-rollback-') as td:
 
     returned = run_rollback(home, fakebin, '--yes', '--color=never')
     assert returned.returncode == 0, returned.stderr
-    assert 'Terminal Environment · rollback' in returned.stdout
+    assert 'velm · rollback' in returned.stdout
     assert 'Rolled back · ' + second[:12] in returned.stdout
     assert git(source, 'rev-parse', 'HEAD') == second
     assert (state / 'previous-commit').read_text().strip() == first

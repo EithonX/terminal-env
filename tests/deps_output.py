@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-DEPS = ROOT / 'dot_local/bin/executable_terminal-deps'
+DEPS = ROOT / 'dot_local/bin/executable_velm-deps'
 BASH = shutil.which('bash')
 if not BASH:
     raise SystemExit('dependency output tests require bash')
@@ -32,54 +32,63 @@ def run_deps(home: Path, fakebin: Path, *args: str, extra_env: dict[str, str] | 
     return subprocess.run([BASH, str(DEPS), *args], env=env, text=True, capture_output=True)
 
 
-with tempfile.TemporaryDirectory(prefix='terminal-env-deps-') as td:
+with tempfile.TemporaryDirectory(prefix='velm-deps-') as td:
     base = Path(td)
     home = base / 'home'
     fakebin = base / 'bin'
     fakebin.mkdir(parents=True)
-    source = home / '.local/share/terminal-env/source'
-    state = home / '.local/state/terminal-env'
+    source = home / '.local/share/velm/source'
+    state = home / '.local/state/velm'
     source.mkdir(parents=True)
     state.mkdir(parents=True)
     shutil.copy2(ROOT / 'versions.env', source / 'versions.env')
     (state / 'profile').write_text('server\n')
 
+    ver_env = dict(line.split('=', 1) for line in (ROOT / 'versions.env').read_text().splitlines() if '=' in line)
+    fzf_ver = ver_env['FZF_VERSION']
     versions = {
-        'oh-my-posh': '31.3.0',
-        'atuin': '18.22.0',
-        'fzf': '0.74.4',
-        'zoxide': '0.10.0',
-        'chezmoi': '2.72.2',
+        'oh-my-posh': ver_env['OH_MY_POSH_VERSION'],
+        'atuin': ver_env['ATUIN_VERSION'],
+        'fzf': fzf_ver,
+        'zoxide': ver_env['ZOXIDE_VERSION'],
+        'chezmoi': ver_env['CHEZMOI_VERSION'],
     }
     for name, version in versions.items():
         write_exe(fakebin / name, f"if [[ ${{1:-}} == --version ]]; then printf '%s\\n' '{version}'; fi\nexit 0\n")
 
-    git_body = r'''
-if [[ ${1:-} == -C ]]; then
-  path=$2; shift 2
-  name=${path##*/}
-  if [[ ${1:-} == rev-parse && ${2:-} == HEAD ]]; then
-    case "$name" in
-      zsh-autosuggestions) printf 'e52ee8ca55aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' ;;
-      zsh-completions) printf '28c5bdcaf81bb89e56d0df8267d822c3b8aed9e0\n' ;;
-      fzf-tab) printf 'd7e0234614dbe5369fdd760907d12c0e05a4dccc\n' ;;
-      *) exit 1 ;;
-    esac
-    exit 0
-  fi
-  if [[ ${1:-} == describe && ${2:-} == --tags && ${3:-} == --exact-match ]]; then
-    [[ $name == zsh-syntax-highlighting ]] || exit 1
-    printf '0.8.0\n'
-    exit 0
-  fi
-fi
-exit 1
-'''
+    auto_sha = ver_env['ZSH_AUTOSUGGESTIONS_SHA'].ljust(40, 'a')
+    comp_sha = ver_env['ZSH_COMPLETIONS_SHA'].ljust(40, 'a')
+    ft_sha = ver_env['FZF_TAB_SHA'].ljust(40, 'a')
+    hl_sha = ver_env.get('ZSH_SYNTAX_HIGHLIGHTING_SHA', '').ljust(40, 'a')
+    hl_ref = ver_env['ZSH_SYNTAX_HIGHLIGHTING_REF']
+
+    git_body = (
+        'if [[ ${1:-} == -C ]]; then\n'
+        '  path=$2; shift 2\n'
+        '  name=${path##*/}\n'
+        '  if [[ ${1:-} == rev-parse && ${2:-} == HEAD ]]; then\n'
+        '    case "$name" in\n'
+        f"      zsh-autosuggestions) printf '{auto_sha}\\n' ;;\n"
+        f"      zsh-completions) printf '{comp_sha}\\n' ;;\n"
+        f"      fzf-tab) printf '{ft_sha}\\n' ;;\n"
+        f"      zsh-syntax-highlighting) printf '{hl_sha}\\n' ;;\n"
+        '      *) exit 1 ;;\n'
+        '    esac\n'
+        '    exit 0\n'
+        '  fi\n'
+        '  if [[ ${1:-} == describe && ${2:-} == --tags && ${3:-} == --exact-match ]]; then\n'
+        '    [[ $name == zsh-syntax-highlighting ]] || exit 1\n'
+        f"    printf '{hl_ref}\\n'\n"
+        '    exit 0\n'
+        '  fi\n'
+        'fi\n'
+        'exit 1\n'
+    )
     write_exe(fakebin / 'git', git_body)
 
     healthy = run_deps(home, fakebin, 'status', '--color=never')
     assert healthy.returncode == 0, healthy.stderr
-    assert 'Terminal Environment · dependencies' in healthy.stdout
+    assert 'velm · dependencies' in healthy.stdout
     assert 'Up to date · 9 dependencies' in healthy.stdout
     assert 'OK' not in healthy.stdout and 'MISMATCH' not in healthy.stdout
 
@@ -91,7 +100,7 @@ exit 1
     plain = run_deps(home, fakebin, 'status', '--format=plain', '--color=always')
     assert plain.returncode == 0, plain.stderr
     assert plain.stdout.startswith('meta\tprofile\tserver\n')
-    assert 'dependency\tmatch\tfzf\tTools\tfzf\t0.74.4\t0.74.4\t' in plain.stdout
+    assert f'dependency\tmatch\tfzf\tTools\tfzf\t{fzf_ver}\t{fzf_ver}\t' in plain.stdout
     assert '\x1b[' not in plain.stdout
 
     structured = run_deps(home, fakebin, 'status', '--format', 'json')
@@ -105,7 +114,7 @@ exit 1
     mismatch = run_deps(home, fakebin, 'status', '--color=never')
     assert mismatch.returncode == 1
     assert 'Attention' in mismatch.stdout
-    assert 'warning · installed 0.73.0 · pinned 0.74.4' in mismatch.stdout
+    assert f'warning · installed 0.73.0 · pinned {fzf_ver}' in mismatch.stdout
     assert 'MISMATCH' not in mismatch.stdout
 
     colored = run_deps(home, fakebin, 'status', '--color=always')
@@ -129,10 +138,24 @@ exit 1
     assert 'Minimal profile · optional managed dependencies are intentionally omitted' in minimal.stdout
     (state / 'profile').write_text('server\n')
 
+    write_exe(fakebin / 'fzf', f"if [[ ${{1:-}} == --version ]]; then printf '{fzf_ver}\\n'; fi\nexit 0\n")
+    (state / 'profile').write_text('workstation\n')
+    (state / 'no-font').write_text('1\n')
+    nofont_status = run_deps(home, fakebin, 'status', '--format=json')
+    assert nofont_status.returncode == 0, nofont_status.stderr
+    nofont_payload = json.loads(nofont_status.stdout)
+    assert all(d['id'] != 'nerd_fonts' for d in nofont_payload['dependencies'])
+
     scripts = source / 'scripts'
     scripts.mkdir()
-    (scripts / 'install-tools-unix.sh').write_text("#!/usr/bin/env bash\nprintf 'tool progress\\n'\n")
+    (scripts / 'install-tools-unix.sh').write_text("#!/usr/bin/env bash\nprintf 'tool progress NO_FONT=%s\\n' \"${NO_FONT:-unset}\"\n")
     (scripts / 'build-zsh-plugins.sh').write_text("#!/usr/bin/env bash\nprintf 'plugin progress\\n'\n")
+    nofont_sync = run_deps(home, fakebin, 'sync', '--dry-run', '--format=json')
+    assert nofont_sync.returncode == 0, nofont_sync.stderr
+    assert 'NO_FONT=1' in nofont_sync.stderr
+
+    (state / 'no-font').unlink()
+    (state / 'profile').write_text('server\n')
     sync = run_deps(home, fakebin, 'sync', '--dry-run', '--format=json')
     assert sync.returncode == 0, sync.stderr
     sync_payload = json.loads(sync.stdout)

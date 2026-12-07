@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-UPDATE = ROOT / 'dot_local/bin/executable_terminal-update'
+UPDATE = ROOT / 'dot_local/bin/executable_velm-update'
 BASH = shutil.which('bash')
 GIT = shutil.which('git')
 if not BASH or not GIT:
@@ -58,30 +58,30 @@ def make_commit(author: Path, message: str, version: str, smoke_ok: bool = True)
     return git(author, 'rev-parse', 'HEAD')
 
 
-with tempfile.TemporaryDirectory(prefix='terminal-env-update-') as td:
+with tempfile.TemporaryDirectory(prefix='velm-update-') as td:
     base = Path(td)
     remote = base / 'remote.git'
     author = base / 'author'
     home = base / 'home'
-    source = home / '.local/share/terminal-env/source'
-    state = home / '.local/state/terminal-env'
+    source = home / '.local/share/velm/source'
+    state = home / '.local/state/velm'
     fakebin = base / 'bin'
     fakebin.mkdir(parents=True)
     state.mkdir(parents=True)
     (state / 'profile').write_text('server\n')
-    (home / '.config/terminal-env').mkdir(parents=True)
+    (home / '.config/velm').mkdir(parents=True)
 
     git(base, 'init', '--bare', str(remote))
     git(base, 'init', '-b', 'master', str(author))
-    git(author, 'config', 'user.name', 'Terminal Environment Test')
-    git(author, 'config', 'user.email', 'terminal-env@example.invalid')
+    git(author, 'config', 'user.name', 'velm Test')
+    git(author, 'config', 'user.email', 'velm@example.invalid')
     git(author, 'remote', 'add', 'origin', str(remote))
     first = make_commit(author, 'first', '0.74.4')
     source.parent.mkdir(parents=True)
     git(base, 'clone', '--branch', 'master', str(remote), str(source))
 
     write_exe(fakebin / 'chezmoi', "printf 'chezmoi progress\\n'\nexit 0\n")
-    write_exe(fakebin / 'terminal-doctor', "[[ \" $* \" == *' --quick '* && \" $* \" == *' --quiet '* ]] || exit 7\nexit 0\n")
+    write_exe(fakebin / 'velm-doctor', "[[ \" $* \" == *' --quick '* && \" $* \" == *' --quiet '* ]] || exit 7\nexit 0\n")
 
     current = run_update(home, fakebin, '--format=json', '--color=always')
     assert current.returncode == 0, current.stderr
@@ -96,7 +96,7 @@ with tempfile.TemporaryDirectory(prefix='terminal-env-update-') as td:
     second = make_commit(author, 'second', '0.74.4')
     available = run_update(home, fakebin, '--check', '--color=never')
     assert available.returncode == 0, available.stderr
-    assert 'Terminal Environment · update' in available.stdout
+    assert 'velm · update' in available.stdout
     assert 'Update available · 1 commit(s)' in available.stdout
     assert first[:12] in available.stdout and second[:12] in available.stdout
     assert git(source, 'rev-parse', 'HEAD') == first
@@ -138,7 +138,7 @@ with tempfile.TemporaryDirectory(prefix='terminal-env-update-') as td:
     failed = run_update(home, fakebin, '--format=json')
     assert failed.returncode != 0
     assert failed.stdout == ''
-    assert 'Could not update Terminal Environment.' in failed.stderr
+    assert 'Could not update velm.' in failed.stderr
     assert 'previous source revision and managed configuration are being restored' in failed.stderr
     assert git(source, 'rev-parse', 'HEAD') == third
     assert fourth != third

@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-RESOLVER = ROOT / 'dot_local/bin/executable_terminal-context'
+RESOLVER = ROOT / 'dot_local/bin/executable_velm-context'
 BASH = shutil.which('bash')
 GIT = shutil.which('git')
 AWK = shutil.which('awk')
@@ -27,7 +27,7 @@ def write_exe(path: Path, body: str) -> None:
 def init_repo(path: Path) -> None:
     path.mkdir(parents=True, exist_ok=True)
     subprocess.run([GIT, '-C', str(path), 'init', '-q'], check=True)
-    subprocess.run([GIT, '-C', str(path), 'config', 'user.email', 'terminal-env@example.invalid'], check=True)
+    subprocess.run([GIT, '-C', str(path), 'config', 'user.email', 'velm@example.invalid'], check=True)
     subprocess.run([GIT, '-C', str(path), 'config', 'user.name', 'Terminal Env Test'], check=True)
     (path / '.seed').write_text('fixture\n')
     subprocess.run([GIT, '-C', str(path), 'add', '.'], check=True)
@@ -70,27 +70,27 @@ def fake_environment(base: Path) -> tuple[dict[str, str], Path]:
     fake.mkdir()
     log = base / 'tool-invocations.log'
     write_exe(fake / 'node', '''
-printf 'node %s offline=%s auto=%s notfound=%s\\n' "${1:-}" "${MISE_OFFLINE:-unset}" "${MISE_AUTO_INSTALL:-unset}" "${MISE_NOT_FOUND_AUTO_INSTALL:-unset}" >> "${TERMINAL_ENV_TEST_LOG}"
+printf 'node %s offline=%s auto=%s notfound=%s\\n' "${1:-}" "${MISE_OFFLINE:-unset}" "${MISE_AUTO_INSTALL:-unset}" "${MISE_NOT_FOUND_AUTO_INSTALL:-unset}" >> "${VELM_TEST_LOG}"
 if [[ ${1:-} == -e && -n ${REAL_NODE:-} ]]; then exec "$REAL_NODE" "$@"; fi
 printf 'v%s\\n' "${FAKE_NODE_VERSION:-22.14.0}"
 ''')
     write_exe(fake / 'python', '''
-printf 'python %s\\n' "${1:-}" >> "${TERMINAL_ENV_TEST_LOG}"
+printf 'python %s\\n' "${1:-}" >> "${VELM_TEST_LOG}"
 printf 'Python %s\\n' "${FAKE_PYTHON_VERSION:-3.12.7}"
 ''')
     shutil.copy2(fake / 'python', fake / 'python3')
     (fake / 'python3').chmod(0o755)
     write_exe(fake / 'go', '''
-printf 'go %s toolchain=%s offline=%s\\n' "${1:-}" "${GOTOOLCHAIN:-unset}" "${MISE_OFFLINE:-unset}" >> "${TERMINAL_ENV_TEST_LOG}"
+printf 'go %s toolchain=%s offline=%s\\n' "${1:-}" "${GOTOOLCHAIN:-unset}" "${MISE_OFFLINE:-unset}" >> "${VELM_TEST_LOG}"
 printf 'go version go%s test/test\\n' "${FAKE_GO_VERSION:-1.23.4}"
 ''')
     write_exe(fake / 'rustc', '''
-printf 'rustc %s auto=%s\\n' "${1:-}" "${RUSTUP_AUTO_INSTALL:-unset}" >> "${TERMINAL_ENV_TEST_LOG}"
+printf 'rustc %s auto=%s\\n' "${1:-}" "${RUSTUP_AUTO_INSTALL:-unset}" >> "${VELM_TEST_LOG}"
 printf 'rustc %s (fixture 2026-01-01)\\n' "${FAKE_RUST_VERSION:-1.85.1}"
 ''')
     env = {
         'PATH': str(fake) + os.pathsep + os.environ['PATH'],
-        'TERMINAL_ENV_TEST_LOG': str(log),
+        'VELM_TEST_LOG': str(log),
         'FAKE_NODE_VERSION': '22.14.0',
         'FAKE_PYTHON_VERSION': '3.12.7',
         'FAKE_GO_VERSION': '1.23.4',
@@ -110,7 +110,7 @@ def physical(path: Path) -> str:
     return str(path.resolve())
 
 
-with tempfile.TemporaryDirectory(prefix='terminal-env-context-') as td:
+with tempfile.TemporaryDirectory(prefix='velm-context-') as td:
     base = Path(td)
     env, log = fake_environment(base)
 
@@ -300,6 +300,47 @@ with tempfile.TemporaryDirectory(prefix='terminal-env-context-') as td:
     py = ctx['toolchains']['python']
     assert py['selectors'][0]['kind'] == 'virtualenv'
     assert py['active']['path'] == str(venv_python)
+
+    # External virtualenvs (Poetry, uv, ~/.virtualenvs) outside the repo root are detected
+    # when the active python on PATH lives inside VIRTUAL_ENV.
+    ext_venv = base / 'external-poetry-venv'
+    ext_python = ext_venv / 'bin' / 'python'
+    ext_python.parent.mkdir(parents=True)
+    write_exe(ext_python, "printf 'Python 3.13.5\n'\n")
+    ext_env = env.copy()
+    ext_env['VIRTUAL_ENV'] = str(ext_venv)
+    ext_env['PATH'] = str(ext_python.parent) + os.pathsep + env['PATH']
+    ctx = load_context(repo, ext_env)
+    py = ctx['toolchains']['python']
+    assert py['selectors'][0]['kind'] == 'virtualenv'
+    assert py['selectors'][0]['source'] == physical(ext_venv)
+    assert py['prompt'] == 'py 3.13.5'
+
+    # Stale VIRTUAL_ENV that does not match active PATH python must not fabricate context or invoke python.
+    stale_env = env.copy()
+    stale_env['VIRTUAL_ENV'] = str(ext_venv)
+    clean_log(log)
+    ctx = load_context(repo, stale_env)
+    assert 'python' not in ctx['toolchains']
+    assert not log.exists()
+
+    # Non-base Conda environments are detected; Conda base remains quiet outside Python projects.
+    conda_dir = base / 'conda-ml'
+    conda_py = conda_dir / 'bin' / 'python'
+    conda_py.parent.mkdir(parents=True)
+    write_exe(conda_py, "printf 'Python 3.12.9\n'\n")
+    conda_env = env.copy()
+    conda_env['CONDA_PREFIX'] = str(conda_dir)
+    conda_env['CONDA_DEFAULT_ENV'] = 'ml'
+    conda_env['PATH'] = str(conda_py.parent) + os.pathsep + env['PATH']
+    ctx = load_context(repo, conda_env)
+    py = ctx['toolchains']['python']
+    assert py['selectors'][0]['kind'] == 'conda'
+    assert py['selectors'][0]['source'] == physical(conda_dir)
+    assert py['prompt'] == 'py 3.12.9'
+    conda_env['CONDA_DEFAULT_ENV'] = 'base'
+    ctx = load_context(repo, conda_env)
+    assert 'python' not in ctx['toolchains']
 
     gorepo = base / 'go'
     init_repo(gorepo)

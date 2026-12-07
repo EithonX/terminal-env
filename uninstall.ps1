@@ -43,23 +43,23 @@ if($Color -notin @('auto','always','never')){throw "Invalid color mode: $Color"}
 $scriptRoot=Split-Path -Parent $MyInvocation.MyCommand.Path
 $uiPath=$null
 foreach($candidate in @(
-    (Join-Path $scriptRoot 'dot_config\terminal-env\powershell\output.ps1'),
-    (Join-Path $HOME '.config\terminal-env\powershell\output.ps1')
+    (Join-Path $scriptRoot 'dot_config\velm\powershell\output.ps1'),
+    (Join-Path $HOME '.config\velm\powershell\output.ps1')
 )){
     if(Test-Path -LiteralPath $candidate -PathType Leaf){$uiPath=$candidate;break}
 }
 $uiAvailable=$false
 if($uiPath){
-    try{. $uiPath;Initialize-TerminalEnvUI -Format $Format -ColorMode $Color;$uiAvailable=$true}catch{}
+    try{. $uiPath;Initialize-VelmUI -Format $Format -ColorMode $Color;$uiAvailable=$true}catch{}
 }
 function Safe-Text([AllowNull()][object]$Value){
-    if($uiAvailable){return (Get-TerminalEnvSafeText $Value)}
+    if($uiAvailable){return (Get-VelmSafeText $Value)}
     if($null -eq $Value){return ''}
     return [regex]::Replace([string]$Value,'[\x00-\x1F\x7F]',' ')
 }
 
 $ErrorActionPreference='Stop'
-$State=if($env:TERMINAL_ENV_STATE){$env:TERMINAL_ENV_STATE}else{Join-Path $HOME '.local\state\terminal-env'}
+$State=if($env:VELM_STATE){$env:VELM_STATE}else{Join-Path $HOME '.local\state\velm'}
 $backupState=Join-Path $State 'original-backup'
 $Backup=if(Test-Path -LiteralPath $backupState -PathType Leaf){(Get-Content -LiteralPath $backupState -Raw).Trim()}else{''}
 $profilePath=if(Test-Path -LiteralPath (Join-Path $State 'powershell-profile-path') -PathType Leaf){(Get-Content -LiteralPath (Join-Path $State 'powershell-profile-path') -Raw).Trim()}else{''}
@@ -75,18 +75,18 @@ if($Restore){
 function Write-UninstallPlan {
     if($Quiet -or $Format -ne 'human'){return}
     if($uiAvailable){
-        Write-TerminalEnvTitle uninstall
-        Write-TerminalEnvSection Plan
-        Write-TerminalEnvRow 'Managed files' remove
-        if($restoreAvailable){Write-TerminalEnvRow 'Original files' "restore · $(Safe-Text $Backup)"}
-        else{Write-TerminalEnvRow 'Original files' 'leave removed' warning}
-        if($profilePath){Write-TerminalEnvRow 'PowerShell profile' $(if($restoreAvailable){'restore previous state'}else{'remove managed block'})}
-        if($terminalSettings){Write-TerminalEnvRow 'Windows Terminal' $(if($restoreAvailable){'restore previous state'}else{'leave user settings unchanged'})}
-        Write-TerminalEnvRow 'Packages/history' preserve
-        Write-TerminalEnvMeta 'WinGet/system packages and history databases are not removed.'
+        Write-VelmTitle uninstall
+        Write-VelmSection Plan
+        Write-VelmRow 'Managed files' remove
+        if($restoreAvailable){Write-VelmRow 'Original files' "restore · $(Safe-Text $Backup)"}
+        else{Write-VelmRow 'Original files' 'leave removed' warning}
+        if($profilePath){Write-VelmRow 'PowerShell profile' $(if($restoreAvailable){'restore previous state'}else{'remove managed block'})}
+        if($terminalSettings){Write-VelmRow 'Windows Terminal' $(if($restoreAvailable){'restore previous state'}else{'leave user settings unchanged'})}
+        Write-VelmRow 'Packages/history' preserve
+        Write-VelmMeta 'WinGet/system packages and history databases are not removed.'
         return
     }
-    Write-Output 'Terminal Environment · uninstall'
+    Write-Output 'velm · uninstall'
     Write-Output ''
     Write-Output 'Plan'
     Write-Output '  Managed files      remove'
@@ -113,12 +113,12 @@ function Write-UninstallResult {
     }
     if($uiAvailable){
         switch($Status){
-            'planned'{Write-TerminalEnvOutcome accent 'Dry run complete · no changes applied'}
-            'cancelled'{Write-TerminalEnvOutcome text 'Cancelled · no changes applied'}
+            'planned'{Write-VelmOutcome accent 'Dry run complete · no changes applied'}
+            'cancelled'{Write-VelmOutcome text 'Cancelled · no changes applied'}
             'uninstalled'{
-                if($Restored){Write-TerminalEnvOutcome success 'Uninstalled · original files restored'}
-                else{Write-TerminalEnvOutcome success 'Uninstalled · managed files removed'}
-                Write-TerminalEnvMeta 'WinGet/system packages and history databases were preserved.'
+                if($Restored){Write-VelmOutcome success 'Uninstalled · original files restored'}
+                else{Write-VelmOutcome success 'Uninstalled · managed files removed'}
+                Write-VelmMeta 'WinGet/system packages and history databases were preserved.'
             }
         }
         return
@@ -147,12 +147,27 @@ if(-not $Yes){
     if($answer -notmatch '(?i)^(y|yes)$'){Write-UninstallResult cancelled;return}
 }
 
+function Stop-ManagedOhMyPosh {
+    $managedOmp = Join-Path $HOME '.local\bin\oh-my-posh.exe'
+    if(-not(Test-Path -LiteralPath $managedOmp -PathType Leaf)){ return }
+    $managedFull = [IO.Path]::GetFullPath($managedOmp)
+    foreach($process in @(Get-Process -Name 'oh-my-posh' -ErrorAction SilentlyContinue)){
+        try {
+            $processPath = $process.Path
+            if(-not $processPath){ continue }
+            if(-not [IO.Path]::GetFullPath($processPath).Equals($managedFull,[StringComparison]::OrdinalIgnoreCase)){ continue }
+            Stop-Process -Id $process.Id -Force -ErrorAction Stop
+            try { Wait-Process -Id $process.Id -Timeout 3 -ErrorAction SilentlyContinue } catch {}
+        } catch {}
+    }
+}
+
 $managed=@(
-    '.config\oh-my-posh','.config\atuin','.config\terminal-env','.local\share\terminal-env',
+    '.config\oh-my-posh','.config\atuin','.config\lazygit','.config\yazi','.config\velm','.local\share\velm','.cache\velm',
     '.local\bin\oh-my-posh.exe','.local\bin\atuin.exe','.local\bin\fzf.exe','.local\bin\zoxide.exe','.local\bin\chezmoi.exe'
 )
-$fragment=Join-Path $env:LOCALAPPDATA 'Microsoft\Windows Terminal\Fragments\terminal-env'
-$rollbackRoot=Join-Path ([IO.Path]::GetTempPath()) ("terminal-env-uninstall-"+[guid]::NewGuid())
+$fragment=Join-Path $env:LOCALAPPDATA 'Microsoft\Windows Terminal\Fragments\velm'
+$rollbackRoot=Join-Path ([IO.Path]::GetTempPath()) ("velm-uninstall-"+[guid]::NewGuid())
 New-Item -ItemType Directory -Path $rollbackRoot|Out-Null
 function Save-UninstallPath([string]$Path,[string]$Snapshot){
     if(-not(Test-Path -LiteralPath $Path)){return}
@@ -174,16 +189,17 @@ if($terminalSettings){Save-UninstallPath $terminalSettings (Join-Path $rollbackR
 $fontKey='HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Fonts'
 $currentFontRegistry=@{}
 foreach($style in 'Regular','Bold','Italic','BoldItalic'){
-    $name="Terminal Environment Monaspice Neon $style (TrueType)"
+    $name="velm Monaspice Neon $style (TrueType)"
     $item=Get-ItemProperty -LiteralPath $fontKey -Name $name -ErrorAction SilentlyContinue
     if($item){$property=$item.PSObject.Properties[$name];if($property){$currentFontRegistry[$name]=$property.Value}}
 }
 
 try{
+    Stop-ManagedOhMyPosh
     foreach($rel in $managed){Remove-Item -LiteralPath (Join-Path $HOME $rel) -Recurse -Force -ErrorAction SilentlyContinue}
     Remove-Item -LiteralPath $fragment -Recurse -Force -ErrorAction SilentlyContinue
     foreach($style in 'Regular','Bold','Italic','BoldItalic'){
-        Remove-ItemProperty -LiteralPath $fontKey -Name "Terminal Environment Monaspice Neon $style (TrueType)" -Force -ErrorAction SilentlyContinue
+        Remove-ItemProperty -LiteralPath $fontKey -Name "velm Monaspice Neon $style (TrueType)" -Force -ErrorAction SilentlyContinue
     }
 
     if($restoreAvailable){
@@ -197,7 +213,7 @@ try{
             elseif((Test-Path -LiteralPath $profileExisted -PathType Leaf)-and((Get-Content -LiteralPath $profileExisted -Raw).Trim()-eq '0')){Remove-Item -LiteralPath $profilePath -Force -ErrorAction SilentlyContinue}
             elseif(Test-Path -LiteralPath $profilePath -PathType Leaf){
                 $text=Get-Content -LiteralPath $profilePath -Raw
-                $text=[regex]::Replace($text,'(?s)\r?\n?# BEGIN TERMINAL-ENV.*?# END TERMINAL-ENV\r?\n?','')
+                $text=[regex]::Replace($text,'(?s)\r?\n?# BEGIN VELM.*?# END VELM\r?\n?','')
                 Set-Content -LiteralPath $profilePath -Value $text -Encoding utf8NoBOM -NoNewline
             }
         }
@@ -210,26 +226,27 @@ try{
         if(Test-Path -LiteralPath $fontRegistry -PathType Leaf){
             $saved=Get-Content -LiteralPath $fontRegistry -Raw|ConvertFrom-Json
             foreach($style in 'Regular','Bold','Italic','BoldItalic'){
-                $name="Terminal Environment Monaspice Neon $style (TrueType)"
+                $name="velm Monaspice Neon $style (TrueType)"
                 $property=$saved.PSObject.Properties[$name]
                 if($property -and $null -ne $property.Value){New-ItemProperty -LiteralPath $fontKey -Name $name -Value $property.Value -PropertyType String -Force|Out-Null}
             }
         }
     }elseif($profilePath -and (Test-Path -LiteralPath $profilePath -PathType Leaf)){
         $text=Get-Content -LiteralPath $profilePath -Raw
-        $text=[regex]::Replace($text,'(?s)\r?\n?# BEGIN TERMINAL-ENV.*?# END TERMINAL-ENV\r?\n?','')
+        $text=[regex]::Replace($text,'(?s)\r?\n?# BEGIN VELM.*?# END VELM\r?\n?','')
         Set-Content -LiteralPath $profilePath -Value $text -Encoding utf8NoBOM -NoNewline
     }
 }catch{
     $uninstallError=$_
     [Console]::Error.WriteLine('Could not complete uninstall; restoring the managed state that was active before the command.')
     try{
+        Stop-ManagedOhMyPosh
         foreach($rel in $managed){Restore-UninstallPath (Join-Path $HOME $rel) (Join-Path $rollbackRoot ("home\"+$rel))}
         Restore-UninstallPath $fragment (Join-Path $rollbackRoot 'external\WindowsTerminal-fragment')
         if($profilePath){Restore-UninstallPath $profilePath (Join-Path $rollbackRoot 'external\PowerShell-profile.ps1')}
         if($terminalSettings){Restore-UninstallPath $terminalSettings (Join-Path $rollbackRoot 'external\WindowsTerminal-settings.json')}
         foreach($style in 'Regular','Bold','Italic','BoldItalic'){
-            $name="Terminal Environment Monaspice Neon $style (TrueType)"
+            $name="velm Monaspice Neon $style (TrueType)"
             Remove-ItemProperty -LiteralPath $fontKey -Name $name -Force -ErrorAction SilentlyContinue
             if($currentFontRegistry.ContainsKey($name)){New-ItemProperty -LiteralPath $fontKey -Name $name -Value $currentFontRegistry[$name] -PropertyType String -Force|Out-Null}
         }
@@ -262,5 +279,10 @@ if($restoreAvailable){
     Remove-Item -LiteralPath $backupState -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath (Join-Path $State 'last-install-backup') -Force -ErrorAction SilentlyContinue
 }
+Remove-Item -LiteralPath (Join-Path $State 'no-font') -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath (Join-Path $State 'no-terminal-config') -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath (Join-Path $State 'theme') -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath (Join-Path $State 'schema-version') -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath (Join-Path $State 'welcomed') -Force -ErrorAction SilentlyContinue
 
 Write-UninstallResult uninstalled $restoreAvailable

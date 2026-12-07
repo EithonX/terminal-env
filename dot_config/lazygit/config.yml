@@ -1,0 +1,33 @@
+gui:
+  nerdFontsVersion: "3"
+  showFileTree: true
+  showRandomTip: false
+  showCommandLog: false
+  border: single
+  theme:
+    activeBorderColor:
+      - "#7CC4E4"
+      - bold
+    inactiveBorderColor:
+      - "#28323D"
+    searchingActiveBorderColor:
+      - "#D6A85F"
+      - bold
+    optionsTextColor:
+      - "#7CC4E4"
+    selectedLineBgColor:
+      - "#1B232D"
+    inactiveViewSelectedLineBgColor:
+      - "#151B22"
+    cherryPickedCommitBgColor:
+      - "#1B232D"
+    cherryPickedCommitFgColor:
+      - "#7CC4E4"
+    markedBaseCommitBgColor:
+      - "#1B232D"
+    markedBaseCommitFgColor:
+      - "#D6A85F"
+    unstagedChangesColor:
+      - "#E07880"
+    defaultFgColor:
+      - "#E6EBF0"

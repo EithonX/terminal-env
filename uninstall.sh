@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-STATE=${TERMINAL_ENV_STATE:-$HOME/.local/state/terminal-env}
+STATE=${VELM_STATE:-$HOME/.local/state/velm}
 LOGIN_USER=${USER:-$(id -un)}
 restore=1
 yes=0
@@ -46,7 +46,7 @@ case "$color" in auto|always|never) ;; *) printf 'Invalid color mode: %s\n' "$co
 
 script_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 ui_lib=''
-for candidate in "$script_root/dot_local/lib/terminal-env/output.sh" "$HOME/.local/lib/terminal-env/output.sh"; do
+for candidate in "$script_root/dot_local/lib/velm/output.sh" "$HOME/.local/lib/velm/output.sh"; do
   if [[ -r $candidate ]]; then ui_lib=$candidate; break; fi
 done
 ui_available=0
@@ -91,7 +91,7 @@ render_plan(){
     te_ui_row 'Packages/history' 'preserve'
     te_ui_meta 'System packages and history databases are not removed.'
   else
-    printf 'Terminal Environment · uninstall\n\nPlan\n'
+    printf 'velm · uninstall\n\nPlan\n'
     printf '  Managed files      remove\n'
     if (( restore_available )); then printf '  Original files     restore · %s\n' "$(clean_text "$BACKUP")"
     elif (( restore )); then printf '  Original files     no restore point recorded\n'
@@ -151,13 +151,20 @@ if (( ! yes )); then
 fi
 
 managed=(
-  .zshenv .config/zsh .config/oh-my-posh .config/atuin .config/ghostty .config/tmux .config/terminal-env .config/vivid/themes/terminal-env.yml
-  .local/bin/terminal .local/bin/terminal-doctor .local/bin/terminal-update .local/bin/terminal-rollback .local/bin/terminal-backup .local/bin/terminal-deps .local/bin/terminal-context .local/lib/terminal-env
+  .zshenv .config/zsh .config/oh-my-posh .config/atuin .config/ghostty .config/tmux .config/lazygit .config/yazi .config/btop .config/velm .config/vivid/themes/velm.yml
+  .local/bin/velm .local/bin/velm-doctor .local/bin/velm-update .local/bin/velm-rollback .local/bin/velm-backup .local/bin/velm-deps .local/bin/velm-context .local/bin/velm-theme .local/lib/velm
   .local/bin/oh-my-posh .local/bin/atuin .local/bin/fzf .local/bin/zoxide .local/bin/chezmoi
-  .local/share/terminal-env/source .local/share/terminal-env/zsh-plugins .cache/terminal-env
+  .local/share/velm/source .local/share/velm/zsh-plugins .cache/velm
 )
 if [[ -f "$STATE/deja-imported" ]]; then managed+=(.local/bin/deja); fi
-rollback_dir=$(mktemp -d "${TMPDIR:-/tmp}/terminal-env-uninstall.XXXXXX")
+if [[ -r "$STATE/compat-links" ]]; then
+  while IFS= read -r compat_link; do
+    if [[ -L $compat_link && $compat_link == "$HOME/"* ]]; then
+      managed+=("${compat_link#"$HOME/"}")
+    fi
+  done < "$STATE/compat-links"
+fi
+rollback_dir=$(mktemp -d "${TMPDIR:-/tmp}/velm-uninstall.XXXXXX")
 uninstall_active=0
 cleanup_uninstall_snapshot(){ rm -rf -- "$rollback_dir" 2>/dev/null || true; }
 rollback_uninstall(){
@@ -201,11 +208,11 @@ fi
 uninstall_active=0
 trap - ERR
 
-# Remove only versioned font files whose naming proves Terminal Environment owns them.
+# Remove only versioned font files whose naming proves velm owns them.
 font_manifest="$STATE/fonts/current"
 if [[ -r $font_manifest ]]; then
   while IFS= read -r fp; do
-    case ${fp##*/} in *.terminal-env-*.otf|*.terminal-env-*.ttf) rm -f -- "$fp" || true ;; esac
+    case ${fp##*/} in *.velm-*.otf|*.velm-*.ttf) rm -f -- "$fp" || true ;; esac
   done < "$font_manifest"
   if command -v fc-cache >/dev/null 2>&1; then fc-cache -f >/dev/null 2>&1 || true; fi
 fi
@@ -218,6 +225,7 @@ if (( restored )); then
   done
   rm -f -- "$STATE/original-backup" "$STATE/last-install-backup" 2>/dev/null || printf '%s\n' 'Could not clear restore-point state; review the state directory manually.' >&2
 fi
+rm -f -- "$STATE/no-font" "$STATE/compat-links" "$STATE/theme" "$STATE/schema-version" "$STATE/welcomed" 2>/dev/null || true
 if [[ -n $orig_shell && -x $orig_shell && ${SHELL:-} != "$orig_shell" ]]; then
   if [[ $EUID -eq 0 ]]; then chsh -s "$orig_shell" "$LOGIN_USER" 2>/dev/null || true
   elif (( ! quiet )); then printf 'To restore the old login shell: chsh -s %s\n' "$(clean_text "$orig_shell")" >&2

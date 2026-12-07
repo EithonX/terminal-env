@@ -2,6 +2,7 @@
 param(
     [ValidateSet('auto','workstation','minimal')][string]$Profile = 'auto',
     [string]$Branch = 'master',
+    [string]$Tag = '',
     [switch]$DryRun,
     [switch]$NoFont,
     [switch]$NoTerminalConfig,
@@ -18,20 +19,23 @@ function Write-BootstrapProgress([string]$Text){
     if($Quiet){return}
     if($Format -eq 'human' -or $script:BootstrapVerbose){[Console]::Error.WriteLine($Text)}
 }
-if(-not $PSBoundParameters.ContainsKey('Profile') -and $env:TERMINAL_ENV_PROFILE){$Profile=$env:TERMINAL_ENV_PROFILE}
-if(-not $PSBoundParameters.ContainsKey('Branch') -and $env:TERMINAL_ENV_BRANCH){$Branch=$env:TERMINAL_ENV_BRANCH}
+if(-not $PSBoundParameters.ContainsKey('Profile') -and $env:VELM_PROFILE){$Profile=$env:VELM_PROFILE}
+if(-not $PSBoundParameters.ContainsKey('Branch') -and $env:VELM_BRANCH){$Branch=$env:VELM_BRANCH}
+if(-not $PSBoundParameters.ContainsKey('Tag') -and $env:VELM_TAG){$Tag=$env:VELM_TAG}
 if($Profile -notin @('auto','workstation','minimal')){throw "Invalid profile: $Profile"}
-$repo = if($env:TERMINAL_ENV_REPO){$env:TERMINAL_ENV_REPO}else{'https://github.com/EithonX/terminal-env.git'}
+$repo = if($env:VELM_REPO){$env:VELM_REPO}else{'https://github.com/EithonX/velm.git'}
 $sourceName=$repo
 if($sourceName.StartsWith('https://github.com/')){$sourceName=$sourceName.Substring(19)}
 if($sourceName.EndsWith('.git')){$sourceName=$sourceName.Substring(0,$sourceName.Length-4)}
 if ($env:OS -ne 'Windows_NT') { throw 'This bootstrap is for Windows. Use bootstrap.sh on macOS or Linux.' }
-if([Security.Principal.WindowsIdentity]::GetCurrent().User.Value -eq 'S-1-5-18'){throw 'Terminal Environment cannot be installed from the LocalSystem account.'}
+if([Security.Principal.WindowsIdentity]::GetCurrent().User.Value -eq 'S-1-5-18'){throw 'velm cannot be installed from the LocalSystem account.'}
 if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { throw "PowerShell language mode is $($ExecutionContext.SessionState.LanguageMode); FullLanguage is required." }
 if ($Branch -notmatch '^[A-Za-z0-9._/-]+$' -or $Branch -match '(^|/)\.\.($|/)') { throw 'Invalid branch name.' }
+if ($Tag -and ($Tag -notmatch '^[A-Za-z0-9._/-]+$' -or $Tag -match '(^|/)\.\.($|/)')) { throw 'Invalid tag name.' }
+$Ref = if ($Tag) { $Tag } else { $Branch }
 if ([Environment]::OSVersion.Version.Build -lt 17763) { throw 'Windows 10 version 1809 (build 17763) or newer is required.' }
 $osArch = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
-if ($osArch -eq 'arm64' -and [Environment]::OSVersion.Version.Build -lt 22000) { throw 'Windows 10 on Arm cannot run the x64 portable dependencies required by Terminal Environment. Windows 11 or newer is required on Arm64.' }
+if ($osArch -eq 'arm64' -and [Environment]::OSVersion.Version.Build -lt 22000) { throw 'Windows 10 on Arm cannot run the x64 portable dependencies required by velm. Windows 11 or newer is required on Arm64.' }
 if ($osArch -notin @('x64','arm64')) { throw "Unsupported Windows architecture: $osArch" }
 function Test-WinGet([string]$Path) {
     if(-not $Path -or -not(Test-Path -LiteralPath $Path -PathType Leaf)){ return $false }
@@ -71,8 +75,8 @@ function Resolve-Git {
     return $null
 }
 if(-not $Quiet -and $Format -eq 'human'){
-    Write-Output 'Terminal Environment'
-    Write-Output "  source  $sourceName@$Branch"
+    Write-Output 'velm'
+    Write-Output "  source  $sourceName@$Ref"
     Write-Output "  profile $Profile"
 }
 $git = Resolve-Git
@@ -87,7 +91,7 @@ if (-not $git) {
     $git = Resolve-Git
     if (-not $git) { throw 'Git was installed but git.exe could not be resolved in the current session.' }
 }
-$temp = Join-Path ([IO.Path]::GetTempPath()) ('terminal-env-bootstrap-' + [guid]::NewGuid())
+$temp = Join-Path ([IO.Path]::GetTempPath()) ('velm-bootstrap-' + [guid]::NewGuid())
 $checkout = Join-Path $temp 'repo'
 New-Item -ItemType Directory -Path $temp | Out-Null
 try {
@@ -95,13 +99,15 @@ try {
     $cloned=$false
     foreach($attempt in 1..3){
         Remove-Item -LiteralPath $checkout -Recurse -Force -ErrorAction SilentlyContinue
-        & $git clone --quiet --depth 1 --single-branch --branch $Branch -- $repo $checkout
+        & $git clone --quiet --depth 1 --single-branch --branch $Ref -- $repo $checkout
         if($LASTEXITCODE -eq 0){$cloned=$true;break}
         if($attempt -lt 3){Start-Sleep -Seconds ($attempt*2)}
     }
-    if (-not $cloned) { throw "Could not clone $sourceName@$Branch." }
-    $checkedOut = (& $git -C $checkout symbolic-ref --quiet --short HEAD 2>$null | Out-String).Trim()
-    if ($LASTEXITCODE -ne 0 -or $checkedOut -ne $Branch) { throw "'$Branch' is not an updateable branch." }
+    if (-not $cloned) { throw "Could not clone $sourceName@$Ref." }
+    if (-not $Tag) {
+        $checkedOut = (& $git -C $checkout symbolic-ref --quiet --short HEAD 2>$null | Out-String).Trim()
+        if ($LASTEXITCODE -ne 0 -or $checkedOut -ne $Branch) { throw "'$Branch' is not an updateable branch." }
+    }
     $installer = Join-Path $checkout 'install.ps1'
     if (-not (Test-Path -LiteralPath $installer -PathType Leaf)) { throw 'Cloned repository does not contain install.ps1.' }
     $hostExe = if (Test-Path -LiteralPath (Join-Path $PSHOME 'pwsh.exe')) { Join-Path $PSHOME 'pwsh.exe' } else { Join-Path $PSHOME 'powershell.exe' }

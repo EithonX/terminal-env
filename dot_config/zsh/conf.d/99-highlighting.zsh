@@ -1,15 +1,20 @@
-# Must be last: zsh-syntax-highlighting needs to observe widgets defined above it.
-[[ ${TERM:-} != dumb && -z ${NO_COLOR:-} && -r "$XDG_CACHE_HOME/terminal-env/zsh/final.zsh" ]] && source "$XDG_CACHE_HOME/terminal-env/zsh/final.zsh"
+[[ ${TERM:-} != dumb && -z ${NO_COLOR:-} && -r "$XDG_CACHE_HOME/velm/zsh/final.zsh" ]] && source "$XDG_CACHE_HOME/velm/zsh/final.zsh"
 if [[ ${TERM:-} != dumb && -z ${NO_COLOR:-} ]] && (( ${+ZSH_HIGHLIGHT_STYLES} )); then
-  ZSH_HIGHLIGHT_STYLES[command]='fg=#7cc4e4,bold'
-  ZSH_HIGHLIGHT_STYLES[builtin]='fg=#7cc4e4'
-  ZSH_HIGHLIGHT_STYLES[function]='fg=#7cc4e4'
-  ZSH_HIGHLIGHT_STYLES[alias]='fg=#a2acb7'
-  ZSH_HIGHLIGHT_STYLES[path]='fg=#7cc4e4,underline'
-  ZSH_HIGHLIGHT_STYLES[single-quoted-argument]='fg=#e6ebf0'
-  ZSH_HIGHLIGHT_STYLES[double-quoted-argument]='fg=#e6ebf0'
-  ZSH_HIGHLIGHT_STYLES[comment]='fg=#707c88'
-  ZSH_HIGHLIGHT_STYLES[redirection]='fg=#707c88'
-  ZSH_HIGHLIGHT_STYLES[commandseparator]='fg=#707c88'
-  ZSH_HIGHLIGHT_STYLES[unknown-token]='fg=#e07880,bold'
+  _velm_hl_accent="${VELM_COLOR_ACCENT:-#7cc4e4}"
+  _velm_hl_soft="${VELM_COLOR_SOFT:-#a2acb7}"
+  _velm_hl_text="${VELM_COLOR_TEXT:-#e6ebf0}"
+  _velm_hl_muted="${VELM_COLOR_MUTED:-#707c88}"
+  _velm_hl_danger="${VELM_COLOR_DANGER:-#e07880}"
+  ZSH_HIGHLIGHT_STYLES[command]="fg=${_velm_hl_accent},bold"
+  ZSH_HIGHLIGHT_STYLES[builtin]="fg=${_velm_hl_accent}"
+  ZSH_HIGHLIGHT_STYLES[function]="fg=${_velm_hl_accent}"
+  ZSH_HIGHLIGHT_STYLES[alias]="fg=${_velm_hl_soft}"
+  ZSH_HIGHLIGHT_STYLES[path]="fg=${_velm_hl_accent},underline"
+  ZSH_HIGHLIGHT_STYLES[single-quoted-argument]="fg=${_velm_hl_text}"
+  ZSH_HIGHLIGHT_STYLES[double-quoted-argument]="fg=${_velm_hl_text}"
+  ZSH_HIGHLIGHT_STYLES[comment]="fg=${_velm_hl_muted}"
+  ZSH_HIGHLIGHT_STYLES[redirection]="fg=${_velm_hl_muted}"
+  ZSH_HIGHLIGHT_STYLES[commandseparator]="fg=${_velm_hl_muted}"
+  ZSH_HIGHLIGHT_STYLES[unknown-token]="fg=${_velm_hl_danger},bold"
+  unset _velm_hl_accent _velm_hl_soft _velm_hl_text _velm_hl_muted _velm_hl_danger
 fi

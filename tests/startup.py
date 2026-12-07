@@ -24,14 +24,14 @@ def run_zsh(code, env):
 
 
 if ZSH:
-    with tempfile.TemporaryDirectory(prefix="terminal-env-startup-") as directory:
+    with tempfile.TemporaryDirectory(prefix="velm-startup-") as directory:
         home = Path(directory)
         cache = home / ".cache"
         config = home / ".config"
         bin_dir = home / "bin"
         bin_dir.mkdir()
         (config / "oh-my-posh").mkdir(parents=True)
-        (config / "oh-my-posh/terminal.omp.json").write_text("{}")
+        (config / "oh-my-posh/velm.omp.json").write_text("{}")
         env = dict(os.environ, HOME=str(home), XDG_CACHE_HOME=str(cache), XDG_CONFIG_HOME=str(config),
                    PATH=str(bin_dir) + os.pathsep + os.environ["PATH"], TERM="xterm-256color", TE_ROOT=str(ROOT))
         env.pop("NO_COLOR", None)
@@ -60,12 +60,32 @@ if ZSH:
         assert run_zsh(prompt, env).strip() == "initialized"
 
         env["FZF_DEFAULT_OPTS"] = "--exact"
-        env.pop("TERMINAL_ENV_FZF_OPTS", None)
+        env.pop("VELM_FZF_OPTS", None)
         # TERM=dumb avoids invoking installed fuzzy-finder integrations.
         env["TERM"] = "dumb"
         options = run_zsh('source "$TE_ROOT/dot_config/zsh/conf.d/40-tools.zsh"; '
                           'source "$TE_ROOT/dot_config/zsh/conf.d/40-tools.zsh"; print -r -- "$FZF_DEFAULT_OPTS"', env)
         assert options.count("--style=minimal") == 1 and "--exact" in options, options
+
+        # Change-driven prompt context caching: repeated prompts avoid re-forking,
+        # while creating/editing a project manifest invalidates immediately.
+        ctx_proj = home / "ctx-proj"
+        ctx_proj.mkdir()
+        ctx_bin = home / ".local/bin"
+        ctx_bin.mkdir(parents=True, exist_ok=True)
+        write_tool(ctx_bin / "velm-context",
+                   'printf x >> "$HOME/ctx-calls.log"\n'
+                   'if [ -f .nvmrc ]; then printf "normal\\tnode %s\\n" "$(cat .nvmrc)"; else printf "normal\\t\\n"; fi\n')
+        ctx_out = run_zsh(
+            'cd "$HOME/ctx-proj"; source "$TE_ROOT/dot_config/zsh/conf.d/90-prompt.zsh"; '
+            'set_poshcontext; set_poshcontext; '
+            'c1=$(wc -c < "$HOME/ctx-calls.log" | tr -d " "); '
+            'printf "22\\n" > .nvmrc; set_poshcontext; '
+            'c2=$(wc -c < "$HOME/ctx-calls.log" | tr -d " "); '
+            'print -r -- "${c1}|${c2}|${VELM_PROJECT_CONTEXT}"',
+            env,
+        ).strip()
+        assert ctx_out == "1|2|node 22", ctx_out
 
         write_tool(bin_dir / "gpg-connect-agent", 'printf "%s" "$GPG_TTY" > "$HOME/agent-tty"\n'
                    'while [ ! -e "$HOME/release-agent" ]; do sleep 0.05; done\n'

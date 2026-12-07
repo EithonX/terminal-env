@@ -22,13 +22,12 @@ bindkey '^[[3~' delete-char
 [[ -n ${terminfo[kend]-} ]] && bindkey "$terminfo[kend]" end-of-line
 [[ -n ${terminfo[kdch1]-} ]] && bindkey "$terminfo[kdch1]" delete-char
 
-# Contextual sudo toggle: deliberately absent for root and machines without sudo.
 if (( EUID != 0 )) && (( $+commands[sudo] )); then
-  terminal-env-sudo-toggle() {
+  velm-sudo-toggle() {
     [[ -z $BUFFER ]] && zle up-history
     if [[ $BUFFER == sudo\ * ]]; then BUFFER="${BUFFER#sudo }"; else BUFFER="sudo $BUFFER"; fi
     CURSOR=${#BUFFER}
   }
-  zle -N terminal-env-sudo-toggle
-  bindkey '\e\e' terminal-env-sudo-toggle
+  zle -N velm-sudo-toggle
+  bindkey '\e\e' velm-sudo-toggle
 fi

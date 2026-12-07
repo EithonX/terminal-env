@@ -1,2 +1,5 @@
-export TERMINAL_ENV_PROFILE={{ .profile | quote }}
-export TERMINAL_ENV_VERSION='8'
+export VELM_PROFILE={{ .profile | quote }}
+export VELM_SCHEMA_VERSION={{ .velm.schema_version | toString | quote }}
+if [[ -r "${XDG_CONFIG_HOME:-$HOME/.config}/velm/theme.zsh" ]]; then
+  source "${XDG_CONFIG_HOME:-$HOME/.config}/velm/theme.zsh"
+fi

@@ -1,0 +1,58 @@
+{
+  "profiles": [
+    {
+      "updates": "{574e775e-4f2a-5b96-ac1e-a2962a402336}",
+      "hidden": true
+    },
+    {
+      "updates": "{5fb123f1-af88-5b5c-8953-d14a8def1978}",
+      "hidden": true
+    },
+    {
+      "guid": "{f4fcbca4-728d-4e4d-a520-45a0e623d5ff}",
+      "name": "velm",
+      "commandline": "pwsh.exe -NoLogo",
+      "startingDirectory": "%USERPROFILE%",
+      "colorScheme": "velm",
+      "icon": "%LOCALAPPDATA%\\Microsoft\\Windows Terminal\\Fragments\\velm\\velm.png",
+      "tabColor": "#0A0E13",
+      "suppressApplicationTitle": false,
+      "bellStyle": "none",
+      "font": {
+        "face": "MonaspiceNe Nerd Font",
+        "size": 12.0,
+        "weight": "normal"
+      },
+      "antialiasingMode": "cleartype",
+      "cursorShape": "bar",
+      "historySize": 50000,
+      "padding": "14, 11, 14, 11",
+      "scrollbarState": "hidden"
+    }
+  ],
+  "schemes": [
+    {
+      "name": "velm",
+      "background": "#0A0E13",
+      "foreground": "#E6EBF0",
+      "cursorColor": "#7CC4E4",
+      "selectionBackground": "#1B232D",
+      "black": "#0A0E13",
+      "red": "#E07880",
+      "green": "#8BB594",
+      "yellow": "#D6A85F",
+      "blue": "#7FA9C4",
+      "purple": "#A99DB8",
+      "cyan": "#7CC4E4",
+      "white": "#E6EBF0",
+      "brightBlack": "#707C88",
+      "brightRed": "#E69AA0",
+      "brightGreen": "#A3C5A9",
+      "brightYellow": "#E2BF82",
+      "brightBlue": "#9BBFD3",
+      "brightPurple": "#BBB0C8",
+      "brightCyan": "#A0D5E5",
+      "brightWhite": "#F4F6F8"
+    }
+  ]
+}

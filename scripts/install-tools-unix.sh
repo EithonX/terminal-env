@@ -8,31 +8,86 @@ OS=$(os_name); ARCH=$(arch_name)
 [[ $OS != unsupported && $ARCH != unsupported ]] || die "Unsupported platform $(uname -s)/$(uname -m)"
 LOCAL_BIN="$HOME/.local/bin"; ensure_dir "$LOCAL_BIN"
 
+pkg_available(){
+  local pm=$1 pkg=$2
+  case "$pm" in
+    apt) apt-cache show "$pkg" >/dev/null 2>&1 ;;
+    dnf) dnf -q list "$pkg" >/dev/null 2>&1 ;;
+    pacman) pacman -Si "$pkg" >/dev/null 2>&1 ;;
+    zypper) zypper --non-interactive info "$pkg" >/dev/null 2>&1 ;;
+    *) return 1 ;;
+  esac
+}
+
+pkg_install_cmd(){
+  local pm=$1
+  shift
+  local sudo_cmd=()
+  if (( EUID != 0 )); then sudo_cmd=(sudo); fi
+  case "$pm" in
+    apt) run "${sudo_cmd[@]}" env DEBIAN_FRONTEND=noninteractive apt-get install -y "$@" ;;
+    dnf) run "${sudo_cmd[@]}" dnf install -y "$@" ;;
+    pacman) run "${sudo_cmd[@]}" pacman -S --noconfirm --needed "$@" ;;
+    zypper) run "${sudo_cmd[@]}" zypper --non-interactive install -y "$@" ;;
+  esac
+}
+
 install_system_packages(){
   if [[ $OS == linux ]]; then
-    have apt-get || die "Linux provisioning currently supports Ubuntu/Debian systems with apt-get."
+    local pm
+    pm=$(linux_pkg_manager)
+    [[ $pm != unsupported ]] || die "Unsupported Linux package manager. Supported: apt-get, dnf, pacman, zypper."
     local sudo_cmd=()
-    if [[ $EUID -ne 0 ]]; then
-      have sudo || die "sudo is required to install system packages on Ubuntu/Debian. Install prerequisites manually or rerun on a machine with sudo."
+    if (( EUID != 0 )); then
+      have sudo || die "sudo is required to install system packages on Linux. Install prerequisites manually or rerun on a machine with sudo."
       sudo_cmd=(sudo)
     fi
-    run "${sudo_cmd[@]}" apt-get update
-    local required=(zsh git curl ca-certificates gnupg jq unzip xz-utils tar)
-    local optional=()
-    [[ $PROFILE != minimal ]] && optional+=(ripgrep bat fd-find eza git-delta vivid)
+
+    local required=() optional=()
+    case "$pm" in
+      apt)
+        required=(zsh git curl ca-certificates gnupg jq unzip xz-utils tar)
+        [[ $PROFILE != minimal ]] && optional+=(ripgrep bat fd-find eza git-delta vivid btop)
+        [[ $PROFILE == workstation ]] && optional+=(ghostty)
+        run "${sudo_cmd[@]}" env DEBIAN_FRONTEND=noninteractive apt-get update
+        ;;
+      dnf)
+        required=(zsh git curl ca-certificates gnupg2 jq unzip xz tar)
+        [[ $PROFILE != minimal ]] && optional+=(ripgrep bat fd-find eza git-delta btop)
+        [[ $PROFILE == workstation ]] && optional+=(lazygit yazi ghostty)
+        ;;
+      pacman)
+        required=(zsh git curl ca-certificates gnupg jq unzip xz tar)
+        [[ $PROFILE != minimal ]] && optional+=(ripgrep bat fd eza git-delta vivid btop)
+        [[ $PROFILE == workstation ]] && optional+=(lazygit yazi ghostty)
+        run "${sudo_cmd[@]}" pacman -Sy --noconfirm
+        ;;
+      zypper)
+        required=(zsh git curl ca-certificates gpg2 jq unzip xz tar)
+        [[ $PROFILE != minimal ]] && optional+=(ripgrep bat fd eza git-delta btop)
+        [[ $PROFILE == workstation ]] && optional+=(lazygit yazi ghostty)
+        run "${sudo_cmd[@]}" zypper --non-interactive refresh
+        ;;
+    esac
     [[ $PROFILE == server ]] && optional+=(tmux)
-    [[ $PROFILE == workstation ]] && optional+=(ghostty)
+
     if [[ $DRY_RUN == 1 ]]; then
-      run "${sudo_cmd[@]}" apt-get install -y "${required[@]}" "${optional[@]}"
+      pkg_install_cmd "$pm" "${required[@]}" "${optional[@]}"
       return 0
     fi
+
     local p missing=()
-    for p in "${required[@]}"; do apt-cache show "$p" >/dev/null 2>&1 || missing+=("$p"); done
-    ((${#missing[@]} == 0)) || die "Required apt packages are unavailable: ${missing[*]}"
-    run "${sudo_cmd[@]}" apt-get install -y "${required[@]}"
+    for p in "${required[@]}"; do
+      pkg_available "$pm" "$p" || missing+=("$p")
+    done
+    ((${#missing[@]} == 0)) || die "Required $pm packages are unavailable: ${missing[*]}"
+    pkg_install_cmd "$pm" "${required[@]}"
+
     local available=() unavailable=()
-    for p in "${optional[@]}"; do if apt-cache show "$p" >/dev/null 2>&1; then available+=("$p"); else unavailable+=("$p"); fi; done
-    ((${#available[@]} == 0)) || run "${sudo_cmd[@]}" apt-get install -y "${available[@]}"
+    for p in "${optional[@]}"; do
+      if pkg_available "$pm" "$p"; then available+=("$p"); else unavailable+=("$p"); fi
+    done
+    ((${#available[@]} == 0)) || pkg_install_cmd "$pm" "${available[@]}"
     ((${#unavailable[@]} == 0)) || warn "Optional distro packages unavailable here: ${unavailable[*]}. Core shell features do not depend on them."
   else
     if ! have brew && [[ $DRY_RUN == 0 ]]; then
@@ -45,7 +100,10 @@ install_system_packages(){
     [[ $PROFILE != minimal ]] && pkgs+=(ripgrep bat fd eza git-delta vivid)
     [[ $PROFILE == server ]] && pkgs+=(tmux)
     run brew install "${pkgs[@]}"
-    if [[ $PROFILE == workstation ]]; then run brew install --cask ghostty || warn "Ghostty installation failed; shell setup can still be used in another terminal."; fi
+    if [[ $PROFILE == workstation ]]; then
+      run brew install lazygit yazi btop || warn "Optional workstation TUIs (lazygit/yazi/btop) could not be installed; shell setup works without them."
+      run brew install --cask ghostty || warn "Ghostty installation failed; shell setup can still be used in another terminal."
+    fi
   fi
 }
 
@@ -78,25 +136,25 @@ install_github_tools(){
       fzf_asset="fzf-${FZF_VERSION}-darwin_${ARCH}.tar.gz"
     fi
 
-    if [[ -x $LOCAL_BIN/oh-my-posh && $($LOCAL_BIN/oh-my-posh --version 2>/dev/null | head -n1 || true) == *"$OH_MY_POSH_VERSION"* ]]; then
+    if binary_matches_version "$LOCAL_BIN/oh-my-posh" "$OH_MY_POSH_VERSION"; then
       say "Oh My Posh $OH_MY_POSH_VERSION already installed"
     else
       download_release_asset JanDeDobbeleer/oh-my-posh "v$OH_MY_POSH_VERSION" "$omp_asset" "$tmp/omp"
       atomic_install_file "$tmp/omp" "$LOCAL_BIN/oh-my-posh" 0755
     fi
-    if [[ -x $LOCAL_BIN/atuin && $($LOCAL_BIN/atuin --version 2>/dev/null | head -n1 || true) == *"$ATUIN_VERSION"* ]]; then
+    if binary_matches_version "$LOCAL_BIN/atuin" "$ATUIN_VERSION"; then
       say "Atuin $ATUIN_VERSION already installed"
     else
       download_release_asset atuinsh/atuin "v$ATUIN_VERSION" "$atuin_asset" "$tmp/atuin.tar.gz"
       install_archive_binary "$tmp/atuin.tar.gz" atuin "$LOCAL_BIN/atuin"
     fi
-    if [[ -x $LOCAL_BIN/fzf && $($LOCAL_BIN/fzf --version 2>/dev/null | head -n1 || true) == *"$FZF_VERSION"* ]]; then
+    if binary_matches_version "$LOCAL_BIN/fzf" "$FZF_VERSION"; then
       say "fzf $FZF_VERSION already installed"
     else
       download_release_asset junegunn/fzf "v$FZF_VERSION" "$fzf_asset" "$tmp/fzf.tar.gz"
       install_archive_binary "$tmp/fzf.tar.gz" fzf "$LOCAL_BIN/fzf"
     fi
-    if [[ -x $LOCAL_BIN/zoxide && $($LOCAL_BIN/zoxide --version 2>/dev/null | head -n1 || true) == *"$ZOXIDE_VERSION"* ]]; then
+    if binary_matches_version "$LOCAL_BIN/zoxide" "$ZOXIDE_VERSION"; then
       say "zoxide $ZOXIDE_VERSION already installed"
     else
       download_release_asset ajeetdsouza/zoxide "v$ZOXIDE_VERSION" "$zoxide_asset" "$tmp/zoxide.tar.gz"
@@ -106,7 +164,7 @@ install_github_tools(){
 }
 
 install_chezmoi(){
-  if [[ -x $LOCAL_BIN/chezmoi && $($LOCAL_BIN/chezmoi --version 2>/dev/null | head -n1 || true) == *"$CHEZMOI_VERSION"* ]]; then
+  if binary_matches_version "$LOCAL_BIN/chezmoi" "$CHEZMOI_VERSION"; then
     say "chezmoi $CHEZMOI_VERSION already installed"
     return 0
   fi
@@ -125,7 +183,7 @@ install_font(){
   [[ $PROFILE == workstation && $NO_FONT == 0 ]] || return 0
   local tmp fontdir archive="Monaspace.tar.xz" state manifest list style member src base ext dest hash existing existing_hash installed_version count missing path
   local members=() current=()
-  state="$HOME/.local/state/terminal-env/fonts"
+  state="$HOME/.local/state/velm/fonts"
   manifest="$state/current"
   installed_version=$(cat "$state/version" 2>/dev/null || true)
   count=0; missing=0
@@ -170,7 +228,7 @@ install_font(){
         continue
       fi
     fi
-    dest="$fontdir/${base%.*}.terminal-env-${NERD_FONTS_VERSION}.${ext}"
+    dest="$fontdir/${base%.*}.velm-${NERD_FONTS_VERSION}.${ext}"
     if [[ ! -f $dest || $(sha256_file "$dest" 2>/dev/null || true) != "$hash" ]]; then
       install -m 0644 "$src" "$dest.new.$$"
       mv -f "$dest.new.$$" "$dest"
@@ -183,7 +241,7 @@ install_font(){
   printf '%s\n' "$NERD_FONTS_VERSION" > "$state/version"
   # Only files with our explicit versioned suffix are ours to garbage-collect.
   shopt -s nullglob
-  for old in "$fontdir"/MonaspiceNeNerdFont-*.terminal-env-*.otf "$fontdir"/MonaspiceNeNerdFont-*.terminal-env-*.ttf; do
+  for old in "$fontdir"/MonaspiceNeNerdFont-*.velm-*.otf "$fontdir"/MonaspiceNeNerdFont-*.velm-*.ttf; do
     local keep=0 c
     for c in "${current[@]}"; do [[ $old == "$c" ]] && { keep=1; break; }; done
     (( keep )) || rm -f -- "$old"
@@ -201,7 +259,24 @@ install_chezmoi
 install_font
 
 if [[ $DRY_RUN == 0 ]]; then
-  if ! have bat && have batcat; then ln -sfn "$(command -v batcat)" "$LOCAL_BIN/bat"; fi
-  if ! have fd && have fdfind; then ln -sfn "$(command -v fdfind)" "$LOCAL_BIN/fd"; fi
+  compat_state="$(terminal_state_dir)/compat-links"
+  compat_links=()
+  if ! have bat && have batcat; then
+    ln -sfn "$(command -v batcat)" "$LOCAL_BIN/bat"
+    compat_links+=("$LOCAL_BIN/bat")
+  elif [[ -L "$LOCAL_BIN/bat" && -r $compat_state ]] && grep -Fxq "$LOCAL_BIN/bat" "$compat_state" 2>/dev/null; then
+    compat_links+=("$LOCAL_BIN/bat")
+  fi
+  if ! have fd && have fdfind; then
+    ln -sfn "$(command -v fdfind)" "$LOCAL_BIN/fd"
+    compat_links+=("$LOCAL_BIN/fd")
+  elif [[ -L "$LOCAL_BIN/fd" && -r $compat_state ]] && grep -Fxq "$LOCAL_BIN/fd" "$compat_state" 2>/dev/null; then
+    compat_links+=("$LOCAL_BIN/fd")
+  fi
+  if ((${#compat_links[@]})); then
+    mkdir -p "${compat_state%/*}"
+    printf '%s\n' "${compat_links[@]}" > "$compat_state.tmp"
+    mv -f "$compat_state.tmp" "$compat_state"
+  fi
 fi
 ok "Tool provisioning complete."

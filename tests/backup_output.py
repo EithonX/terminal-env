@@ -9,7 +9,7 @@ import tarfile
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-BACKUP = ROOT / 'dot_local/bin/executable_terminal-backup'
+BACKUP = ROOT / 'dot_local/bin/executable_velm-backup'
 BASH = shutil.which('bash')
 if not BASH:
     raise SystemExit('backup output tests require bash')
@@ -24,13 +24,13 @@ def run_backup(home: Path, *args: str, extra_env: dict[str, str] | None = None) 
     return subprocess.run([BASH, str(BACKUP), *args], env=env, text=True, capture_output=True)
 
 
-with tempfile.TemporaryDirectory(prefix='terminal-env-backup-') as td:
+with tempfile.TemporaryDirectory(prefix='velm-backup-') as td:
     base = Path(td)
     home = base / 'home'
-    config = home / '.config/terminal-env'
+    config = home / '.config/velm'
     config.mkdir(parents=True)
     (config / 'settings').write_text('fixture\n')
-    vivid_theme = home / '.config/vivid/themes/terminal-env.yml'
+    vivid_theme = home / '.config/vivid/themes/velm.yml'
     vivid_theme.parent.mkdir(parents=True)
     vivid_theme.write_text('fixture\n')
     history = home / '.local/share/atuin'
@@ -44,13 +44,13 @@ with tempfile.TemporaryDirectory(prefix='terminal-env-backup-') as td:
     assert stat.S_IMODE(legacy_path.stat().st_mode) == 0o600
     with tarfile.open(legacy_path, 'r:gz') as archive:
         names = archive.getnames()
-    assert any(name.endswith('.config/terminal-env/settings') for name in names)
-    assert '.config/vivid/themes/terminal-env.yml' in names
+    assert any(name.endswith('.config/velm/settings') for name in names)
+    assert '.config/vivid/themes/velm.yml' in names
     assert not any('.local/share/atuin' in name for name in names)
 
     human = run_backup(home, '--format=human', '--color=never')
     assert human.returncode == 0, human.stderr
-    assert 'Terminal Environment · backup' in human.stdout
+    assert 'velm · backup' in human.stdout
     assert '\nCreated\n' in human.stdout
     assert 'configuration' in human.stdout
     assert 'Backup created' in human.stdout
@@ -79,16 +79,16 @@ with tempfile.TemporaryDirectory(prefix='terminal-env-backup-') as td:
     no_color = run_backup(home, '--format=human', extra_env={'NO_COLOR': '1'})
     assert no_color.returncode == 0 and '\x1b[' not in no_color.stdout
 
-    before = len(list((home / '.local/state/terminal-env/backups/manual').glob('manual-*')))
+    before = len(list((home / '.local/state/velm/backups/manual').glob('manual-*')))
     quiet = run_backup(home, '--quiet')
-    after = len(list((home / '.local/state/terminal-env/backups/manual').glob('manual-*')))
+    after = len(list((home / '.local/state/velm/backups/manual').glob('manual-*')))
     assert quiet.returncode == 0 and quiet.stdout == '' and after == before + 1
 
     invalid = run_backup(home, '--format=xml')
     assert invalid.returncode == 2
     assert 'Invalid format: xml' in invalid.stderr
 
-with tempfile.TemporaryDirectory(prefix='terminal-env-backup-empty-') as td:
+with tempfile.TemporaryDirectory(prefix='velm-backup-empty-') as td:
     empty_home = Path(td) / 'home'
     empty_home.mkdir()
     empty = run_backup(empty_home, '--format=json')
