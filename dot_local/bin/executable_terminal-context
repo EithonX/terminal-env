@@ -414,32 +414,40 @@ if nearest_toml_value pyproject.toml project requires-python && metadata_value_s
   PY_CONSTRAINT=$FOUND_VALUE; PY_CONSTRAINT_KIND=pyproject-requires-python; PY_CONSTRAINT_SOURCE=$FOUND_FILE
 fi
 
-# A project-local active virtual environment is itself an explicit interpreter selection.
-PY_PATH=''; PY_VERSION=''; PY_VENV=''; PY_VENV_INSIDE=0
-if [[ -n ${VIRTUAL_ENV:-} ]]; then
-  PY_VENV=$VIRTUAL_ENV
-  if [[ -d $PY_VENV ]]; then
-    resolved_venv=$(cd -- "$PY_VENV" 2>/dev/null && pwd -P) || resolved_venv=$PY_VENV
-    PY_VENV=$resolved_venv
-  fi
-  path_inside "$PY_VENV" "$ROOT" && PY_VENV_INSIDE=1
+# An active virtual environment or non-base Conda environment is an explicit
+# interpreter selection when the active python on PATH resolves inside it.
+PY_PATH=''; PY_VERSION=''; PY_ENV_PATH=''; PY_ENV_KIND=''; PY_ENV_MATCH=0
+if [[ -n ${VIRTUAL_ENV:-} && -d ${VIRTUAL_ENV} ]]; then
+  PY_ENV_PATH=$(cd -- "$VIRTUAL_ENV" 2>/dev/null && pwd -P) || PY_ENV_PATH=$VIRTUAL_ENV
+  PY_ENV_KIND=virtualenv
+elif [[ -n ${CONDA_PREFIX:-} && -d ${CONDA_PREFIX} && ${CONDA_DEFAULT_ENV:-} != base ]]; then
+  PY_ENV_PATH=$(cd -- "$CONDA_PREFIX" 2>/dev/null && pwd -P) || PY_ENV_PATH=$CONDA_PREFIX
+  PY_ENV_KIND=conda
 fi
-if (( ${#PY_SEL_VALUES[@]} > 0 || PY_VENV_INSIDE == 1 )) || [[ -n $PY_CONSTRAINT ]]; then
+PY_NEED_PROBE=0
+if (( ${#PY_SEL_VALUES[@]} > 0 )) || [[ -n $PY_CONSTRAINT ]]; then PY_NEED_PROBE=1; fi
+if (( PY_NEED_PROBE == 1 )) || [[ -n $PY_ENV_PATH ]]; then
   for pycmd in python python3; do
     candidate=$(command_path "$pycmd")
     [[ -n $candidate ]] || continue
     case "$candidate" in */WindowsApps/python*.exe) continue ;; esac
+    py_parent=${candidate%/*}
+    if [[ -d $py_parent ]]; then py_real_parent=$(cd -- "$py_parent" 2>/dev/null && pwd -P) || py_real_parent=$py_parent; else py_real_parent=$py_parent; fi
+    py_real="$py_real_parent/${candidate##*/}"
+    candidate_in_env=0
+    if [[ -n $PY_ENV_PATH ]] && path_inside "$py_real" "$PY_ENV_PATH"; then candidate_in_env=1; fi
+    if (( PY_NEED_PROBE == 0 && candidate_in_env == 0 )); then continue; fi
     PY_PATH=$candidate
     PY_VERSION=$(MISE_OFFLINE=true MISE_AUTO_INSTALL=false MISE_NOT_FOUND_AUTO_INSTALL=false MISE_EXEC_AUTO_INSTALL=false MISE_NO_HOOKS=1 "$candidate" --version 2>&1 | awk 'NR==1{print $2; exit}' || true)
-    [[ -n $PY_VERSION ]] && break
+    if [[ -n $PY_VERSION ]]; then
+      PY_ENV_MATCH=$candidate_in_env
+      break
+    fi
     PY_PATH=''
   done
 fi
-if (( PY_VENV_INSIDE == 1 )) && [[ -n $PY_PATH ]]; then
-  py_parent=${PY_PATH%/*}
-  if [[ -d $py_parent ]]; then py_real_parent=$(cd -- "$py_parent" 2>/dev/null && pwd -P) || py_real_parent=$py_parent; else py_real_parent=$py_parent; fi
-  py_real="$py_real_parent/${PY_PATH##*/}"
-  if path_inside "$py_real" "$PY_VENV"; then add_selector python "$PY_VERSION" virtualenv "$PY_VENV"; fi
+if (( PY_ENV_MATCH == 1 )) && [[ -n $PY_PATH && -n $PY_VERSION ]]; then
+  add_selector python "$PY_VERSION" "$PY_ENV_KIND" "$PY_ENV_PATH"
 fi
 
 if nearest_relevant_tool_versions go; then add_selector go "$FOUND_VALUE" tool-versions "$FOUND_FILE"; fi

@@ -95,6 +95,24 @@
           "template": "{{ if .Env.TERMINAL_ENV_PROJECT_CONTEXT }}  {{ .Env.TERMINAL_ENV_PROJECT_CONTEXT }}{{ end }}"
         },
         {
+          "type": "executiontime",
+          "style": "plain",
+          "foreground": "p:muted",
+          "template": "  {{ .FormattedMs }}",
+          "options": {
+            "threshold": 2000,
+            "style": "round",
+            "always_enabled": false
+          }
+        },
+        {
+          "type": "text",
+          "alias": "background-jobs",
+          "style": "plain",
+          "foreground": "p:soft",
+          "template": "{{ if .Env.TERMINAL_ENV_JOBS }}  &{{ .Env.TERMINAL_ENV_JOBS }}{{ end }}"
+        },
+        {
           "type": "text",
           "style": "plain",
           "foreground": "p:muted",

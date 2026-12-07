@@ -62,7 +62,7 @@ with tempfile.TemporaryDirectory(prefix='terminal-env-cli-') as td:
     help_result = run(command, home, '--help', extra_env=env)
     assert help_result.returncode == 0
     assert help_result.stdout.startswith('Terminal Environment\n\nUsage\n')
-    for token in ('doctor', 'update', 'deps', 'context', 'backup', 'rollback', 'version'):
+    for token in ('doctor', 'update', 'deps', 'context', 'backup', 'rollback', 'keys', 'version'):
         assert token in help_result.stdout
     assert 'PASS' not in help_result.stdout and '🚀' not in help_result.stdout
 
@@ -130,5 +130,14 @@ with tempfile.TemporaryDirectory(prefix='terminal-env-cli-') as td:
 
     quiet = run(command, home, 'version', '--quiet', extra_env=env)
     assert quiet.returncode == 0 and quiet.stdout == ''
+
+    keys_json = run(command, home, 'keys', '--format=json', '--color=never', extra_env=env)
+    assert keys_json.returncode == 0, keys_json.stderr
+    keys_payload = json.loads(keys_json.stdout)
+    assert keys_payload['command'] == 'keys' and len(keys_payload['keys']) >= 8
+    keys_human = run(command, home, 'keys', '--color=never', extra_env=env)
+    assert keys_human.returncode == 0 and 'Terminal Environment · keys' in keys_human.stdout
+    keys_plain = run(command, home, 'keys', '--format=plain', extra_env=env)
+    assert keys_plain.returncode == 0 and keys_plain.stdout.startswith('key\t')
 
 print('terminal CLI: PASS')

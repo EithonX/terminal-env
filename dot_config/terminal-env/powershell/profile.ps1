@@ -157,7 +157,13 @@ if ((Get-Command fzf -ErrorAction SilentlyContinue) -and (Get-Command fd -ErrorA
 }
 $env:BAT_THEME = 'ansi'
 $env:BAT_STYLE = 'numbers,changes,header'
-if (Get-Command delta -ErrorAction SilentlyContinue) { $env:GIT_PAGER = 'delta' }
+if ((Get-Command delta -ErrorAction SilentlyContinue) -and -not $env:GIT_PAGER) {
+    if ($terminalEnvPlain) {
+        $env:GIT_PAGER = 'delta --color-only --no-gitconfig'
+    } else {
+        $env:GIT_PAGER = "delta --dark --line-numbers --navigate --syntax-theme=ansi --plus-style='syntax #12241c' --plus-emph-style='syntax #1b3b2c' --minus-style='syntax #28161a' --minus-emph-style='syntax #442128' --file-style='#e6ebf0 bold' --file-decoration-style='#28323d ul' --hunk-header-style='file line-number syntax' --hunk-header-decoration-style='#28323d ul' --line-numbers-left-style='#707c88' --line-numbers-right-style='#707c88' --line-numbers-minus-style='#e07880' --line-numbers-plus-style='#8bb594' --line-numbers-zero-style='#707c88'"
+    }
+}
 $env:EZA_ICONS_AUTO = '1'
 $env:EZA_COLORS = 'di=1;38;2;124;196;228:ln=38;2;162;172;183:ex=1;38;2;230;235;240:da=38;2;112;124;136:sn=38;2;112;124;136:uu=38;2;214;168;95:gu=38;2;214;168;95:ur=38;2;162;172;183:uw=38;2;214;168;95:ux=1;38;2;230;235;240:gr=38;2;112;124;136:gw=38;2;214;168;95:gx=1;38;2;230;235;240:tr=38;2;230;235;240:tw=38;2;214;168;95:tx=1;38;2;230;235;240:fi=38;2;230;235;240'
 $terminalEnvEzaColor = if ($terminalEnvPlain) { 'never' } else { 'auto' }
@@ -187,9 +193,17 @@ if (Test-Path -LiteralPath $terminalContextScript) {
     try { . $terminalContextScript } catch {}
 }
 function terminal-context { & $terminalContextScript @args }
+function global:Update-TerminalEnvJobsCount {
+    $runningJobs = 0
+    try { $runningJobs = @(Get-Job -State Running -ErrorAction SilentlyContinue).Count } catch {}
+    $env:TERMINAL_ENV_JOBS = if ($runningJobs -gt 0) { [string]$runningJobs } else { '' }
+}
 function global:Set-TerminalEnvPoshContext([bool]$originalStatus) {
     $terminalEnvSavedExitCode = $global:LASTEXITCODE
-    try { if (Get-Command Update-TerminalEnvProjectContext -ErrorAction SilentlyContinue) { Update-TerminalEnvProjectContext } } catch {}
+    try {
+        Update-TerminalEnvJobsCount
+        if (Get-Command Update-TerminalEnvProjectContext -ErrorAction SilentlyContinue) { Update-TerminalEnvProjectContext }
+    } catch {}
     finally { $global:LASTEXITCODE = $terminalEnvSavedExitCode }
 }
 New-Alias -Name 'Set-PoshContext' -Value 'Set-TerminalEnvPoshContext' -Scope Global -Force
@@ -201,10 +215,14 @@ try {
 } catch {}
 function global:prompt {
     $terminalEnvSavedExitCode = $global:LASTEXITCODE
-    try { if (Get-Command Update-TerminalEnvProjectContext -ErrorAction SilentlyContinue) { Update-TerminalEnvProjectContext } } catch {}
+    try {
+        Update-TerminalEnvJobsCount
+        if (Get-Command Update-TerminalEnvProjectContext -ErrorAction SilentlyContinue) { Update-TerminalEnvProjectContext }
+    } catch {}
     finally { $global:LASTEXITCODE = $terminalEnvSavedExitCode }
     $terminalEnvProjectPart = if ($env:TERMINAL_ENV_PROJECT_CONTEXT) { "  $($env:TERMINAL_ENV_PROJECT_CONTEXT)" } else { "" }
-    "$($executionContext.SessionState.Path.CurrentLocation)$terminalEnvProjectPart │ $script:TerminalEnvFallbackMarker "
+    $terminalEnvJobsPart = if ($env:TERMINAL_ENV_JOBS) { "  &$($env:TERMINAL_ENV_JOBS)" } else { "" }
+    "$($executionContext.SessionState.Path.CurrentLocation)$terminalEnvProjectPart$terminalEnvJobsPart │ $script:TerminalEnvFallbackMarker "
 }
 if ($env:TERM -ne 'dumb' -and (Get-Command oh-my-posh -ErrorAction SilentlyContinue) -and (Test-Path -LiteralPath $ompTheme)) {
     try {

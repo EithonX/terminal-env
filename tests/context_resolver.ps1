@@ -207,6 +207,41 @@ try {
     $roundTrip = $json | ConvertFrom-Json
     if ($roundTrip.schema_version -ne 1 -or -not $roundTrip.toolchains.rust.selector.source -or -not $roundTrip.toolchains.rust.selectors[0].source) { throw 'Context JSON contract lost provenance' }
 
+    # External virtualenv outside repo root is detected when active python resolves inside VIRTUAL_ENV.
+    $extVenv = Join-Path $temp 'external-venv'
+    $extScripts = Join-Path $extVenv 'Scripts'
+    New-Item -ItemType Directory -Force -Path $extScripts | Out-Null
+    Write-FakeCommand (Join-Path $extScripts 'python.cmd') @('echo Python 3.13.5')
+    $savedVenv = $env:VIRTUAL_ENV
+    $savedConda = $env:CONDA_PREFIX
+    $savedCondaName = $env:CONDA_DEFAULT_ENV
+    $savedTestPath = $env:PATH
+    try {
+        $env:VIRTUAL_ENV = $extVenv
+        $env:PATH = "$extScripts$([IO.Path]::PathSeparator)$savedTestPath"
+        $ctx = Resolve-TerminalEnvContext -Cwd $quiet
+        if (-not $ctx.toolchains.Contains('python') -or $ctx.toolchains['python'].selectors[0].kind -ne 'virtualenv' -or $ctx.toolchains['python'].prompt -ne 'py 3.13.5') { throw 'External virtualenv outside repo root was not detected' }
+        # Stale VIRTUAL_ENV when PATH resolves elsewhere must stay quiet.
+        $env:PATH = $savedTestPath
+        $ctx = Resolve-TerminalEnvContext -Cwd $quiet
+        if ($ctx.toolchains.Contains('python')) { throw 'Stale VIRTUAL_ENV produced false Python context' }
+        # Non-base Conda env is detected; base stays quiet.
+        Remove-Item Env:VIRTUAL_ENV -ErrorAction SilentlyContinue
+        $env:CONDA_PREFIX = $extVenv
+        $env:CONDA_DEFAULT_ENV = 'ml'
+        $env:PATH = "$extScripts$([IO.Path]::PathSeparator)$savedTestPath"
+        $ctx = Resolve-TerminalEnvContext -Cwd $quiet
+        if (-not $ctx.toolchains.Contains('python') -or $ctx.toolchains['python'].selectors[0].kind -ne 'conda') { throw 'Non-base Conda environment was not detected' }
+        $env:CONDA_DEFAULT_ENV = 'base'
+        $ctx = Resolve-TerminalEnvContext -Cwd $quiet
+        if ($ctx.toolchains.Contains('python')) { throw 'Conda base environment should stay quiet outside Python projects' }
+    } finally {
+        $env:PATH = $savedTestPath
+        if ($null -eq $savedVenv) { Remove-Item Env:VIRTUAL_ENV -ErrorAction SilentlyContinue } else { $env:VIRTUAL_ENV = $savedVenv }
+        if ($null -eq $savedConda) { Remove-Item Env:CONDA_PREFIX -ErrorAction SilentlyContinue } else { $env:CONDA_PREFIX = $savedConda }
+        if ($null -eq $savedCondaName) { Remove-Item Env:CONDA_DEFAULT_ENV -ErrorAction SilentlyContinue } else { $env:CONDA_DEFAULT_ENV = $savedCondaName }
+    }
+
     $nongit = Join-Path $temp 'nongit\child'
     New-Item -ItemType Directory -Force -Path $nongit | Out-Null
     Set-Content -LiteralPath (Join-Path (Split-Path -Parent $nongit) '.node-version') -Value '99'

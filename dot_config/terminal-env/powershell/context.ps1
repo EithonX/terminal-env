@@ -563,16 +563,31 @@ function Resolve-TerminalEnvContext {
     $foundToml = Get-TerminalEnvNearestTomlValue -Dirs $dirs -FileName 'pyproject.toml' -Section 'project' -Key 'requires-python'
     if ($null -ne $foundToml -and (Test-TerminalEnvMetadataValueSafe $foundToml.value)) { $pythonConstraint = [pscustomobject]@{ value = $foundToml.value; kind = 'pyproject-requires-python'; source = $foundToml.source } }
     $pythonInfo = $null; $pythonVersion = ''
-    $venvInside = $false; $venvPath = ''
-    if ($env:VIRTUAL_ENV) {
-        $venvPath = Get-TerminalEnvPhysicalPath $env:VIRTUAL_ENV
-        $venvInside = Test-TerminalEnvPathInside -Path $venvPath -Root $root
+    $pyEnvPath = ''; $pyEnvKind = ''; $pyEnvMatch = $false
+    if ($env:VIRTUAL_ENV -and (Test-Path -LiteralPath $env:VIRTUAL_ENV -PathType Container)) {
+        $pyEnvPath = Get-TerminalEnvPhysicalPath $env:VIRTUAL_ENV
+        $pyEnvKind = 'virtualenv'
+    } elseif ($env:CONDA_PREFIX -and (Test-Path -LiteralPath $env:CONDA_PREFIX -PathType Container) -and $env:CONDA_DEFAULT_ENV -ne 'base') {
+        $pyEnvPath = Get-TerminalEnvPhysicalPath $env:CONDA_PREFIX
+        $pyEnvKind = 'conda'
     }
-    if ($pythonSelectors.Count -gt 0 -or $null -ne $pythonConstraint -or $venvInside) {
-        $pythonInfo = Get-TerminalEnvCommandInfo -Names @('python','python3')
-        $pythonVersion = Invoke-TerminalEnvRuntimeVersionCommand -CommandInfo $pythonInfo -Tool python
-        if ($venvInside -and $null -ne $pythonInfo -and $pythonVersion -and (Test-TerminalEnvPathInside -Path $pythonInfo.path -Root $venvPath)) {
-            Add-TerminalEnvSelector -List $pythonSelectors -Value $pythonVersion -Kind 'virtualenv' -Source $venvPath
+    $pyNeedProbe = ($pythonSelectors.Count -gt 0 -or $null -ne $pythonConstraint)
+    if ($pyNeedProbe -or $pyEnvPath) {
+        $candidateInfo = Get-TerminalEnvCommandInfo -Names @('python','python3')
+        if ($null -ne $candidateInfo) {
+            $candidateParent = Split-Path -Parent $candidateInfo.path
+            $candidateReal = if ($candidateParent -and (Test-Path -LiteralPath $candidateParent -PathType Container)) {
+                Join-Path (Get-TerminalEnvPhysicalPath $candidateParent) (Split-Path -Leaf $candidateInfo.path)
+            } else { $candidateInfo.path }
+            $inActiveEnv = [bool]($pyEnvPath -and (Test-TerminalEnvPathInside -Path $candidateReal -Root $pyEnvPath))
+            if ($pyNeedProbe -or $inActiveEnv) {
+                $pythonInfo = $candidateInfo
+                $pythonVersion = Invoke-TerminalEnvRuntimeVersionCommand -CommandInfo $pythonInfo -Tool python
+                if ($inActiveEnv -and $pythonVersion) {
+                    $pyEnvMatch = $true
+                    Add-TerminalEnvSelector -List $pythonSelectors -Value $pythonVersion -Kind $pyEnvKind -Source $pyEnvPath
+                }
+            }
         }
     }
 

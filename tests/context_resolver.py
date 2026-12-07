@@ -301,6 +301,47 @@ with tempfile.TemporaryDirectory(prefix='terminal-env-context-') as td:
     assert py['selectors'][0]['kind'] == 'virtualenv'
     assert py['active']['path'] == str(venv_python)
 
+    # External virtualenvs (Poetry, uv, ~/.virtualenvs) outside the repo root are detected
+    # when the active python on PATH lives inside VIRTUAL_ENV.
+    ext_venv = base / 'external-poetry-venv'
+    ext_python = ext_venv / 'bin' / 'python'
+    ext_python.parent.mkdir(parents=True)
+    write_exe(ext_python, "printf 'Python 3.13.5\n'\n")
+    ext_env = env.copy()
+    ext_env['VIRTUAL_ENV'] = str(ext_venv)
+    ext_env['PATH'] = str(ext_python.parent) + os.pathsep + env['PATH']
+    ctx = load_context(repo, ext_env)
+    py = ctx['toolchains']['python']
+    assert py['selectors'][0]['kind'] == 'virtualenv'
+    assert py['selectors'][0]['source'] == physical(ext_venv)
+    assert py['prompt'] == 'py 3.13.5'
+
+    # Stale VIRTUAL_ENV that does not match active PATH python must not fabricate context or invoke python.
+    stale_env = env.copy()
+    stale_env['VIRTUAL_ENV'] = str(ext_venv)
+    clean_log(log)
+    ctx = load_context(repo, stale_env)
+    assert 'python' not in ctx['toolchains']
+    assert not log.exists()
+
+    # Non-base Conda environments are detected; Conda base remains quiet outside Python projects.
+    conda_dir = base / 'conda-ml'
+    conda_py = conda_dir / 'bin' / 'python'
+    conda_py.parent.mkdir(parents=True)
+    write_exe(conda_py, "printf 'Python 3.12.9\n'\n")
+    conda_env = env.copy()
+    conda_env['CONDA_PREFIX'] = str(conda_dir)
+    conda_env['CONDA_DEFAULT_ENV'] = 'ml'
+    conda_env['PATH'] = str(conda_py.parent) + os.pathsep + env['PATH']
+    ctx = load_context(repo, conda_env)
+    py = ctx['toolchains']['python']
+    assert py['selectors'][0]['kind'] == 'conda'
+    assert py['selectors'][0]['source'] == physical(conda_dir)
+    assert py['prompt'] == 'py 3.12.9'
+    conda_env['CONDA_DEFAULT_ENV'] = 'base'
+    ctx = load_context(repo, conda_env)
+    assert 'python' not in ctx['toolchains']
+
     gorepo = base / 'go'
     init_repo(gorepo)
     (gorepo / 'go.mod').write_text('module example.test/fixture\n\ngo 1.23\ntoolchain go1.24.1\n')

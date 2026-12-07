@@ -12,6 +12,7 @@ Commands
   context     Explain project context and toolchains
   backup      Create a manual backup
   rollback    Restore a previous managed revision
+  keys        Show daily keybindings and shortcuts
   version     Show installed source identity
 
 Run `terminal <command> --help` for details.
@@ -100,6 +101,62 @@ Options:
     }
 }
 
+function Invoke-TerminalEnvKeysCommand {
+    param([string[]]$CommandArgs)
+    $format='human';$color='auto';$quiet=$false
+    for($i=0;$i -lt $CommandArgs.Count;$i++){
+        $arg=[string]$CommandArgs[$i]
+        if($arg -in @('-h','--help','-?')){
+            Write-Output @'
+Usage: terminal keys [options]
+
+Options:
+  --format human|plain|json
+  --color auto|always|never
+  --quiet                 Print no result output.
+  -h, --help              Show this help.
+'@
+            return
+        }
+        if($arg -in @('--quiet','-Quiet')){$quiet=$true;continue}
+        if($arg -in @('--format','-Format')){if($i+1 -ge $CommandArgs.Count){throw "Missing value for $arg."};$i++;$format=[string]$CommandArgs[$i];continue}
+        if($arg -like '--format=*'){$format=$arg.Substring(9);continue}
+        if($arg -in @('--color','-Color')){if($i+1 -ge $CommandArgs.Count){throw "Missing value for $arg."};$i++;$color=[string]$CommandArgs[$i];continue}
+        if($arg -like '--color=*'){$color=$arg.Substring(8);continue}
+        throw "Unknown option: $arg"
+    }
+    $format=$format.ToLowerInvariant();$color=$color.ToLowerInvariant()
+    if($format -notin @('human','plain','json')){throw "Invalid format: $format"}
+    if($color -notin @('auto','always','never')){throw "Invalid color mode: $color"}
+    if($quiet){return}
+
+    . (Join-Path $PSScriptRoot 'output.ps1')
+    Initialize-TerminalEnvUI -Format $format -ColorMode $color
+    $entries = @(
+        [pscustomobject]@{ section='Editing'; binding='Left / Right'; action='Move cursor; Right at end-of-line accepts inline suggestion' },
+        [pscustomobject]@{ section='Editing'; binding='Ctrl+Left / Right'; action='Move by word; Ctrl+Right accepts next suggested word' },
+        [pscustomobject]@{ section='History & Search'; binding='Up / Down'; action='Prefix-aware shell history search' },
+        [pscustomobject]@{ section='History & Search'; binding='Ctrl+R'; action='Atuin fuzzy command history search' },
+        [pscustomobject]@{ section='History & Search'; binding='Ctrl+T'; action='Fuzzy file insertion with bat preview' },
+        [pscustomobject]@{ section='History & Search'; binding='Alt+C'; action='Fuzzy directory jump with eza tree preview' },
+        [pscustomobject]@{ section='Navigation'; binding='z <query>'; action='Frecency directory jump via zoxide' },
+        [pscustomobject]@{ section='Navigation'; binding='l / la / ll / lt'; action='Styled eza listings (native ls/dir stay unchanged)' },
+        [pscustomobject]@{ section='Navigation'; binding='.. / ... / ....'; action='Quick parent directory traversal' }
+    )
+    if($format -eq 'json'){
+        [pscustomobject]@{ command='keys'; keys=$entries } | ConvertTo-Json -Depth 4 -Compress
+    }elseif($format -eq 'plain'){
+        foreach($e in $entries){ Write-Output "key`t$($e.section)`t$($e.binding)`t$($e.action)" }
+    }else{
+        Write-TerminalEnvTitle keys
+        $lastSection=''
+        foreach($e in $entries){
+            if($e.section -ne $lastSection){ Write-TerminalEnvSection $e.section; $lastSection=$e.section }
+            Write-TerminalEnvRow $e.binding $e.action
+        }
+    }
+}
+
 function Write-TerminalEnvCompactVersion {
     $source=Join-Path $HOME '.local\share\terminal-env\source'
     $revision='static'
@@ -124,6 +181,7 @@ function Invoke-TerminalEnvCommand {
         'help' {Show-TerminalEnvRootHelp;return}
         '-V' {Write-TerminalEnvCompactVersion;return}
         '--version' {Write-TerminalEnvCompactVersion;return}
+        'keys' {Invoke-TerminalEnvKeysCommand -CommandArgs $rest;return}
         'version' {Invoke-TerminalEnvVersionCommand -CommandArgs $rest;return}
         'deps' {
             if($rest.Count -eq 0){$rest=@('status')}

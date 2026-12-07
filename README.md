@@ -66,6 +66,7 @@ terminal deps status
 terminal context
 terminal backup
 terminal rollback --dry-run
+terminal keys
 ```
 
 `terminal --help` is the primary command surface. The existing `terminal-doctor`, `terminal-update`, `terminal-deps`, `terminal-context`, `terminal-backup`, and `terminal-rollback` names remain compatibility shims. `terminal deps check` is an alias of `terminal deps status`. `terminal version` reports the installed source revision when the managed source is Git-backed rather than inventing a separate release version.

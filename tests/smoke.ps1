@@ -132,6 +132,9 @@ Assert-TerminalEnvOutputLines -CapturedOutput $terminalHelp -RequiredLines @('Us
 $terminalVersionJson=@(& $terminalPath 'version' '--format' 'json' '--color' 'never') -join "`n"
 $terminalVersionPayload=$terminalVersionJson|ConvertFrom-Json
 if($terminalVersionPayload.command -ne 'version' -or [string]::IsNullOrWhiteSpace([string]$terminalVersionPayload.profile)){throw 'Unified terminal version JSON contract is invalid'}
+$terminalKeysJson=@(& $terminalPath 'keys' '--format' 'json' '--color' 'never') -join "`n"
+$terminalKeysPayload=$terminalKeysJson|ConvertFrom-Json
+if($terminalKeysPayload.command -ne 'keys' -or $terminalKeysPayload.keys.Count -lt 6){throw 'Unified terminal keys JSON contract is invalid'}
 $terminalDoctorHelp=@(& $terminalPath 'doctor' '--help')
 Assert-TerminalEnvOutputLines -CapturedOutput $terminalDoctorHelp -RequiredLines @('Usage: terminal doctor [options]','terminal-doctor [options]') -Message 'Unified terminal doctor delegation failed'
 $terminalDepsCheckHelp=@(& $terminalPath 'deps' 'check' '--help')

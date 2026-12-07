@@ -70,6 +70,11 @@ for runtime in ("node", "python", "go", "rust"):
 status_segments = [segment for segment in segments if segment.get("type") == "status"]
 if len(status_segments) != 1 or status_segments[0].get("options", {}).get("always_enabled") is not False:
     fail("previous-command failure context is not a single exception-only status segment")
+exec_segments = [segment for segment in segments if segment.get("type") == "executiontime"]
+if len(exec_segments) != 1 or exec_segments[0].get("options", {}).get("threshold", 0) < 1000:
+    fail("executiontime segment must be threshold-gated so short commands stay quiet")
+if "TERMINAL_ENV_JOBS" not in json.dumps(segments, ensure_ascii=False):
+    fail("background jobs indicator is missing from prompt")
 prompt_text = json.dumps(segments, ensure_ascii=False)
 if any(0xE000 <= ord(char) <= 0xF8FF for char in prompt_text):
     fail("persistent prompt contains a private-use glyph")
@@ -111,6 +116,9 @@ if 'default-terminal "tmux-256color"' not in tmux:
     fail("tmux default-terminal is not set to tmux-256color")
 if 'xterm-ghostty:RGB' not in tmux:
     fail("tmux terminal-features does not include Ghostty truecolor support")
+for required_tmux in ('base-index 1', 'pane-base-index 1', 'renumber-windows on', 'mode-keys vi', '#{pane_current_path}'):
+    if required_tmux not in tmux:
+        fail(f"tmux config is missing ergonomics baseline: {required_tmux}")
 
 atuin = read_toml("dot_config/atuin/themes/terminal-env.toml")["colors"]
 atuin_expected = {
@@ -164,5 +172,9 @@ for index, role in ((1, "danger"), (2, "success"), (3, "warning"), (6, "accent")
         fail(f"Ghostty ANSI palette index {index} does not match {role}")
 if ghostty.get("macos-option-as-alt") != "true":
     fail("Ghostty must enable macos-option-as-alt so Alt+C works on macOS")
+if ghostty.get("split-divider-color") != EXPECTED["line"].lower():
+    fail("Ghostty split-divider-color does not match semantic line role")
+if "font-feature = calt" not in (ROOT / "dot_config/ghostty/config.tmpl").read_text(encoding="utf-8"):
+    fail("Ghostty does not enable Monaspace texture healing (calt)")
 
 print("visual foundation: PASS")

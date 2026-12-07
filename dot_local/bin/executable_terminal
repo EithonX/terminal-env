@@ -16,6 +16,7 @@ Commands
   context     Explain project context and toolchains
   backup      Create a manual backup
   rollback    Restore a previous managed revision
+  keys        Show daily keybindings and shortcuts
   version     Show installed source identity
 
 Run `terminal <command> --help` for details.
@@ -105,6 +106,90 @@ USAGE
   esac
 }
 
+keys_command(){
+  local format=human color=auto quiet=0
+  while (($#)); do
+    case "$1" in
+      --format) (($# >= 2)) || { printf '%s\n' 'Missing value for --format.' >&2; exit 2; }; format=$2; shift 2 ;;
+      --format=*) format=${1#*=}; shift ;;
+      --color) (($# >= 2)) || { printf '%s\n' 'Missing value for --color.' >&2; exit 2; }; color=$2; shift 2 ;;
+      --color=*) color=${1#*=}; shift ;;
+      --quiet) quiet=1; shift ;;
+      -h|--help)
+        cat <<'USAGE'
+Usage: terminal keys [options]
+
+Options:
+  --format human|plain|json
+  --color auto|always|never
+  --quiet                 Print no result output.
+  -h, --help              Show this help.
+USAGE
+        return 0 ;;
+      *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
+    esac
+  done
+  case "$format" in human|plain|json) ;; *) printf 'Invalid format: %s\n' "$format" >&2; exit 2 ;; esac
+  case "$color" in auto|always|never) ;; *) printf 'Invalid color mode: %s\n' "$color" >&2; exit 2 ;; esac
+  (( quiet )) && return 0
+
+  local ui_lib="$script_dir/../lib/terminal-env/output.sh"
+  [[ -r $ui_lib ]] || { printf 'Terminal Environment output library is missing: %s\n' "$ui_lib" >&2; exit 2; }
+  # shellcheck disable=SC1090
+  source "$ui_lib"
+  te_ui_init "$format" "$color" || { printf '%s\n' 'Could not initialize output mode.' >&2; exit 2; }
+
+  local entries=(
+    $'Editing\tLeft / Right\tMove cursor; Right at end-of-line accepts inline suggestion'
+    $'Editing\tCtrl+Left / Right\tMove by word; Ctrl+Right accepts next suggested word'
+    $'Editing\tEsc Esc\tToggle sudo prefix on the current or previous command (Zsh)'
+    $'History & Search\tUp / Down\tPrefix-aware shell history search'
+    $'History & Search\tCtrl+R\tAtuin fuzzy command history search'
+    $'History & Search\tTab\tCompletion menu via fzf-tab with live previews (Zsh)'
+    $'History & Search\tCtrl+T\tFuzzy file insertion with bat preview'
+    $'History & Search\tAlt+C\tFuzzy directory jump with eza tree preview'
+    $'Navigation\tz <query>\tFrecency directory jump via zoxide'
+    $'Navigation\tl / la / ll / lt\tStyled eza listings (native ls stays unchanged)'
+    $'Navigation\t.. / ... / ....\tQuick parent directory traversal'
+    $'Terminal & tmux\tCtrl+Shift+Up/Down\tJump between prompts (Ghostty)'
+    $'Terminal & tmux\tPrefix + | / -\tSplit tmux pane horizontally / vertically in current path'
+    $'Terminal & tmux\tPrefix + h/j/k/l\tMove across tmux panes (Shift+H/J/K/L resizes)'
+    $'Terminal & tmux\tPrefix + f\tFuzzy tmux session switcher popup'
+    $'Terminal & tmux\tPrefix + r\tReload tmux configuration'
+  )
+
+  local entry section key desc last_section='' comma=''
+  case "$format" in
+    human)
+      te_ui_title keys
+      for entry in "${entries[@]}"; do
+        IFS=$'\t' read -r section key desc <<<"$entry"
+        if [[ $section != "$last_section" ]]; then
+          te_ui_section "$section"
+          last_section=$section
+        fi
+        te_ui_row "$key" "$desc"
+      done
+      ;;
+    plain)
+      for entry in "${entries[@]}"; do
+        IFS=$'\t' read -r section key desc <<<"$entry"
+        printf 'key\t%s\t%s\t%s\n' "$section" "$key" "$desc"
+      done
+      ;;
+    json)
+      printf '{"command":"keys","keys":['
+      for entry in "${entries[@]}"; do
+        IFS=$'\t' read -r section key desc <<<"$entry"
+        printf '%s{"section":%s,"binding":%s,"action":%s}' \
+          "$comma" "$(te_ui_json_string "$section")" "$(te_ui_json_string "$key")" "$(te_ui_json_string "$desc")"
+        comma=','
+      done
+      printf ']}\n'
+      ;;
+  esac
+}
+
 compact_version(){
   local source="$HOME/.local/share/terminal-env/source" revision='static'
   if command -v git >/dev/null 2>&1 && [[ -d $source/.git ]]; then
@@ -126,6 +211,8 @@ case "$1" in
     fi
     run_command deps "$@"
     ;;
+  keys)
+    shift; keys_command "$@" ;;
   version)
     shift; version_command "$@" ;;
   *) fail_usage "Unknown command: $1" ;;

@@ -45,7 +45,13 @@ if [[ ${TERM:-} != dumb && -z ${NO_COLOR:-} && -z ${MANPAGER:-} ]] && (( $+comma
   export MANPAGER="sh -c 'col -bx | bat -l man -p'"
   export MANROFFOPT='-c'
 fi
-(( $+commands[delta] )) && export GIT_PAGER=delta
+if (( $+commands[delta] )) && [[ -z ${GIT_PAGER:-} ]]; then
+  if [[ ${TERM:-} == dumb || -n ${NO_COLOR:-} ]]; then
+    export GIT_PAGER='delta --color-only --no-gitconfig'
+  else
+    export GIT_PAGER="delta --dark --line-numbers --navigate --syntax-theme=ansi --plus-style='syntax #12241c' --plus-emph-style='syntax #1b3b2c' --minus-style='syntax #28161a' --minus-emph-style='syntax #442128' --file-style='#e6ebf0 bold' --file-decoration-style='#28323d ul' --hunk-header-style='file line-number syntax' --hunk-header-decoration-style='#28323d ul' --line-numbers-left-style='#707c88' --line-numbers-right-style='#707c88' --line-numbers-minus-style='#e07880' --line-numbers-plus-style='#8bb594' --line-numbers-zero-style='#707c88'"
+  fi
+fi
 
 if [[ ${TERM:-} != dumb && -z ${NO_COLOR:-} ]]; then
   if [[ $OSTYPE == darwin* ]]; then
