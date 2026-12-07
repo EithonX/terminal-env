@@ -78,6 +78,7 @@ SOURCE="$HOME/.local/share/terminal-env/source"
 CONFIG="$HOME/.config/terminal-env/chezmoi.toml"
 BACKUP="$STATE/backups/transactions/install-$(date -u +%Y%m%dT%H%M%SZ)-$$"
 PREVIOUS_LAST_BACKUP=$(cat "$STATE/last-install-backup" 2>/dev/null || true)
+PREVIOUS_NO_FONT=$(cat "$STATE/no-font" 2>/dev/null || true)
 LOCAL_BIN="$HOME/.local/bin"
 INSTALL_ACTIVE=0
 SAME_SOURCE=0
@@ -92,6 +93,7 @@ MANAGED_TARGETS=(
   "$HOME/.config/vivid/themes/terminal-env.yml"
   "$HOME/.config/terminal-env"
   "$STATE/fonts"
+  "$STATE/compat-links"
   "$HOME/.local/share/terminal-env/zsh-plugins"
   "$HOME/.local/lib/terminal-env"
   "$HOME/.cache/terminal-env"
@@ -255,12 +257,19 @@ rollback_install(){
   set +e
   local target
   remove_current_managed_fonts
+  if [[ -r "$STATE/compat-links" ]]; then
+    local compat_link
+    while IFS= read -r compat_link; do
+      [[ -L $compat_link ]] && rm -f -- "$compat_link"
+    done < "$STATE/compat-links"
+  fi
   for target in "${MANAGED_TARGETS[@]}"; do
     [[ $SAME_SOURCE == 1 && $target == "$SOURCE" ]] && continue
     rm -rf -- "$target"
   done
   restore_backup_tree "$BACKUP"
   if [[ -n $PREVIOUS_LAST_BACKUP ]]; then printf '%s\n' "$PREVIOUS_LAST_BACKUP" > "$STATE/last-install-backup"; else rm -f "$STATE/last-install-backup"; fi
+  if [[ -n $PREVIOUS_NO_FONT ]]; then printf '%s\n' "$PREVIOUS_NO_FONT" > "$STATE/no-font"; else rm -f "$STATE/no-font"; fi
   cleanup_failed_transaction "$BACKUP"
   printf '%s\n' 'Managed configuration was restored. System packages installed by the OS package manager were left in place.' >&2
   exit "$rc"
@@ -279,8 +288,9 @@ if [[ $DRY_RUN == 0 ]]; then
   [[ -f "$STATE/original-backup" ]] || printf '%s\n' "$BACKUP" > "$STATE/original-backup"
   [[ -f "$STATE/original-shell" ]] || printf '%s\n' "${SHELL:-}" > "$STATE/original-shell"
   printf '%s\n' "$PROFILE" > "$STATE/profile"
+  printf '%s\n' "$NO_FONT" > "$STATE/no-font"
   printf '%s\n' "$BACKUP" > "$STATE/last-install-backup"
-  chmod 600 "$STATE/original-backup" "$STATE/original-shell" "$STATE/profile" "$STATE/last-install-backup"
+  chmod 600 "$STATE/original-backup" "$STATE/original-shell" "$STATE/profile" "$STATE/no-font" "$STATE/last-install-backup"
   INSTALL_ACTIVE=1
 fi
 

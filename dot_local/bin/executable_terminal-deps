@@ -64,6 +64,7 @@ te_ui_init "$format" "$color" || { printf '%s\n' 'Could not initialize output mo
 # shellcheck disable=SC1091
 source "$SOURCE/versions.env"
 profile=$(cat "$STATE/profile" 2>/dev/null || printf server)
+no_font=$(cat "$STATE/no-font" 2>/dev/null || printf 0)
 
 DEP_ID=()
 DEP_STATUS=()
@@ -144,9 +145,13 @@ collect_status(){
   check_plugin_sha zsh_autosuggestions zsh-autosuggestions zsh-autosuggestions "$ZSH_AUTOSUGGESTIONS_SHA"
   check_plugin_sha zsh_completions zsh-completions zsh-completions "$ZSH_COMPLETIONS_SHA"
   check_plugin_sha fzf_tab fzf-tab fzf-tab "$FZF_TAB_SHA"
-  check_plugin_tag zsh_syntax_highlighting syntax-highlighting zsh-syntax-highlighting "$ZSH_SYNTAX_HIGHLIGHTING_REF"
+  if [[ -n ${ZSH_SYNTAX_HIGHLIGHTING_SHA:-} ]]; then
+    check_plugin_sha zsh_syntax_highlighting syntax-highlighting zsh-syntax-highlighting "$ZSH_SYNTAX_HIGHLIGHTING_SHA"
+  else
+    check_plugin_tag zsh_syntax_highlighting syntax-highlighting zsh-syntax-highlighting "$ZSH_SYNTAX_HIGHLIGHTING_REF"
+  fi
 
-  if [[ $profile == workstation ]]; then
+  if [[ $profile == workstation && $no_font != 1 ]]; then
     font_version=$(cat "$STATE/fonts/version" 2>/dev/null || true)
     font_count=$(wc -l < "$STATE/fonts/current" 2>/dev/null || printf 0)
     font_count=${font_count//[[:space:]]/}
@@ -259,13 +264,13 @@ run_child(){
 
 sync_deps(){
   if (( dry )); then
-    run_child env PROFILE="$profile" DRY_RUN=1 bash "$SOURCE/scripts/install-tools-unix.sh"
+    run_child env PROFILE="$profile" NO_FONT="$no_font" DRY_RUN=1 bash "$SOURCE/scripts/install-tools-unix.sh"
     [[ $profile == minimal ]] || run_child env PROFILE="$profile" DRY_RUN=1 SYNC_PLUGINS=1 bash "$SOURCE/scripts/build-zsh-plugins.sh"
     render_sync_result
     return 0
   fi
 
-  run_child env PROFILE="$profile" bash "$SOURCE/scripts/install-tools-unix.sh"
+  run_child env PROFILE="$profile" NO_FONT="$no_font" bash "$SOURCE/scripts/install-tools-unix.sh"
   [[ $profile == minimal ]] || run_child env PROFILE="$profile" SYNC_PLUGINS=1 bash "$SOURCE/scripts/build-zsh-plugins.sh"
 
   # Early development builds managed Deja. Only retire it when the old installer marker

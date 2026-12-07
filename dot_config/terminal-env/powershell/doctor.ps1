@@ -82,6 +82,8 @@ function Tool-Version($Command){
 $state=Join-Path $HOME '.local\state\terminal-env'
 $source=Join-Path $HOME '.local\share\terminal-env\source'
 $managedProfile=if(Test-Path -LiteralPath (Join-Path $state 'profile')){(Get-Content -LiteralPath (Join-Path $state 'profile') -Raw).Trim()}else{'unknown'}
+$noFont=(Test-Path -LiteralPath (Join-Path $state 'no-font')) -and ((Get-Content -LiteralPath (Join-Path $state 'no-font') -Raw).Trim() -eq '1')
+$noTerminalConfig=(Test-Path -LiteralPath (Join-Path $state 'no-terminal-config')) -and ((Get-Content -LiteralPath (Join-Path $state 'no-terminal-config') -Raw).Trim() -eq '1')
 
 if(Test-Path -LiteralPath (Join-Path $state 'original-backup')){Add-Check restore_point pass Safety 'Restore point' recorded}
 else{Add-Check restore_point warn Safety 'Restore point' missing 'original pre-install restore point is not recorded'}
@@ -129,24 +131,28 @@ if(Test-Path -LiteralPath $theme){
 $managed=Join-Path $HOME '.config\terminal-env\powershell\profile.ps1'
 if(Test-Path -LiteralPath $managed){Add-Check managed_profile pass Configuration 'PowerShell profile' installed}
 else{Add-Check managed_profile fail Configuration 'PowerShell profile' missing 'managed PowerShell profile is missing'}
-$frag=Join-Path $env:LOCALAPPDATA 'Microsoft\Windows Terminal\Fragments\terminal-env\terminal-env.json'
-if(Test-Path -LiteralPath $frag){
-    try{Get-Content -LiteralPath $frag -Raw|ConvertFrom-Json|Out-Null;Add-Check terminal_fragment pass Configuration 'Windows Terminal' parses}
-    catch{Add-Check terminal_fragment fail Configuration 'Windows Terminal' invalid 'managed fragment is invalid'}
-}else{Add-Check terminal_fragment warn Configuration 'Windows Terminal' missing 'managed fragment is absent'}
+if($managedProfile -ne 'minimal' -and -not $noTerminalConfig){
+    $frag=Join-Path $env:LOCALAPPDATA 'Microsoft\Windows Terminal\Fragments\terminal-env\terminal-env.json'
+    if(Test-Path -LiteralPath $frag){
+        try{Get-Content -LiteralPath $frag -Raw|ConvertFrom-Json|Out-Null;Add-Check terminal_fragment pass Configuration 'Windows Terminal' parses}
+        catch{Add-Check terminal_fragment fail Configuration 'Windows Terminal' invalid 'managed fragment is invalid'}
+    }else{Add-Check terminal_fragment warn Configuration 'Windows Terminal' missing 'managed fragment is absent'}
+}
 
-$fontManifest=Join-Path $state 'fonts\current.json'
-if(Test-Path -LiteralPath $fontManifest){
-    try{
-        $fonts=@(Get-Content -LiteralPath $fontManifest -Raw|ConvertFrom-Json);[int64]$bytes=0;$present=0
-        foreach($font in $fonts){if(Test-Path -LiteralPath $font.path){$present++;$bytes+=(Get-Item -LiteralPath $font.path).Length}}
-        if($present -eq 4){Add-Check managed_fonts pass Tools 'Managed fonts' "4 faces · $(Human $bytes)"}
-        else{Add-Check managed_fonts warn Tools 'Managed fonts' "$present/4 faces" 'managed font set is incomplete'}
-    }catch{Add-Check managed_fonts warn Tools 'Managed fonts' invalid 'managed font manifest is invalid'}
-}else{
-    $font=(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Fonts' -ErrorAction SilentlyContinue).PSObject.Properties.Name|Where-Object{$_ -match 'MonaspiceNe'}
-    if($font){Add-Check managed_fonts warn Tools 'Managed fonts' untracked 'Monaspice Neon is registered but predates managed font tracking'}
-    else{Add-Check managed_fonts warn Tools 'Managed fonts' missing 'Monaspice Neon font was not detected'}
+if($managedProfile -ne 'minimal' -and -not $noFont){
+    $fontManifest=Join-Path $state 'fonts\current.json'
+    if(Test-Path -LiteralPath $fontManifest){
+        try{
+            $fonts=@(Get-Content -LiteralPath $fontManifest -Raw|ConvertFrom-Json);[int64]$bytes=0;$present=0
+            foreach($font in $fonts){if(Test-Path -LiteralPath $font.path){$present++;$bytes+=(Get-Item -LiteralPath $font.path).Length}}
+            if($present -eq 4){Add-Check managed_fonts pass Tools 'Managed fonts' "4 faces · $(Human $bytes)"}
+            else{Add-Check managed_fonts warn Tools 'Managed fonts' "$present/4 faces" 'managed font set is incomplete'}
+        }catch{Add-Check managed_fonts warn Tools 'Managed fonts' invalid 'managed font manifest is invalid'}
+    }else{
+        $font=(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Fonts' -ErrorAction SilentlyContinue).PSObject.Properties.Name|Where-Object{$_ -match 'MonaspiceNe'}
+        if($font){Add-Check managed_fonts warn Tools 'Managed fonts' untracked 'Monaspice Neon is registered but predates managed font tracking'}
+        else{Add-Check managed_fonts warn Tools 'Managed fonts' missing 'Monaspice Neon font was not detected'}
+    }
 }
 $stale=Join-Path $state 'fonts\stale.txt'
 if(Test-Path -LiteralPath $stale){$n=@(Get-Content -LiteralPath $stale|Where-Object{$_}).Count;Add-Check stale_fonts warn Tools 'Managed fonts' "$n stale" 'locked managed font files remain; terminal deps sync will retry cleanup'}
@@ -207,3 +213,4 @@ if(-not $Quiet){
     }
 }
 if($fail){exit 1}
+exit 0

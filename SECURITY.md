@@ -8,7 +8,7 @@ Atuin's secret filter is enabled and additional credential-shaped patterns are e
 
 ## Downloads
 
-Pinned portable tools come from deterministic upstream GitHub release URLs over TLS. Versions are pinned in `versions.env`. The installer also attempts to retrieve GitHub's published asset digest and verifies SHA-256 when release metadata is available; a metadata/API quota failure does not block the deterministic HTTPS download. `GITHUB_TOKEN` or `GH_TOKEN` can be supplied for authenticated metadata requests. Zsh plugins are pinned to release refs/commits in `versions.env`.
+Pinned portable tools come from deterministic upstream GitHub release URLs over TLS. Versions are pinned in `versions.env`, and optional offline SHA-256 digests can be pinned in `checksums.env` (generated via `scripts/lock-checksums.sh`). When `checksums.env` contains an asset's digest, verification runs locally without hitting the GitHub API. Otherwise, the installer attempts to retrieve GitHub's published asset digest and verifies SHA-256 when release metadata is available (`GITHUB_TOKEN` or `GH_TOKEN` can be supplied for authenticated metadata requests). Set `TERMINAL_ENV_REQUIRE_CHECKSUM=1` to fail closed if no SHA-256 digest is available. Zsh plugins are pinned to release refs/commits in `versions.env`.
 
 ## Network bootstrap
 

@@ -34,7 +34,7 @@ if [[ $SYNC_PLUGINS == 1 ]]; then
   install_plugin zsh-users/zsh-autosuggestions "$ZSH_AUTOSUGGESTIONS_REF" zsh-autosuggestions "$ZSH_AUTOSUGGESTIONS_SHA"
   install_plugin zsh-users/zsh-completions "$ZSH_COMPLETIONS_REF" zsh-completions "$ZSH_COMPLETIONS_SHA"
   install_plugin Aloxaf/fzf-tab "$FZF_TAB_REF" fzf-tab "$FZF_TAB_SHA"
-  install_plugin zsh-users/zsh-syntax-highlighting "$ZSH_SYNTAX_HIGHLIGHTING_REF" zsh-syntax-highlighting
+  install_plugin zsh-users/zsh-syntax-highlighting "$ZSH_SYNTAX_HIGHLIGHTING_REF" zsh-syntax-highlighting "${ZSH_SYNTAX_HIGHLIGHTING_SHA:-}"
 fi
 
 if [[ $DRY_RUN == 0 ]]; then

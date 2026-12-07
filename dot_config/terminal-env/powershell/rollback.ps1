@@ -119,8 +119,9 @@ try {
     Copy-Item -LiteralPath (Join-Path $source 'dot_config\windows-terminal\terminal-env.json') -Destination (Join-Path $fragDir 'terminal-env.json') -Force
     $doctorPath=Join-Path $HOME '.config\terminal-env\powershell\doctor.ps1'
     if(Test-Path -LiteralPath $doctorPath){
+        $global:LASTEXITCODE=0
         & $doctorPath '--quick' '--quiet'
-        if($LASTEXITCODE){throw 'terminal-doctor verification failed'}
+        if(-not $? -or $LASTEXITCODE -ne 0){throw 'terminal-doctor verification failed'}
     }
     Set-Content -LiteralPath $previousPath -Value $cur -NoNewline -Encoding utf8NoBOM
     if($depsChanged){Set-Content -LiteralPath (Join-Path $state 'deps-pending') -Value $prev -NoNewline -Encoding utf8NoBOM}
@@ -136,3 +137,4 @@ try {
     throw
 }
 Write-RollbackResult 'rolled-back'
+exit 0

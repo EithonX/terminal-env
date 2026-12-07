@@ -235,5 +235,6 @@ with tempfile.TemporaryDirectory(prefix='terminal-env-install-output-') as td:
     backup = Path(success_payload['transaction_backup'])
     assert backup.is_dir() and (backup / '.complete').is_file()
     assert (success_home / '.config/zsh/installer-fixture').read_text() == 'changed\n'
+    assert (success_home / '.local/state/terminal-env/no-font').read_text().strip() == '1'
 
 print('installer output: PASS')

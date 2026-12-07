@@ -85,6 +85,7 @@ Options:
             $branch=(& $git.Source -C $source symbolic-ref --quiet --short HEAD 2>$null | Out-String).Trim()
             if($LASTEXITCODE -ne 0){$branch=''}
         }else{$revision=''}
+        $global:LASTEXITCODE=0
     }
     $managedProfile=Get-TerminalEnvSafeText $managedProfile;$revision=Get-TerminalEnvSafeText $revision;$branch=Get-TerminalEnvSafeText $branch
     if($format -eq 'json'){
@@ -106,6 +107,7 @@ function Write-TerminalEnvCompactVersion {
     if($git -and (Test-Path -LiteralPath (Join-Path $source '.git'))){
         $candidate=(& $git.Source -C $source rev-parse --short=12 HEAD 2>$null | Out-String).Trim()
         if($LASTEXITCODE -eq 0 -and $candidate){$revision=$candidate}
+        $global:LASTEXITCODE=0
     }
     Write-Output "Terminal Environment source $revision"
 }

@@ -78,25 +78,25 @@ install_github_tools(){
       fzf_asset="fzf-${FZF_VERSION}-darwin_${ARCH}.tar.gz"
     fi
 
-    if [[ -x $LOCAL_BIN/oh-my-posh && $($LOCAL_BIN/oh-my-posh --version 2>/dev/null | head -n1 || true) == *"$OH_MY_POSH_VERSION"* ]]; then
+    if binary_matches_version "$LOCAL_BIN/oh-my-posh" "$OH_MY_POSH_VERSION"; then
       say "Oh My Posh $OH_MY_POSH_VERSION already installed"
     else
       download_release_asset JanDeDobbeleer/oh-my-posh "v$OH_MY_POSH_VERSION" "$omp_asset" "$tmp/omp"
       atomic_install_file "$tmp/omp" "$LOCAL_BIN/oh-my-posh" 0755
     fi
-    if [[ -x $LOCAL_BIN/atuin && $($LOCAL_BIN/atuin --version 2>/dev/null | head -n1 || true) == *"$ATUIN_VERSION"* ]]; then
+    if binary_matches_version "$LOCAL_BIN/atuin" "$ATUIN_VERSION"; then
       say "Atuin $ATUIN_VERSION already installed"
     else
       download_release_asset atuinsh/atuin "v$ATUIN_VERSION" "$atuin_asset" "$tmp/atuin.tar.gz"
       install_archive_binary "$tmp/atuin.tar.gz" atuin "$LOCAL_BIN/atuin"
     fi
-    if [[ -x $LOCAL_BIN/fzf && $($LOCAL_BIN/fzf --version 2>/dev/null | head -n1 || true) == *"$FZF_VERSION"* ]]; then
+    if binary_matches_version "$LOCAL_BIN/fzf" "$FZF_VERSION"; then
       say "fzf $FZF_VERSION already installed"
     else
       download_release_asset junegunn/fzf "v$FZF_VERSION" "$fzf_asset" "$tmp/fzf.tar.gz"
       install_archive_binary "$tmp/fzf.tar.gz" fzf "$LOCAL_BIN/fzf"
     fi
-    if [[ -x $LOCAL_BIN/zoxide && $($LOCAL_BIN/zoxide --version 2>/dev/null | head -n1 || true) == *"$ZOXIDE_VERSION"* ]]; then
+    if binary_matches_version "$LOCAL_BIN/zoxide" "$ZOXIDE_VERSION"; then
       say "zoxide $ZOXIDE_VERSION already installed"
     else
       download_release_asset ajeetdsouza/zoxide "v$ZOXIDE_VERSION" "$zoxide_asset" "$tmp/zoxide.tar.gz"
@@ -106,7 +106,7 @@ install_github_tools(){
 }
 
 install_chezmoi(){
-  if [[ -x $LOCAL_BIN/chezmoi && $($LOCAL_BIN/chezmoi --version 2>/dev/null | head -n1 || true) == *"$CHEZMOI_VERSION"* ]]; then
+  if binary_matches_version "$LOCAL_BIN/chezmoi" "$CHEZMOI_VERSION"; then
     say "chezmoi $CHEZMOI_VERSION already installed"
     return 0
   fi
@@ -201,7 +201,24 @@ install_chezmoi
 install_font
 
 if [[ $DRY_RUN == 0 ]]; then
-  if ! have bat && have batcat; then ln -sfn "$(command -v batcat)" "$LOCAL_BIN/bat"; fi
-  if ! have fd && have fdfind; then ln -sfn "$(command -v fdfind)" "$LOCAL_BIN/fd"; fi
+  compat_state="$(terminal_state_dir)/compat-links"
+  compat_links=()
+  if ! have bat && have batcat; then
+    ln -sfn "$(command -v batcat)" "$LOCAL_BIN/bat"
+    compat_links+=("$LOCAL_BIN/bat")
+  elif [[ -L "$LOCAL_BIN/bat" && -r $compat_state ]] && grep -Fxq "$LOCAL_BIN/bat" "$compat_state" 2>/dev/null; then
+    compat_links+=("$LOCAL_BIN/bat")
+  fi
+  if ! have fd && have fdfind; then
+    ln -sfn "$(command -v fdfind)" "$LOCAL_BIN/fd"
+    compat_links+=("$LOCAL_BIN/fd")
+  elif [[ -L "$LOCAL_BIN/fd" && -r $compat_state ]] && grep -Fxq "$LOCAL_BIN/fd" "$compat_state" 2>/dev/null; then
+    compat_links+=("$LOCAL_BIN/fd")
+  fi
+  if ((${#compat_links[@]})); then
+    mkdir -p "${compat_state%/*}"
+    printf '%s\n' "${compat_links[@]}" > "$compat_state.tmp"
+    mv -f "$compat_state.tmp" "$compat_state"
+  fi
 fi
 ok "Tool provisioning complete."

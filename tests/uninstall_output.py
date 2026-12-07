@@ -196,11 +196,23 @@ with tempfile.TemporaryDirectory(prefix='terminal-env-uninstall-output-') as td:
     remove_vivid = remove_home / '.config/vivid/themes/terminal-env.yml'
     remove_vivid.parent.mkdir(parents=True)
     remove_vivid.write_text('managed\n')
+    compat_target = base / 'batcat-fixture'
+    compat_target.write_text('bin\n')
+    compat_link = remove_home / '.local/bin/bat'
+    compat_link.parent.mkdir(parents=True, exist_ok=True)
+    compat_link.symlink_to(compat_target)
+    user_fd = remove_home / '.local/bin/fd'
+    user_fd.write_text('user-owned-binary\n')
+    remove_state = remove_home / '.local/state/terminal-env'
+    remove_state.mkdir(parents=True, exist_ok=True)
+    (remove_state / 'compat-links').write_text(f'{compat_link}\n{user_fd}\n')
     removed = run_uninstall(remove_home, '--no-restore', '--yes', '--format=plain')
     assert removed.returncode == 0, removed.stderr
     assert removed.stdout == 'uninstall\tuninstalled\t0\t0\t\n'
     assert not remove_managed.exists()
     assert not remove_vivid.exists()
+    assert not compat_link.is_symlink()
+    assert user_fd.read_text() == 'user-owned-binary\n'
     assert remove_history.read_text() == 'history\n'
     assert remove_manual.read_text() == 'backup\n'
 

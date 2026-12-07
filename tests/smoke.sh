@@ -40,11 +40,37 @@ if HOME="$cli_home" bash "$ROOT/dot_local/bin/executable_terminal" terminal-env-
   tar -czf "$t/probe.tar.gz" -C "$t/archive" .
   install_archive_binary "$t/probe.tar.gz" probe "$t/probe"
   [[ -x "$t/probe" ]]
+  printf '#!/bin/sh\nprintf "tool 10.7.0\\n"\n' > "$t/verprobe"
+  chmod +x "$t/verprobe"
+  binary_matches_version "$t/verprobe" "10.7.0"
+  ! binary_matches_version "$t/verprobe" "0.7.0"
+  printf 'sample.tar.gz=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n' > "$t/checksums.env"
+  [[ $(TERMINAL_ENV_CHECKSUMS="$t/checksums.env" pinned_asset_sha256 sample.tar.gz) == "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" ]]
 ) || bad 'nounset-safe install helpers'
 
 ( HOME=$(mktemp -d) DRY_RUN=1 bash "$ROOT/scripts/build-zsh-plugins.sh" >/dev/null ) || bad 'nounset-safe plugin provisioning'
-python3 -m json.tool "$ROOT/dot_config/oh-my-posh/terminal.omp.json" >/dev/null || bad 'Oh My Posh JSON'
-python3 -m json.tool "$ROOT/dot_config/windows-terminal/terminal-env.json" >/dev/null || bad 'Windows Terminal JSON'
+
+validate_json(){
+  if command -v jq >/dev/null 2>&1; then jq empty "$1" >/dev/null 2>&1
+  elif command -v python3 >/dev/null 2>&1; then python3 -m json.tool "$1" >/dev/null 2>&1
+  else return 1
+  fi
+}
+validate_json "$ROOT/dot_config/oh-my-posh/terminal.omp.json" || bad 'Oh My Posh JSON'
+validate_json "$ROOT/dot_config/windows-terminal/terminal-env.json" || bad 'Windows Terminal JSON'
+validate_json "$ROOT/dot_config/terminal-env/theme.json" || bad 'Theme token JSON'
+
+if command -v zsh >/dev/null 2>&1; then
+  while IFS= read -r -d '' f; do check zsh -n "$f"; done < <(find "$ROOT/dot_config/zsh" -type f -name '*.zsh' -print0)
+fi
+
+if (( source_only )); then
+  [[ -r "$ROOT/versions.env" ]] || bad 'versions.env missing'
+  for helper in terminal terminal-backup terminal-context terminal-deps terminal-doctor terminal-rollback terminal-update; do
+    [[ -f "$ROOT/dot_local/bin/executable_$helper" ]] || bad "missing helper: $helper"
+  done
+  exit "$fail"
+fi
 python3 "$ROOT/tests/visual_foundation.py" >/dev/null || bad 'visual foundation invariants'
 python3 "$ROOT/tests/startup.py" >/dev/null || bad 'startup behavior'
 python3 "$ROOT/tests/output_contract.py" >/dev/null || bad 'shared output contract'
@@ -88,6 +114,15 @@ for p in helpers:
     assert p.read_text().startswith('#!/usr/bin/env bash')
 ignore=(r/'.chezmoiignore.tmpl').read_text()
 assert '.local/bin/terminal\n.local/bin/terminal-*' in ignore
+assert 'checksums.env' in ignore
+assert (r/'scripts/lock-checksums.sh').is_file()
+ghostty_cfg=(r/'dot_config/ghostty/config.tmpl').read_text()
+assert 'macos-option-as-alt = true' in ghostty_cfg
+tmux_cfg=(r/'dot_config/tmux/tmux.conf').read_text()
+assert 'xterm-ghostty:RGB' in tmux_cfg and 'default-terminal "tmux-256color"' in tmux_cfg
+uninstall_ps=(r/'uninstall.ps1').read_text()
+assert 'Stop-ManagedOhMyPosh' in uninstall_ps
+assert 'Set-WindowsTerminalDefaultProfile' in (r/'install.ps1').read_text()
 # Prompt should stay compact, transcript-friendly and one-line.
 assert 'transient_prompt' not in t
 blob = json.dumps(t, ensure_ascii=False)

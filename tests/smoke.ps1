@@ -201,6 +201,24 @@ if ($installText -notmatch 'Get-AppxPackage -Name Microsoft\.PowerShell') { thro
 if ($installText -notmatch 'Microsoft\\WindowsApps\\pwsh\.exe') { throw 'PowerShell bootstrap is missing the MSIX app-execution-alias fallback' }
 if ($installText -notmatch 'backups\\transactions') { throw 'Windows transaction backups are not separated from manual backups' }
 if ($installText -notmatch 'Prune-TransactionBackups\s+3') { throw 'Windows transaction retention policy is missing' }
+if ($installText -notmatch '\$winGoArch') { throw 'Windows installer does not select native Arm64 portable binaries where available' }
+if ($installText -notmatch 'function\s+Get-PinnedAssetSha256') { throw 'Windows installer is missing local pinned checksum support' }
+$wtPatchFunc = @($installFunctions | Where-Object Name -eq 'Set-WindowsTerminalDefaultProfile')
+if ($wtPatchFunc.Count -ne 1) { throw 'Windows installer is missing JSONC-aware Windows Terminal settings patcher' }
+. ([scriptblock]::Create($wtPatchFunc[0].Extent.Text))
+$wtGuid = '{f4fcbca4-728d-4e4d-a520-45a0e623d5ff}'
+$wtCommented = "// `"defaultProfile`": `"{old}`"`n{`n    `"theme`": `"dark`"`n}"
+$wtCommentedOut = Set-WindowsTerminalDefaultProfile -Raw $wtCommented -Guid $wtGuid
+if ($wtCommentedOut -notmatch '// "defaultProfile": "\{old\}"' -or ($wtCommentedOut | ConvertFrom-Json).defaultProfile -ne $wtGuid) { throw 'JSONC patcher corrupted commented defaultProfile' }
+$wtEmptyOut = Set-WindowsTerminalDefaultProfile -Raw '{}' -Guid $wtGuid
+if (($wtEmptyOut | ConvertFrom-Json).defaultProfile -ne $wtGuid) { throw 'JSONC patcher failed on empty settings object' }
+$wtNested = "{`n    `"nested`": { `"defaultProfile`": `"{inner}`" },`n    `"theme`": `"dark`"`n}"
+$wtNestedObj = (Set-WindowsTerminalDefaultProfile -Raw $wtNested -Guid $wtGuid) | ConvertFrom-Json
+if ($wtNestedObj.defaultProfile -ne $wtGuid -or $wtNestedObj.nested.defaultProfile -ne '{inner}') { throw 'JSONC patcher clobbered nested defaultProfile' }
+$wtExisting = "/* header */`n{`n    `"defaultProfile`": `"{old}`",`n    `"theme`": `"dark`"`n}"
+$wtExistingOut = Set-WindowsTerminalDefaultProfile -Raw $wtExisting -Guid $wtGuid
+if ($wtExistingOut -notmatch '/\* header \*/' -or ($wtExistingOut | ConvertFrom-Json).defaultProfile -ne $wtGuid) { throw 'JSONC patcher failed to replace existing defaultProfile' }
+if ($profileText -notmatch 'GIT_PAGER' -or $profileText -notmatch 'function la ' -or $profileText -notmatch 'function \.\. ') { throw 'PowerShell profile is missing Zsh ergonomics parity (GIT_PAGER, la, ..)' }
 $dryInstallJson=@(& $installPath -Profile minimal -DryRun -NoFont -NoTerminalConfig -Format json -Color never) -join "`n"
 $dryInstallPayload=$dryInstallJson | ConvertFrom-Json
 if($dryInstallPayload.command -ne 'install' -or $dryInstallPayload.status -ne 'dry-run' -or -not $dryInstallPayload.dry_run){throw 'Windows installer JSON dry-run contract is invalid'}
@@ -209,6 +227,9 @@ Assert-TerminalEnvOutputLines -CapturedOutput $dryInstallHuman -RequiredLines @(
 $dryInstallQuiet=@(& $installPath -Profile minimal -DryRun -NoFont -NoTerminalConfig -Quiet)
 if($dryInstallQuiet.Count){throw 'Windows installer quiet dry-run emitted stdout'}
 $uninstallPath=Join-Path $root 'uninstall.ps1'
+$uninstallAst=$asts[$uninstallPath]
+$uninstallStop=@($uninstallAst.FindAll({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Stop-ManagedOhMyPosh'},$true))
+if($uninstallStop.Count -ne 1){throw 'Windows uninstaller is missing Stop-ManagedOhMyPosh lock handler'}
 $uninstallHelp=@(& $uninstallPath '--help')
 Assert-TerminalEnvOutputLines -CapturedOutput $uninstallHelp -RequiredLines @('Usage: ./uninstall.ps1 [options]') -Message 'Windows uninstall help is invalid'
 $uninstallHelpText=@($uninstallHelp | ForEach-Object { [string]$_ }) -join "`n"
@@ -260,9 +281,33 @@ try{
     if((Format-TerminalEnvStyle warning 'warning') -match "`e\["){throw 'PowerShell renderer ignores NO_COLOR'}
     $unsafe="ok`e[31m red`e[0m`nnext"
     $clean=Get-TerminalEnvSafeText $unsafe
-    if($clean -match "`e" -or $clean -match "`n"){throw 'PowerShell renderer does not sanitize terminal controls'}
+    if($clean -match "`e" -or $clean -match "`n" -or $clean -ne 'ok red next'){throw "PowerShell renderer did not strip CSI cleanly: $clean"}
 }finally{
     $env:NO_COLOR=$oldNoColor;$env:COLUMNS=$oldColumns
+}
+
+$doctorWarnHome = Join-Path ([IO.Path]::GetTempPath()) ('terminal-env-docwarn-' + [guid]::NewGuid().ToString('N'))
+try {
+    New-Item -ItemType Directory -Force -Path (Join-Path $doctorWarnHome '.config\oh-my-posh') | Out-Null
+    New-Item -ItemType Directory -Force -Path (Join-Path $doctorWarnHome '.config\terminal-env\powershell') | Out-Null
+    New-Item -ItemType Directory -Force -Path (Join-Path $doctorWarnHome '.local\state\terminal-env') | Out-Null
+    Copy-Item -LiteralPath (Join-Path $root 'dot_config\oh-my-posh\terminal.omp.json') -Destination (Join-Path $doctorWarnHome '.config\oh-my-posh\terminal.omp.json')
+    Set-Content -LiteralPath (Join-Path $doctorWarnHome '.config\terminal-env\powershell\profile.ps1') -Value '# fixture' -Encoding utf8NoBOM
+    Set-Content -LiteralPath (Join-Path $doctorWarnHome '.local\state\terminal-env\profile') -Value 'workstation' -NoNewline -Encoding utf8NoBOM
+    $fakeAtuinDir = Join-Path $doctorWarnHome 'fakebin'
+    New-Item -ItemType Directory -Force -Path $fakeAtuinDir | Out-Null
+    Set-Content -LiteralPath (Join-Path $fakeAtuinDir 'atuin.cmd') -Value "@echo off`r`nif `"%1`"==`"--version`" (echo atuin 18.22.0 & exit /b 0)`r`nexit /b 1" -Encoding ascii
+    $savedHome = $env:HOME; $savedUserProfile = $env:USERPROFILE; $savedLocalAppData = $env:LOCALAPPDATA; $savedPath = $env:PATH
+    try {
+        $env:HOME = $doctorWarnHome; $env:USERPROFILE = $doctorWarnHome; $env:LOCALAPPDATA = $doctorWarnHome; $env:PATH = "$fakeAtuinDir$([IO.Path]::PathSeparator)$savedPath"
+        $doctorScript = Join-Path $root 'dot_config\terminal-env\powershell\doctor.ps1'
+        & $pwshExecutable -NoLogo -NoProfile -File $doctorScript '--quick' '--quiet' *> $null
+        if ($LASTEXITCODE -ne 0) { throw "doctor.ps1 leaked non-zero exit code ($LASTEXITCODE) on warning-only run" }
+    } finally {
+        $env:HOME = $savedHome; $env:USERPROFILE = $savedUserProfile; $env:LOCALAPPDATA = $savedLocalAppData; $env:PATH = $savedPath
+    }
+} finally {
+    Remove-Item -LiteralPath $doctorWarnHome -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 Write-Host 'smoke: PASS' -ForegroundColor Green

@@ -129,10 +129,25 @@ exit 1
     assert 'Minimal profile · optional managed dependencies are intentionally omitted' in minimal.stdout
     (state / 'profile').write_text('server\n')
 
+    # Workstation with persisted no-font opt-out must not fail status or drop NO_FONT during sync.
+    write_exe(fakebin / 'fzf', "if [[ ${1:-} == --version ]]; then printf '0.74.4\\n'; fi\nexit 0\n")
+    (state / 'profile').write_text('workstation\n')
+    (state / 'no-font').write_text('1\n')
+    nofont_status = run_deps(home, fakebin, 'status', '--format=json')
+    assert nofont_status.returncode == 0, nofont_status.stderr
+    nofont_payload = json.loads(nofont_status.stdout)
+    assert all(d['id'] != 'nerd_fonts' for d in nofont_payload['dependencies'])
+
     scripts = source / 'scripts'
     scripts.mkdir()
-    (scripts / 'install-tools-unix.sh').write_text("#!/usr/bin/env bash\nprintf 'tool progress\\n'\n")
+    (scripts / 'install-tools-unix.sh').write_text("#!/usr/bin/env bash\nprintf 'tool progress NO_FONT=%s\\n' \"${NO_FONT:-unset}\"\n")
     (scripts / 'build-zsh-plugins.sh').write_text("#!/usr/bin/env bash\nprintf 'plugin progress\\n'\n")
+    nofont_sync = run_deps(home, fakebin, 'sync', '--dry-run', '--format=json')
+    assert nofont_sync.returncode == 0, nofont_sync.stderr
+    assert 'NO_FONT=1' in nofont_sync.stderr
+
+    (state / 'no-font').unlink()
+    (state / 'profile').write_text('server\n')
     sync = run_deps(home, fakebin, 'sync', '--dry-run', '--format=json')
     assert sync.returncode == 0, sync.stderr
     sync_payload = json.loads(sync.stdout)

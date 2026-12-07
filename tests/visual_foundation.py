@@ -105,8 +105,12 @@ for raw in tmux.splitlines():
         except ValueError:
             pass
         break
-if tmux_escape_time is None or tmux_escape_time < 500:
-    fail("tmux escape-time is too short for reliable terminal-query replies over SSH")
+if tmux_escape_time is None or tmux_escape_time < 20 or tmux_escape_time > 100:
+    fail("tmux escape-time must balance crisp Esc response with SSH terminal-query replies (20-100ms)")
+if 'default-terminal "tmux-256color"' not in tmux:
+    fail("tmux default-terminal is not set to tmux-256color")
+if 'xterm-ghostty:RGB' not in tmux:
+    fail("tmux terminal-features does not include Ghostty truecolor support")
 
 atuin = read_toml("dot_config/atuin/themes/terminal-env.toml")["colors"]
 atuin_expected = {
@@ -158,5 +162,7 @@ for key, value in ghostty_expected.items():
 for index, role in ((1, "danger"), (2, "success"), (3, "warning"), (6, "accent"), (8, "muted")):
     if ghostty_palette.get(index) != EXPECTED[role].lower():
         fail(f"Ghostty ANSI palette index {index} does not match {role}")
+if ghostty.get("macos-option-as-alt") != "true":
+    fail("Ghostty must enable macos-option-as-alt so Alt+C works on macOS")
 
 print("visual foundation: PASS")

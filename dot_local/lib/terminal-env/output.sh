@@ -11,7 +11,11 @@ TE_UI_COLOR=0
 TE_UI_WIDTH=80
 
 te_ui_clean_text() {
-  printf '%s' "${1-}" | LC_ALL=C tr '\000-\037\177' ' '
+  local s=${1-}
+  if [[ $s == *$'\033'* ]]; then
+    s=$(printf '%s\n' "$s" | LC_ALL=C awk '{ gsub(/\033\[[0-9:;<=>?]*[\040-\057]*[@-~]/, ""); if (NR > 1) printf " "; printf "%s", $0 }')
+  fi
+  printf '%s' "$s" | LC_ALL=C tr '\000-\037\177' ' '
 }
 
 te_ui_hex_escape() {
@@ -103,7 +107,8 @@ te_ui_row() {
 }
 
 te_ui_attention() {
-  local status=$1 label=$2 message=$3 word tone width
+  local status=$1 label=$2 message word tone width
+  message=$(te_ui_clean_text "${3-}")
   case "$status" in
     fail|failure) word='failure'; tone='danger' ;;
     *) word='warning'; tone='warning' ;;

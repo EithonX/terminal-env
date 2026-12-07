@@ -10,3 +10,4 @@ dot_local/bin/executable_* text eol=lf
 *.yml text eol=lf
 *.yaml text eol=lf
 versions.env text eol=lf
+checksums.env text eol=lf

@@ -99,12 +99,17 @@ if ((Get-Command fzf -ErrorAction SilentlyContinue) -and (Get-Command fd -ErrorA
 }
 $env:BAT_THEME = 'ansi'
 $env:BAT_STYLE = 'numbers,changes,header'
+if (Get-Command delta -ErrorAction SilentlyContinue) { $env:GIT_PAGER = 'delta' }
 $env:EZA_ICONS_AUTO = '1'
-$env:EZA_COLORS = 'di=1;38;2;124;196;228:ln=38;2;162;172;183:ex=1;38;2;230;235;240:da=38;2;112;124;136:sn=38;2;112;124;136:fi=38;2;230;235;240'
+$env:EZA_COLORS = 'di=1;38;2;124;196;228:ln=38;2;162;172;183:ex=1;38;2;230;235;240:da=38;2;112;124;136:sn=38;2;112;124;136:uu=38;2;214;168;95:gu=38;2;214;168;95:ur=38;2;162;172;183:uw=38;2;214;168;95:ux=1;38;2;230;235;240:gr=38;2;112;124;136:gw=38;2;214;168;95:gx=1;38;2;230;235;240:tr=38;2;230;235;240:tw=38;2;214;168;95:tx=1;38;2;230;235;240:fi=38;2;230;235;240'
 $terminalEnvEzaColor = if ($terminalEnvPlain) { 'never' } else { 'auto' }
 function l { if (Get-Command eza -ErrorAction SilentlyContinue) { eza --icons=auto --group-directories-first "--color=$terminalEnvEzaColor" @args } else { Get-ChildItem @args } }
+function la { if (Get-Command eza -ErrorAction SilentlyContinue) { eza -a --icons=auto --group-directories-first "--color=$terminalEnvEzaColor" @args } else { Get-ChildItem -Force @args } }
 function ll { if (Get-Command eza -ErrorAction SilentlyContinue) { eza -lah --icons=auto --group-directories-first --git "--color=$terminalEnvEzaColor" @args } else { Get-ChildItem -Force @args } }
 function lt { if (Get-Command eza -ErrorAction SilentlyContinue) { eza --tree --icons=auto --group-directories-first "--color=$terminalEnvEzaColor" @args } else { Get-ChildItem -Recurse @args } }
+function .. { Set-Location '..' }
+function ... { Set-Location '..\..' }
+function .... { Set-Location '..\..\..' }
 function mkcd([Parameter(Mandatory=$true)][string]$Path) { New-Item -ItemType Directory -Force -Path $Path | Out-Null; Set-Location $Path }
 function terminal-doctor { & (Join-Path $HOME '.config\terminal-env\powershell\doctor.ps1') @args }
 function terminal-update { & (Join-Path $HOME '.config\terminal-env\powershell\update.ps1') @args }

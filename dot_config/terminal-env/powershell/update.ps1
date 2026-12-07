@@ -127,8 +127,8 @@ function Write-UpdateResult {
     }
 }
 
-if($old -eq $latest){Write-UpdateResult 'up-to-date' $(if($Check){'check'}else{'update'});return}
-if($Check){Write-UpdateResult 'available' 'check';return}
+if($old -eq $latest){Write-UpdateResult 'up-to-date' $(if($Check){'check'}else{'update'});exit 0}
+if($Check){Write-UpdateResult 'available' 'check';exit 0}
 
 try {
     Invoke-NativeProgress git @('-C',$source,'merge','--ff-only',$latest)
@@ -139,8 +139,9 @@ try {
     Copy-Item -LiteralPath (Join-Path $source 'dot_config\windows-terminal\terminal-env.json') -Destination (Join-Path $fragDir 'terminal-env.json') -Force
     $doctorPath=Join-Path $HOME '.config\terminal-env\powershell\doctor.ps1'
     if(Test-Path -LiteralPath $doctorPath){
+        $global:LASTEXITCODE=0
         & $doctorPath '--quick' '--quiet'
-        if($LASTEXITCODE){throw 'terminal-doctor verification failed'}
+        if(-not $? -or $LASTEXITCODE -ne 0){throw 'terminal-doctor verification failed'}
     }
     Set-Content -LiteralPath (Join-Path $state 'previous-commit') -Value $old -NoNewline -Encoding utf8NoBOM
     if($depsChanged){
@@ -159,3 +160,4 @@ try {
     throw
 }
 Write-UpdateResult 'updated' 'update'
+exit 0

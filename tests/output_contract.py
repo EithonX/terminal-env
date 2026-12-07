@@ -47,11 +47,14 @@ wide = run("te_ui_init human never; te_ui_row PowerShell 7.6.6", COLUMNS='120')
 assert wide == '  PowerShell            7.6.6\n'
 
 clean = run("te_ui_clean_text $'ok\\e[31m\\nnext'")
-assert '\x1b' not in clean and '\n' not in clean and clean.startswith('ok [31m')
+assert '\x1b' not in clean and '\n' not in clean and '[31m' not in clean and clean == 'ok next', repr(clean)
 
 encoded = run("te_ui_json_string $'quote\\\" slash\\\\ esc\\e[31m\\nnext'")
 value = json.loads(encoded)
-assert '\x1b' not in value and '\n' not in value
-assert value.startswith('quote\" slash\\ esc [31m')
+assert '\x1b' not in value and '\n' not in value and '[31m' not in value
+assert value == 'quote" slash\\ esc next', repr(value)
+
+attention = run("te_ui_init human never; te_ui_attention warn Label $'bad\\e[31m\\nmsg'")
+assert '\x1b' not in attention and '[31m' not in attention and 'bad msg' in attention, repr(attention)
 
 print('output contract: PASS')

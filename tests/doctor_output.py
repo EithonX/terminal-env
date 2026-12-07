@@ -147,7 +147,8 @@ with tempfile.TemporaryDirectory(prefix='terminal-env-doctor-') as td:
     (state / 'profile').write_bytes(b'workstation\x1b[31m\n')
     sanitized = run_doctor(home, fakebin, system_bin, '--quick', '--verbose', '--color=never')
     assert '\x1b' not in sanitized.stdout
-    assert 'workstation [31m' in sanitized.stdout
+    assert '[31m' not in sanitized.stdout
+    assert 'workstation ·' in sanitized.stdout
     (state / 'profile').write_text('workstation\n')
 
     quiet = run_doctor(home, fakebin, system_bin, '--quick', '--quiet')

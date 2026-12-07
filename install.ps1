@@ -113,6 +113,8 @@ $Bin = Join-Path $HOME '.local\bin'
 $Transactions = Join-Path $State 'backups\transactions'
 $Backup = Join-Path $Transactions ('install-' + (Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ'))
 $PreviousLastBackup = if(Test-Path (Join-Path $State 'last-install-backup')){(Get-Content -LiteralPath (Join-Path $State 'last-install-backup') -Raw).Trim()}else{''}
+$PreviousNoFont = if(Test-Path (Join-Path $State 'no-font')){(Get-Content -LiteralPath (Join-Path $State 'no-font') -Raw).Trim()}else{''}
+$PreviousNoTerminalConfig = if(Test-Path (Join-Path $State 'no-terminal-config')){(Get-Content -LiteralPath (Join-Path $State 'no-terminal-config') -Raw).Trim()}else{''}
 $Config = Join-Path $HOME '.config\terminal-env\chezmoi.toml'
 $SameSource = ([IO.Path]::GetFullPath($Root).TrimEnd('\') -eq [IO.Path]::GetFullPath($Source).TrimEnd('\'))
 $InstallActive = $false
@@ -335,22 +337,138 @@ function Install-Winget([string]$Id,[string]$Command,[switch]$Required) {
     if($script:InstallVerbose -and -not $Quiet){foreach($line in $installOutput){[Console]::Error.WriteLine([string]$line)}}
     if($installExit -ne 0){ if($Required){ throw "Failed to install $Id" } else { Warn "Optional package failed: $Id" } }
 }
+function Get-PinnedAssetSha256([string]$AssetName) {
+    $manifest = if($env:TERMINAL_ENV_CHECKSUMS){ $env:TERMINAL_ENV_CHECKSUMS } else { Join-Path $Root 'checksums.env' }
+    if(-not(Test-Path -LiteralPath $manifest -PathType Leaf)){ return $null }
+    foreach($rawLine in Get-Content -LiteralPath $manifest){
+        $line = $rawLine.Trim()
+        if(-not $line -or $line.StartsWith('#')){ continue }
+        $eq = $line.IndexOf('=')
+        if($eq -lt 1){ continue }
+        $k = $line.Substring(0, $eq).Trim()
+        $v = $line.Substring($eq + 1).Trim()
+        if($k -ceq $AssetName -and $v -match '^[0-9a-fA-F]{64}$'){ return $v.ToLowerInvariant() }
+    }
+    return $null
+}
+function Set-WindowsTerminalDefaultProfile([string]$Raw,[string]$Guid) {
+    $len = $Raw.Length
+    $i = 0
+    $depth = 0
+    $rootOpen = -1
+    $valStart = -1
+    $valEnd = -1
+
+    function Skip-JsoncTrivia([string]$Text,[int]$Pos) {
+        $n = $Text.Length
+        while($Pos -lt $n){
+            $ch = $Text[$Pos]
+            if([char]::IsWhiteSpace($ch)){ $Pos++; continue }
+            if($ch -eq '/' -and ($Pos + 1) -lt $n){
+                $next = $Text[$Pos + 1]
+                if($next -eq '/'){
+                    $Pos += 2
+                    while($Pos -lt $n -and $Text[$Pos] -ne "`n"){ $Pos++ }
+                    continue
+                }
+                if($next -eq '*'){
+                    $Pos += 2
+                    while(($Pos + 1) -lt $n -and -not ($Text[$Pos] -eq '*' -and $Text[$Pos + 1] -eq '/')){ $Pos++ }
+                    if(($Pos + 1) -lt $n){ $Pos += 2 } else { $Pos = $n }
+                    continue
+                }
+            }
+            break
+        }
+        return $Pos
+    }
+    function Read-JsonStringEnd([string]$Text,[int]$Start) {
+        $n = $Text.Length
+        $p = $Start + 1
+        $esc = $false
+        while($p -lt $n){
+            $ch = $Text[$p]
+            if($esc){ $esc = $false; $p++; continue }
+            if($ch -eq '\'){ $esc = $true; $p++; continue }
+            if($ch -eq '"'){ return $p }
+            $p++
+        }
+        return -1
+    }
+
+    while($i -lt $len){
+        $i = Skip-JsoncTrivia $Raw $i
+        if($i -ge $len){ break }
+        $ch = $Raw[$i]
+        if($ch -eq '{'){
+            if($depth -eq 0 -and $rootOpen -lt 0){ $rootOpen = $i }
+            $depth++; $i++; continue
+        }
+        if($ch -eq '}'){
+            if($depth -gt 0){ $depth-- }
+            $i++; continue
+        }
+        if($ch -eq '"'){
+            $strEnd = Read-JsonStringEnd $Raw $i
+            if($strEnd -lt 0){ throw 'Unterminated string in Windows Terminal settings.json.' }
+            $token = $Raw.Substring($i + 1, $strEnd - $i - 1)
+            $afterKey = Skip-JsoncTrivia $Raw ($strEnd + 1)
+            if($depth -eq 1 -and $token -ceq 'defaultProfile' -and $afterKey -lt $len -and $Raw[$afterKey] -eq ':'){
+                $afterColon = Skip-JsoncTrivia $Raw ($afterKey + 1)
+                if($afterColon -lt $len -and $Raw[$afterColon] -eq '"'){
+                    $vEnd = Read-JsonStringEnd $Raw $afterColon
+                    if($vEnd -lt 0){ throw 'Unterminated defaultProfile value in Windows Terminal settings.json.' }
+                    $valStart = $afterColon; $valEnd = $vEnd; break
+                } elseif(($afterColon + 4) -le $len -and $Raw.Substring($afterColon, 4) -ceq 'null'){
+                    $valStart = $afterColon; $valEnd = $afterColon + 3; break
+                }
+            }
+            $i = $strEnd + 1; continue
+        }
+        $i++
+    }
+
+    if($valStart -ge 0){
+        $updated = $Raw.Substring(0, $valStart) + ('"' + $Guid + '"') + $Raw.Substring($valEnd + 1)
+    } elseif($rootOpen -ge 0){
+        $afterBrace = Skip-JsoncTrivia $Raw ($rootOpen + 1)
+        $isEmpty = ($afterBrace -lt $len -and $Raw[$afterBrace] -eq '}')
+        $newline = if($Raw.Contains("`r`n")){ "`r`n" } else { "`n" }
+        $insertion = if($isEmpty){
+            "$newline    `"defaultProfile`": `"$Guid`"$newline"
+        } else {
+            "$newline    `"defaultProfile`": `"$Guid`","
+        }
+        $updated = $Raw.Substring(0, $rootOpen + 1) + $insertion + $Raw.Substring($rootOpen + 1)
+    } else {
+        throw 'Windows Terminal settings.json does not contain a root JSON object.'
+    }
+
+    try { $null = ($updated | ConvertFrom-Json -ErrorAction Stop) }
+    catch { throw "Patched Windows Terminal settings.json is not valid JSON: $($_.Exception.Message)" }
+    return $updated
+}
 function Get-GitHubAsset([string]$Repo,[string]$Tag,[string]$Name,[string]$Out) {
     $downloadHeaders=@{ 'User-Agent'='terminal-env-installer' }
     $url="https://github.com/$Repo/releases/download/$Tag/$Name"
-    $digest=$null
-    $apiHeaders=@{ 'User-Agent'='terminal-env-installer'; 'Accept'='application/vnd.github+json' }
-    $token=if($env:GITHUB_TOKEN){$env:GITHUB_TOKEN}elseif($env:GH_TOKEN){$env:GH_TOKEN}else{$null}
-    if($token){$apiHeaders.Authorization="Bearer $token"}
-    try {
-        $release=Invoke-RestMethod -Headers $apiHeaders -Uri "https://api.github.com/repos/$Repo/releases/tags/$Tag"
-        $asset=$release.assets | Where-Object name -eq $Name | Select-Object -First 1
-        if($asset){
-            if($asset.browser_download_url){$url=$asset.browser_download_url}
-            if($asset.digest -and $asset.digest.StartsWith('sha256:')){$digest=$asset.digest.Substring(7).ToLowerInvariant()}
+    $digest=Get-PinnedAssetSha256 $Name
+    if(-not $digest){
+        $apiHeaders=@{ 'User-Agent'='terminal-env-installer'; 'Accept'='application/vnd.github+json' }
+        $token=if($env:GITHUB_TOKEN){$env:GITHUB_TOKEN}elseif($env:GH_TOKEN){$env:GH_TOKEN}else{$null}
+        if($token){$apiHeaders.Authorization="Bearer $token"}
+        try {
+            $release=Invoke-RestMethod -Headers $apiHeaders -Uri "https://api.github.com/repos/$Repo/releases/tags/$Tag"
+            $asset=$release.assets | Where-Object name -eq $Name | Select-Object -First 1
+            if($asset){
+                if($asset.browser_download_url){$url=$asset.browser_download_url}
+                if($asset.digest -and $asset.digest.StartsWith('sha256:')){$digest=$asset.digest.Substring(7).ToLowerInvariant()}
+            }
+        } catch {
+            Warn "GitHub release metadata unavailable for $Name; using the deterministic HTTPS release URL."
         }
-    } catch {
-        Warn "GitHub release metadata unavailable for $Name; using the deterministic HTTPS release URL."
+    }
+    if($env:TERMINAL_ENV_REQUIRE_CHECKSUM -eq '1' -and -not $digest){
+        throw "No SHA-256 digest available for $Name and TERMINAL_ENV_REQUIRE_CHECKSUM=1 is set."
     }
     Info "Downloading $Name"
     Invoke-WebRequest -Headers $downloadHeaders -Uri $url -OutFile $Out
@@ -437,6 +555,10 @@ function Restore-Transaction {
     }
     if($PreviousLastBackup){ Set-Content -LiteralPath (Join-Path $State 'last-install-backup') -Value $PreviousLastBackup -NoNewline -Encoding utf8NoBOM }
     else { Remove-Item -LiteralPath (Join-Path $State 'last-install-backup') -Force -ErrorAction SilentlyContinue }
+    if($PreviousNoFont){ Set-Content -LiteralPath (Join-Path $State 'no-font') -Value $PreviousNoFont -NoNewline -Encoding utf8NoBOM }
+    else { Remove-Item -LiteralPath (Join-Path $State 'no-font') -Force -ErrorAction SilentlyContinue }
+    if($PreviousNoTerminalConfig){ Set-Content -LiteralPath (Join-Path $State 'no-terminal-config') -Value $PreviousNoTerminalConfig -NoNewline -Encoding utf8NoBOM }
+    else { Remove-Item -LiteralPath (Join-Path $State 'no-terminal-config') -Force -ErrorAction SilentlyContinue }
     Cleanup-FailedTransaction $Backup
 }
 
@@ -478,6 +600,8 @@ try {
             } catch {}
         }
         Set-Content -LiteralPath (Join-Path $State 'profile') -Value $Profile -NoNewline -Encoding utf8NoBOM
+        Set-Content -LiteralPath (Join-Path $State 'no-font') -Value $(if($NoFont){'1'}else{'0'}) -NoNewline -Encoding utf8NoBOM
+        Set-Content -LiteralPath (Join-Path $State 'no-terminal-config') -Value $(if($NoTerminalConfig){'1'}else{'0'}) -NoNewline -Encoding utf8NoBOM
         Set-Content -LiteralPath (Join-Path $State 'last-install-backup') -Value $Backup -NoNewline -Encoding utf8NoBOM
         if(-not(Test-Path (Join-Path $State 'original-backup'))){ Set-Content -LiteralPath (Join-Path $State 'original-backup') -Value $Backup -NoNewline -Encoding utf8NoBOM }
         $InstallActive = $true
@@ -492,13 +616,14 @@ try {
     }
 
     Ensure-Directory $Bin
+    $winGoArch = if($osArch -eq 'arm64'){'arm64'}else{'amd64'}
     if($Profile -ne 'minimal'){
-        Install-Portable JanDeDobbeleer/oh-my-posh ("v"+$Versions.OH_MY_POSH_VERSION) 'posh-windows-amd64.exe' 'oh-my-posh' 'Oh My Posh' $Versions.OH_MY_POSH_VERSION
+        Install-Portable JanDeDobbeleer/oh-my-posh ("v"+$Versions.OH_MY_POSH_VERSION) "posh-windows-$winGoArch.exe" 'oh-my-posh' 'Oh My Posh' $Versions.OH_MY_POSH_VERSION
         Install-Portable atuinsh/atuin ("v"+$Versions.ATUIN_VERSION) 'atuin-x86_64-pc-windows-msvc.zip' 'atuin' 'Atuin' $Versions.ATUIN_VERSION
-        Install-Portable junegunn/fzf ("v"+$Versions.FZF_VERSION) ("fzf-"+$Versions.FZF_VERSION+'-windows_amd64.zip') 'fzf' 'fzf' $Versions.FZF_VERSION
+        Install-Portable junegunn/fzf ("v"+$Versions.FZF_VERSION) ("fzf-"+$Versions.FZF_VERSION+"-windows_$winGoArch.zip") 'fzf' 'fzf' $Versions.FZF_VERSION
         Install-Portable ajeetdsouza/zoxide ("v"+$Versions.ZOXIDE_VERSION) ("zoxide-"+$Versions.ZOXIDE_VERSION+'-x86_64-pc-windows-msvc.zip') 'zoxide' 'zoxide' $Versions.ZOXIDE_VERSION
     }
-    Install-Portable twpayne/chezmoi ("v"+$Versions.CHEZMOI_VERSION) ("chezmoi_"+$Versions.CHEZMOI_VERSION+'_windows_amd64.zip') 'chezmoi' 'chezmoi' $Versions.CHEZMOI_VERSION
+    Install-Portable twpayne/chezmoi ("v"+$Versions.CHEZMOI_VERSION) ("chezmoi_"+$Versions.CHEZMOI_VERSION+"_windows_$winGoArch.zip") 'chezmoi' 'chezmoi' $Versions.CHEZMOI_VERSION
 
     # Deploy a dedicated chezmoi source so existing dotfile managers are untouched.
     if(-not $DryRun){
@@ -560,9 +685,8 @@ try {
             New-Item -ItemType Directory -Force (Join-Path $Backup 'external') | Out-Null
             Copy-Item -Force $settings (Join-Path $Backup 'external\WindowsTerminal-settings.json')
             Set-Content -LiteralPath (Join-Path $State 'windows-terminal-settings-path') -Value $settings -NoNewline -Encoding utf8NoBOM
-            $raw=Get-Content $settings -Raw; $guid='{f4fcbca4-728d-4e4d-a520-45a0e623d5ff}'
-            if($raw -match '"defaultProfile"\s*:'){ $raw=[regex]::Replace($raw,'"defaultProfile"\s*:\s*"[^"]*"',('"defaultProfile": "'+$guid+'"'),1) }
-            else { $raw=[regex]::Replace($raw,'\{',("{`n    `"defaultProfile`": `"$guid`","),1) }
+            $raw=Get-Content -LiteralPath $settings -Raw; $guid='{f4fcbca4-728d-4e4d-a520-45a0e623d5ff}'
+            $raw=Set-WindowsTerminalDefaultProfile -Raw $raw -Guid $guid
             Set-Content -LiteralPath $settings -Value $raw -Encoding utf8NoBOM -NoNewline
         }
     }
@@ -576,15 +700,17 @@ try {
         if(-not(Test-Path -LiteralPath $terminalPath -PathType Leaf)){throw 'Managed terminal command was not installed.'}
         $doctorPath=Join-Path $HOME '.config\terminal-env\powershell\doctor.ps1'
         if(-not(Test-Path -LiteralPath $doctorPath -PathType Leaf)){throw 'Managed terminal-doctor was not installed.'}
+        $global:LASTEXITCODE=0
         & $doctorPath '--quick' '--quiet'
         $doctorOk=$?
-        if(-not $doctorOk){throw 'terminal-doctor verification failed.'}
+        if(-not $doctorOk -or $LASTEXITCODE -ne 0){throw 'terminal-doctor verification failed.'}
         if($Profile -ne 'minimal'){
             $depsPath=Join-Path $HOME '.config\terminal-env\powershell\deps.ps1'
             if(-not(Test-Path -LiteralPath $depsPath -PathType Leaf)){throw 'Managed terminal-deps was not installed.'}
+            $global:LASTEXITCODE=0
             & $depsPath 'status' '--quiet'
             $depsOk=$?
-            if(-not $depsOk){throw 'terminal-deps verification failed.'}
+            if(-not $depsOk -or $LASTEXITCODE -ne 0){throw 'terminal-deps verification failed.'}
         }
         New-Item -ItemType File -Force -Path (Join-Path $Backup '.complete') | Out-Null
         Prune-TransactionBackups 3

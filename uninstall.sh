@@ -157,6 +157,13 @@ managed=(
   .local/share/terminal-env/source .local/share/terminal-env/zsh-plugins .cache/terminal-env
 )
 if [[ -f "$STATE/deja-imported" ]]; then managed+=(.local/bin/deja); fi
+if [[ -r "$STATE/compat-links" ]]; then
+  while IFS= read -r compat_link; do
+    if [[ -L $compat_link && $compat_link == "$HOME/"* ]]; then
+      managed+=("${compat_link#"$HOME/"}")
+    fi
+  done < "$STATE/compat-links"
+fi
 rollback_dir=$(mktemp -d "${TMPDIR:-/tmp}/terminal-env-uninstall.XXXXXX")
 uninstall_active=0
 cleanup_uninstall_snapshot(){ rm -rf -- "$rollback_dir" 2>/dev/null || true; }
@@ -216,7 +223,7 @@ if (( restored )); then
     [[ -d $old_backup ]] || continue
     rm -rf -- "$old_backup" 2>/dev/null || printf 'Could not remove old transaction backup: %s\n' "$(clean_text "$old_backup")" >&2
   done
-  rm -f -- "$STATE/original-backup" "$STATE/last-install-backup" 2>/dev/null || printf '%s\n' 'Could not clear restore-point state; review the state directory manually.' >&2
+  rm -f -- "$STATE/original-backup" "$STATE/last-install-backup" "$STATE/no-font" "$STATE/compat-links" 2>/dev/null || printf '%s\n' 'Could not clear restore-point state; review the state directory manually.' >&2
 fi
 if [[ -n $orig_shell && -x $orig_shell && ${SHELL:-} != "$orig_shell" ]]; then
   if [[ $EUID -eq 0 ]]; then chsh -s "$orig_shell" "$LOGIN_USER" 2>/dev/null || true

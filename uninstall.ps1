@@ -147,6 +147,21 @@ if(-not $Yes){
     if($answer -notmatch '(?i)^(y|yes)$'){Write-UninstallResult cancelled;return}
 }
 
+function Stop-ManagedOhMyPosh {
+    $managedOmp = Join-Path $HOME '.local\bin\oh-my-posh.exe'
+    if(-not(Test-Path -LiteralPath $managedOmp -PathType Leaf)){ return }
+    $managedFull = [IO.Path]::GetFullPath($managedOmp)
+    foreach($process in @(Get-Process -Name 'oh-my-posh' -ErrorAction SilentlyContinue)){
+        try {
+            $processPath = $process.Path
+            if(-not $processPath){ continue }
+            if(-not [IO.Path]::GetFullPath($processPath).Equals($managedFull,[StringComparison]::OrdinalIgnoreCase)){ continue }
+            Stop-Process -Id $process.Id -Force -ErrorAction Stop
+            try { Wait-Process -Id $process.Id -Timeout 3 -ErrorAction SilentlyContinue } catch {}
+        } catch {}
+    }
+}
+
 $managed=@(
     '.config\oh-my-posh','.config\atuin','.config\terminal-env','.local\share\terminal-env',
     '.local\bin\oh-my-posh.exe','.local\bin\atuin.exe','.local\bin\fzf.exe','.local\bin\zoxide.exe','.local\bin\chezmoi.exe'
@@ -180,6 +195,7 @@ foreach($style in 'Regular','Bold','Italic','BoldItalic'){
 }
 
 try{
+    Stop-ManagedOhMyPosh
     foreach($rel in $managed){Remove-Item -LiteralPath (Join-Path $HOME $rel) -Recurse -Force -ErrorAction SilentlyContinue}
     Remove-Item -LiteralPath $fragment -Recurse -Force -ErrorAction SilentlyContinue
     foreach($style in 'Regular','Bold','Italic','BoldItalic'){
@@ -224,6 +240,7 @@ try{
     $uninstallError=$_
     [Console]::Error.WriteLine('Could not complete uninstall; restoring the managed state that was active before the command.')
     try{
+        Stop-ManagedOhMyPosh
         foreach($rel in $managed){Restore-UninstallPath (Join-Path $HOME $rel) (Join-Path $rollbackRoot ("home\"+$rel))}
         Restore-UninstallPath $fragment (Join-Path $rollbackRoot 'external\WindowsTerminal-fragment')
         if($profilePath){Restore-UninstallPath $profilePath (Join-Path $rollbackRoot 'external\PowerShell-profile.ps1')}
@@ -261,6 +278,8 @@ if($restoreAvailable){
     }
     Remove-Item -LiteralPath $backupState -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath (Join-Path $State 'last-install-backup') -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath (Join-Path $State 'no-font') -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath (Join-Path $State 'no-terminal-config') -Force -ErrorAction SilentlyContinue
 }
 
 Write-UninstallResult uninstalled $restoreAvailable

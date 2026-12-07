@@ -55,6 +55,8 @@ if(-not(Test-Path -LiteralPath $manifest)){throw 'Installed dependency manifest 
 $versions=@{}
 Get-Content -LiteralPath $manifest|Where-Object{$_ -match '^[A-Z0-9_]+='}|ForEach-Object{$k,$v=$_ -split '=',2;$versions[$k]=$v}
 $managedProfile=if(Test-Path -LiteralPath (Join-Path $state 'profile')){(Get-Content -LiteralPath (Join-Path $state 'profile') -Raw).Trim()}else{'workstation'}
+$noFont=(Test-Path -LiteralPath (Join-Path $state 'no-font')) -and ((Get-Content -LiteralPath (Join-Path $state 'no-font') -Raw).Trim() -eq '1')
+$noTerminalConfig=(Test-Path -LiteralPath (Join-Path $state 'no-terminal-config')) -and ((Get-Content -LiteralPath (Join-Path $state 'no-terminal-config') -Raw).Trim() -eq '1')
 
 function Tool-Version($Command){
     try{$line=[string](& $Command.Source --version 2>$null|Select-Object -First 1)}catch{$line=''}
@@ -90,7 +92,7 @@ if($Action -eq 'status'){
             else{Add-Dependency $spec[0] mismatch Tools $spec[2] $actual $want "installed $actual · pinned $want"}
         }
 
-        if($managedProfile -eq 'workstation'){
+        if($managedProfile -eq 'workstation' -and -not $noFont){
             $fontVersion=if(Test-Path -LiteralPath (Join-Path $state 'fonts\version')){(Get-Content -LiteralPath (Join-Path $state 'fonts\version') -Raw).Trim()}else{'missing'}
             $fontManifest=Join-Path $state 'fonts\current.json'
             $fontCount=0
@@ -140,12 +142,14 @@ if($Action -eq 'status'){
         }
     }
     if($mismatch -or $pending){exit 1}
-    return
+    exit 0
 }
 
 $targetProfile=$managedProfile
 $installArgs=@{Profile=$targetProfile;Force=$true}
 if($DryRun){$installArgs.DryRun=$true}
+if($noFont){$installArgs.NoFont=$true}
+if($noTerminalConfig){$installArgs.NoTerminalConfig=$true}
 if($Quiet -or $Format -ne 'human'){
     & (Join-Path $source 'install.ps1') @installArgs 1>$null 6>$null
 }else{
@@ -164,3 +168,4 @@ if(-not $Quiet){
         else{Write-TerminalEnvOutcome success 'Dependencies synchronized to the installed source'}
     }
 }
+exit 0

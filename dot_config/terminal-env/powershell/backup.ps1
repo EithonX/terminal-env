@@ -75,3 +75,4 @@ $scopeText=if($WithHistory){'configuration + history'}else{'configuration'}
 Write-TerminalEnvRow Scope $scopeText
 Write-TerminalEnvRow Size "$bytes bytes"
 Write-TerminalEnvOutcome success 'Backup created'
+exit 0
