@@ -424,7 +424,10 @@ function global:Set-PoshContext {
 
 if (Get-Module PSReadLine) {
     try {
-        $global:VelmPrevAddToHistoryHandler = (Get-PSReadLineOption).AddToHistoryHandler
+        $currentHistoryHandler = (Get-PSReadLineOption).AddToHistoryHandler
+        if ($null -ne $currentHistoryHandler -and $currentHistoryHandler -ne $global:VelmInstalledAddToHistoryHandler) {
+            $global:VelmPrevAddToHistoryHandler = $currentHistoryHandler
+        }
         Set-PSReadLineOption -AddToHistoryHandler {
             param([string]$line)
             if (-not [string]::IsNullOrEmpty($line) -and [char]::IsWhiteSpace($line[0])) { return $false }
@@ -433,10 +436,17 @@ if (Get-Module PSReadLine) {
                 if ($cmdTitle) { Set-VelmWindowTitle $cmdTitle }
             } catch {}
             if ($null -ne $global:VelmPrevAddToHistoryHandler) {
-                return [bool](& $global:VelmPrevAddToHistoryHandler $line)
+                try {
+                    if ($global:VelmPrevAddToHistoryHandler -is [scriptblock]) {
+                        return (& $global:VelmPrevAddToHistoryHandler $line)
+                    }
+                    return $global:VelmPrevAddToHistoryHandler.Invoke($line)
+                } catch {}
             }
             return $true
         }
+        $global:VelmInstalledAddToHistoryHandler = (Get-PSReadLineOption).AddToHistoryHandler
+        Remove-Variable currentHistoryHandler -ErrorAction SilentlyContinue
     } catch {}
 }
 

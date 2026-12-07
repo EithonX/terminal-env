@@ -261,6 +261,7 @@ if ($profileText -notmatch 'GIT_PAGER' -or $profileText -notmatch 'function la '
 if ($profileText -notmatch 'function Get-VelmCachedInitScript' -or $profileText -notmatch '--preview-window=right,55%,border-left') { throw 'PowerShell profile is missing init caching or fzf previews' }
 if ($profileText -notmatch 'Register-ArgumentCompleter' -or $profileText -notmatch 'Formatting\.TableHeader') { throw 'PowerShell profile is missing velm tab completion or PSStyle.Formatting theming' }
 if ($profileText -notmatch 'function global:Set-PoshContext' -or $profileText -notmatch 'RawUI\.WindowTitle') { throw 'PowerShell profile must define global:Set-PoshContext directly and set RawUI.WindowTitle' }
+if ($profileText -notmatch 'VelmPrevAddToHistoryHandler\.Invoke\(' -or $profileText -notmatch 'VelmInstalledAddToHistoryHandler') { throw 'PowerShell AddToHistoryHandler must invoke .NET Func delegates via .Invoke() and guard against re-sourcing' }
 $profileAst = $asts[(Join-Path $root 'dot_config\velm\powershell\profile.ps1')]
 $titleFolderFn = @($profileAst.FindAll({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'global:Get-VelmTitleFolder'}, $true))
 $titleCmdFn = @($profileAst.FindAll({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'global:Get-VelmCommandTitle'}, $true))
