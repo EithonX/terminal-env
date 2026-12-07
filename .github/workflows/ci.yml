@@ -2,7 +2,7 @@ name: ci
 
 on:
   push:
-    branches: [master, main, 'upgrade-*']
+    branches: [master, main]
   pull_request:
 
 concurrency:
@@ -43,18 +43,13 @@ jobs:
             dot_local/bin/executable_velm-update
             dot_local/lib/velm/output.sh
 
-  unix:
-    name: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+  ubuntu:
+    name: ubuntu
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
       - name: Install Linux validation shell
-        if: runner.os == 'Linux'
         shell: bash
         run: |
           sudo apt-get update
@@ -67,9 +62,24 @@ jobs:
       - name: Installer dry runs
         shell: bash
         run: |
-          if [[ "${{ runner.os }}" == Linux ]]; then
-            bash ./install.sh --dry-run --profile server --no-shell-change
-          fi
+          bash ./install.sh --dry-run --profile server --no-shell-change
+          bash ./install.sh --dry-run --profile workstation --no-shell-change
+          bash ./install.sh --dry-run --profile minimal --no-shell-change --no-font
+
+  macos:
+    name: macos
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Source smoke and Python-free gate
+        shell: bash
+        run: |
+          bash ./tests/smoke.sh
+          bash ./tests/smoke.sh --source-only
+      - name: Installer dry runs
+        shell: bash
+        run: |
           bash ./install.sh --dry-run --profile workstation --no-shell-change
           bash ./install.sh --dry-run --profile minimal --no-shell-change --no-font
 
@@ -113,13 +123,15 @@ jobs:
           set -Eeuo pipefail
           for image in fedora:latest archlinux:latest opensuse/leap:latest; do
             echo "::group::$image"
-            docker run --rm -v "$PWD:/repo:ro" -w /repo "$image"               bash ./install.sh --dry-run --profile server --no-shell-change --no-font --format json               | jq -e '.status == "dry-run" and .profile == "server"' >/dev/null
+            docker run --rm -v "$PWD:/repo:ro" -w /repo "$image" \
+              bash ./install.sh --dry-run --profile server --no-shell-change --no-font --format json \
+              | jq -e '.status == "dry-run" and .profile == "server"' >/dev/null
             echo "::endgroup::"
           done
 
   live-integration-unix:
     name: live-integration / ubuntu / server
-    needs: [shellcheck, unix]
+    needs: [shellcheck, ubuntu]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:

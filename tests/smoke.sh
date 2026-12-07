@@ -225,7 +225,7 @@ workflow=(r/'.github/workflows/ci.yml').read_text()
 assert 'ludeeus/action-shellcheck@00cae500b08a931fb5698e11e79bfbd38e612a38e' in workflow
 assert 'version: v0.11.0' in workflow
 assert 'severity: warning' in workflow
-assert 'macos-latest' in workflow and workflow.count('ubuntu-latest') >= 2
+assert 'macos-15' in workflow and workflow.count('ubuntu-latest') >= 2 and 'needs: [shellcheck, ubuntu]' in workflow
 assert 'concurrency:' in workflow and 'timeout-minutes:' in workflow
 assert 'linux-distros:' in workflow and 'PSScriptAnalyzer' in workflow
 assert 'live-integration-unix:' in workflow and 'live-integration-windows:' in workflow
