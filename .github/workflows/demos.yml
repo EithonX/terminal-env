@@ -1,0 +1,54 @@
+name: demos
+
+on:
+  workflow_dispatch:
+    inputs:
+      tapes:
+        description: 'Space-separated tapes to render (overview themes safety)'
+        required: false
+        default: 'overview themes safety'
+
+concurrency:
+  group: demos
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    name: Render VHS terminal demos
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install velm workstation tools and fonts
+        shell: bash
+        run: |
+          bash ./install.sh --profile workstation --no-shell-change --format plain
+      - name: Install VHS and recording dependencies
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          sudo mkdir -p /etc/apt/keyrings
+          curl -fsSL https://repo.charm.sh/apt/gpg.key | sudo gpg --dearmor -o /etc/apt/keyrings/charm.gpg
+          echo "deb [signed-by=/etc/apt/keyrings/charm.gpg] https://repo.charm.sh/apt/ * *" | sudo tee /etc/apt/sources.list.d/charm.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y vhs ffmpeg ttyd
+      - name: Render SVG theme card and VHS GIFs
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          export PATH="$HOME/.local/bin:$PATH"
+          read -r -a tape_args <<< "${{ inputs.tapes }}"
+          bash ./scripts/render-demos.sh "${tape_args[@]}"
+          ls -lh docs/media/
+      - name: Upload rendered media artifacts
+        uses: actions/upload-artifact@v6
+        with:
+          name: velm-demos
+          path: |
+            docs/media/*.gif
+            docs/media/*.svg

@@ -1,12 +1,14 @@
 # velm
 
-A managed terminal environment for Windows, macOS, and Linux.
+A fast, cohesive, transactional terminal workbench for Windows, macOS, and Linux.
 
-PowerShell 7 or Zsh, with managed tools, history, completion, diagnostics, updates, and recovery.
+Native PowerShell 7 or Zsh, curated dark and light themes that switch atomically across your entire stack, dynamic SSH/command tab titles, repository-bounded toolchain context, and 100% reversible installs and rollbacks.
+
+![velm editorial themes](docs/media/themes.svg)
 
 ## Install
 
-The bootstrap acquires only the prerequisites needed to fetch the repository, then hands off to the transactional installer.
+The bootstrap acquires only Git (and Homebrew on macOS when missing), clones an updateable branch or pinned release tag, and hands off to the transactional installer (`Preflight → Plan → Apply → Verify → Finish`).
 
 ### Windows 10/11
 
@@ -16,9 +18,9 @@ Open PowerShell and run:
 irm https://raw.githubusercontent.com/EithonX/velm/master/bootstrap.ps1 | iex
 ```
 
-Windows 10 workstation installs require version 2004 (build 19041) or newer because of Windows Terminal. Windows 11 Arm64 is supported through x64 application emulation. The bootstrap can repair WinGet when necessary, installs Git only when missing, then the main installer provisions PowerShell 7, Windows Terminal, pinned tools, fonts, configuration, backups, and recovery state. It does not permanently change execution policy.
+Windows 10 workstation installs require version 2004 (build 19041) or newer for Windows Terminal. Windows 11 Arm64 uses native Arm64 binaries for `oh-my-posh`, `fzf`, and `chezmoi`. The bootstrap repairs WinGet when needed without permanently changing execution policy.
 
-VS Code renders its integrated terminal separately from Windows Terminal. If prompt icons are missing there, set `terminal.integrated.fontFamily` to `'MonaspiceNe Nerd Font', monospace`.
+VS Code renders its integrated terminal separately from Windows Terminal; set `terminal.integrated.fontFamily` to `'MonaspiceNe Nerd Font', monospace`.
 
 ### macOS
 
@@ -26,70 +28,88 @@ VS Code renders its integrated terminal separately from Windows Terminal. If pro
 curl -fsSL https://raw.githubusercontent.com/EithonX/velm/master/bootstrap.sh | bash
 ```
 
-If Homebrew is missing, the bootstrap obtains it through Homebrew's official installer, then installs Git when needed and continues with the normal workstation installation.
-
 ### Linux (Ubuntu/Debian, Fedora/RHEL, Arch, openSUSE)
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/EithonX/velm/master/bootstrap.sh | bash
 ```
 
-SSH/headless Linux selects the `server` profile automatically. Desktop Linux selects `workstation`. Do **not** run the bootstrap or installer with `sudo`; they request elevation only for system packages.
+SSH and headless Linux sessions automatically select the `server` profile; desktop Linux selects `workstation`. Do **not** run the bootstrap or installer with `sudo`—elevation is requested only for system packages.
 
-Set `VELM_PROFILE`, `VELM_BRANCH`, `VELM_TAG`, or `VELM_REPO` before the bootstrap when you need a non-default profile, branch, fork, or mirror. The local bootstrap scripts also accept normal installer options.
+### Options and pinned releases
 
-### Inspect first
+Set `VELM_PROFILE`, `VELM_BRANCH`, `VELM_TAG`, or `VELM_REPO` before running the bootstrap, or download and inspect the installer locally:
 
-If you do not want to execute a network-fetched bootstrap directly, download it for inspection or clone the repository and run `install.ps1` / `install.sh` locally.
+```sh
+VELM_TAG=v1.0.0 curl -fsSL https://raw.githubusercontent.com/EithonX/velm/master/bootstrap.sh | bash
+```
 
-The full installer follows `Preflight → Plan → Apply → Verify → Finish`. Local conflicts and unsupported prerequisites fail during preflight before package provisioning. The transaction is marked complete only after the managed configuration passes doctor verification; non-minimal installs also verify the pinned dependency state. A verification failure restores the managed files captured before the install.
-
-Unix installs support `--format human|plain|json`, `--color auto|always|never`, `--quiet`, and `--verbose`. The PowerShell installer exposes the corresponding `-Format`, `-Color`, `-Quiet`, and `-Verbose` parameters. `--dry-run` / `-DryRun` stays read-only, and JSON result output is kept separate from child-tool progress.
+Both installers support read-only dry runs (`--dry-run` / `-DryRun`), machine-readable output (`--format human|plain|json`), color policy (`--color auto|always|never`), `--quiet`, and `--verbose`. A failed apply or verification automatically restores the pre-install snapshot.
 
 ## What you get
 
-- **Windows:** PowerShell 7 + PSReadLine + Atuin + Windows Terminal.
-- **Linux/macOS:** Zsh + smart history/completion suggestions + Atuin + fzf-tab.
-- **Everywhere:** Oh My Posh, fzf, zoxide, 4 curated dark/light themes (`velm theme`), themed workstation TUIs (`lazygit`, `yazi` with `yy`, `btop`), optional `mise` activation, diagnostics, rollback, and Git-backed updates.
-- Core commands stay core commands. `ls` is still `ls`; `rm` is still `rm`.
-- Shell startup does not pull Git, install packages, or phone home.
-- Optional pieces fail open. A missing prompt or fuzzy finder should never brick your shell.
-
-PowerShell reuses PSReadLine when it is already loaded. Oh My Posh keeps a fresh session for each shell. Zsh audits completions once a day and updates the GPG agent without blocking the first prompt.
+- **Native shells, zero bloat:** PowerShell 7 + PSReadLine on Windows; Zsh + history-first async autosuggestions + `fzf-tab` on macOS and Linux.
+- **Cohesive visual system:** 4 WCAG-checked dark and light themes (`obsidian-slate`, `alabaster-slate`, `carbon-amber`, `nordic-ink`) plus custom user themes under `~/.config/velm/local-themes/*.json`.
+- **Dynamic tab chrome:** Live OSC 0 tab titles (`api`, `ssh · prod-01`, `lazygit · api`), working-directory sync for split panes (OSC 9;9 / OSC 7), custom Windows Terminal tab icon and blended `tabColor`, Ghostty texture healing, and tmux 1-based vi ergonomics.
+- **Curated workbench:** Oh My Posh (with threshold-gated `executiontime` and background job count), Atuin, `fzf` + `fd` + `bat` + `eza` previews, themed `delta` diffs, `zoxide`, themed `lazygit`, `yazi` (`yy` cd-on-exit), `btop`, and optional cached `mise` activation.
+- **Core commands stay core commands:** `ls` stays `ls`; `rm` stays `rm`. Rich alternatives are explicit (`l`, `la`, `ll`, `lt`, `yy`, `bat`, `rg`).
+- **Fail-open interactive shell, fail-closed mutations:** No network calls on shell startup; broken optional tools degrade cleanly to a styled fallback prompt.
 
 ## Everyday commands
 
 ```sh
 velm doctor
-velm update --check
-velm deps status
-velm context
-velm backup
-velm rollback --dry-run
 velm theme list
 velm theme alabaster-slate
 velm keys
+velm context
+velm update --check
+velm deps status
+velm backup
+velm rollback --dry-run
+velm version
 ```
 
-`velm --help` is the primary command surface. The existing `velm-doctor`, `velm-update`, `velm-deps`, `velm-context`, `velm-backup`, and `velm-rollback` names remain compatibility shims. `velm deps check` is an alias of `velm deps status`. `velm version` reports the installed source revision when the managed source is Git-backed rather than inventing a separate release version.
+`velm` ships with native `<Tab>` completion on both Zsh and PowerShell (including dynamic completion of installed and user-local themes). Every command shares consistent `--format human|plain|json`, `--color auto|always|never`, `--quiet`, and `NO_COLOR` / `TERM=dumb` contracts.
+
+## Themes and customization
+
+Switch themes atomically across Oh My Posh, Windows Terminal, Ghostty (live reload), tmux (live reload), Atuin, `vivid`, `fzf`, `eza`, `delta`, `lazygit`, `yazi`, `btop`, Zsh, and PowerShell:
+
+```sh
+velm theme list
+velm theme alabaster-slate
+velm theme carbon-amber
+velm theme nordic-ink
+velm theme obsidian-slate
+```
+
+Drop any custom `<name>.json` manifest into `~/.config/velm/local-themes/` to add personal themes that survive `velm update`. Machine-local overrides stay untouched across updates in:
+
+- `~/.config/velm/local.zsh` (Zsh)
+- `~/.config/velm/local.ps1` (PowerShell)
+- `~/.config/velm/local.ghostty` (Ghostty)
+- `~/.config/velm/local.tmux.conf` (tmux)
 
 ## Daily keys
 
+Run `velm keys` anytime inside the terminal for the full cheat sheet.
+
 | Key | Action |
 |---|---|
-| `←` / `→` | Move the cursor; at end-of-line `→` accepts the full inline suggestion |
+| `←` / `→` | Move cursor; at end-of-line `→` accepts the full inline suggestion |
 | `Ctrl+←` / `Ctrl+→` | Move by word; at end-of-line `Ctrl+→` accepts the next suggested word |
 | `↑` / `↓` | Prefix-aware shell history |
-| `Ctrl+R` | Atuin history search |
-| `Tab` | Completion through fzf-tab on Zsh |
-| `Ctrl+T` | Fuzzy file insertion |
-| `Alt+C` | Fuzzy directory navigation |
+| `Ctrl+R` | Atuin fuzzy history search |
+| `Tab` | Completion via `fzf-tab` with live file, Git, and process previews (Zsh) |
+| `Ctrl+T` | Fuzzy file insertion with `bat` preview |
+| `Alt+C` | Fuzzy directory jump with `eza` tree preview |
+| `Esc Esc` | Toggle `sudo` prefix on the current or previous command (Zsh) |
+| `yy` | Open Yazi file manager and `cd` to the selected directory on exit |
 
-Zsh inline suggestions use both command history and the real Zsh completion system, so unseen files, folders, Git refs, flags, and service names can be suggested when their completer exposes them.
+## Updates and dependencies
 
-## Updates
-
-Repository changes and dependency changes are deliberately separate:
+Configuration updates and third-party binary pins are intentionally separate:
 
 ```sh
 velm update --check
@@ -98,28 +118,20 @@ velm deps status
 velm deps sync
 ```
 
-The same long options work on Unix and PowerShell. Native PowerShell forms such as `-Check` remain accepted.
-
-`velm update` fast-forwards the installed Git source and applies config only. It refuses non-fast-forward source movement and local modifications, and restores the previously applied revision/configuration if validation or apply fails. `velm update --format plain|json` keeps result data separate from Git/validation progress. `velm deps sync` reconciles third-party tools to the versions pinned in `versions.env`.
-
-`velm deps status` is exception-oriented like doctor: a healthy environment collapses to one line, while mismatches expand into `Attention`. Use `--verbose`, `--format plain`, or `--format json` when you need the complete dependency comparison.
+`velm update` fast-forwards the installed Git source, validates the incoming tree, applies managed configs, and re-applies your active theme—rolling back automatically if verification fails. `velm deps sync` reconciles pinned tools and plugins against `versions.env` (with optional offline SHA-256 verification via `checksums.env` and `scripts/lock-checksums.sh`).
 
 ## Project context
 
-Runtime information appears in the prompt only when the project provides authoritative version or compatibility metadata. Discovery stops at the Git repository boundary; outside Git it stays in the current directory. Conflicting selectors are reported instead of silently choosing one.
-
-Inspect the resolved values and their sources with:
+Runtime metadata appears in the prompt only when authoritative declarations exist inside the current Git repository (`.nvmrc`, `package.json`, `.python-version`, `pyproject.toml`, `go.mod`/`go.work`, `rust-toolchain.toml`, `Cargo.toml`, `.tool-versions`, `mise.toml`), or when an active Python virtualenv or non-base Conda environment is on `PATH`. Conflicting selectors surface explicitly instead of guessing.
 
 ```sh
 velm context
 velm context --format json
 ```
 
-Node, Python, Go, and Rust context distinguish project selectors and compatibility constraints from the executable that is active on `PATH`. Prompt resolution is local-only and does not download or install toolchains.
-
 ## Diagnostics
 
-`velm doctor` is exception-oriented by default: a healthy run collapses to a short summary, while warnings and failures expand into an `Attention` section. Use `--verbose` when you want every successful check.
+`velm doctor` collapses a healthy run to a single line and expands warnings/failures into an `Attention` section:
 
 ```sh
 velm doctor
@@ -127,8 +139,6 @@ velm doctor --verbose
 velm doctor --format plain
 velm doctor --format json
 ```
-
-Human output uses color only on an interactive terminal by default and respects `NO_COLOR` and `TERM=dumb`. `--color auto|always|never` makes the choice explicit. Plain and JSON output never contain ANSI styling.
 
 ## Backups and recovery
 
@@ -139,11 +149,9 @@ velm rollback --dry-run
 velm rollback
 ```
 
-`velm backup` keeps its original script-friendly contract: without `--format`, stdout is only the created archive path. Use `--format human|plain|json` for an explicit presentation contract. Manual backups are stored separately from installer transaction snapshots and are never auto-pruned.
+Manual backups are never auto-pruned (`velm backup` prints only the archive path by default for scripting). Installer transactions retain the newest three successful snapshots plus the original pre-install restore point.
 
-Rollback shows the current and target revisions before mutation and asks for confirmation. Noninteractive rollback requires `--yes`; `--dry-run` only shows the plan. A failed rollback attempts to restore the revision/configuration that was active before the command started. If the target changes `versions.env`, the source rollback completes but marks dependencies for a separate `velm deps sync`.
-
-Uninstall is intentionally kept outside the everyday `velm` command tree. Run it from the managed source so the recovery script remains available even if managed shell commands are damaged.
+Uninstall runs directly from the managed source so recovery stays available even if managed shims are damaged:
 
 macOS / Linux:
 
@@ -159,26 +167,29 @@ pwsh -File "$HOME\.local\share\velm\source\uninstall.ps1" --dry-run
 pwsh -File "$HOME\.local\share\velm\source\uninstall.ps1"
 ```
 
-Uninstall shows its plan before mutation and requires confirmation. Redirected/noninteractive use requires `--yes`. The original pre-install snapshot is restored by default; if that restore point is missing or intentionally unwanted, `--no-restore` is an explicit destructive override. System packages and history databases are preserved.
+Uninstall validates and restores your pre-install snapshot by default (`--no-restore` skips restoration explicitly) and preserves system packages and history databases.
 
-## Profiles
+## Profiles and platforms
 
-- `workstation` — full interactive setup and fonts.
-- `server` — SSH/VPS setup with tmux; no local font install.
-- `minimal` — small recovery-friendly shell foundation.
+- **Profiles:** `workstation` (full stack, TUIs, fonts), `server` (headless/SSH + tmux, no local fonts), `minimal` (lightweight recovery foundation).
+- **Platforms:** Windows 10/11 (WinGet + PowerShell 7 + Windows Terminal), macOS (Homebrew + Ghostty), Linux (`apt`, `dnf`, `pacman`, `zypper`).
 
-## Platforms
+## Recording demos
 
-- **Windows 10/11:** WinGet + PowerShell 7 + Windows Terminal.
-- **macOS:** Homebrew; Ghostty is installed as a cask.
-- **Linux:** `apt`, `dnf`, `pacman`, and `zypper`. Optional tools and Ghostty are installed when provided by the distro; the shell works in any terminal.
+Reproducible VHS tape definitions live in `docs/media/` (`overview.tape`, `themes.tape`, `safety.tape`). Regenerate the SVG theme preview locally or record animated GIFs in an isolated sandbox via:
 
-Run `velm doctor` after installation if anything looks wrong.
+```sh
+python3 ./docs/media/render_theme_card.py
+bash ./scripts/render-demos.sh
+```
+
+You can also trigger the `demos` GitHub Actions workflow manually to render all GIFs on a clean Linux runner without installing VHS locally.
 
 ## Documentation
 
 - [Architecture](ARCHITECTURE.md)
 - [Security](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)
+- [Changelog](CHANGELOG.md)
 
 MIT licensed.

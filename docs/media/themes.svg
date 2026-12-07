@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1092 532" width="1092" height="532" role="img" aria-label="velm curated editorial themes">
+  <title>velm — Curated Editorial Themes</title>
+<g transform="translate(16,16)">
+  <rect x="0" y="0" width="520" height="240" rx="12" fill="#0A0E13" stroke="#28323D" stroke-width="1.2"/>
+  <path d="M12 0 H508 Q520 0 520 12 V38 H0 V12 Q0 0 12 0 Z" fill="#151B22"/>
+  <line x1="0" y1="38" x2="520" y2="38" stroke="#28323D" stroke-width="1"/>
+  <circle cx="18" cy="19" r="4" fill="#28323D"/>
+  <circle cx="32" cy="19" r="4" fill="#28323D"/>
+  <circle cx="46" cy="19" r="4" fill="#28323D"/>
+  <path d="M68 38 V13 Q68 7 74 7 H210 Q216 7 216 13 V38 Z" fill="#0A0E13"/>
+  <path d="M68 38 V13 Q68 7 74 7 H210 Q216 7 216 13 V38" fill="none" stroke="#28323D" stroke-width="1"/>
+  <line x1="69" y1="38" x2="215" y2="38" stroke="#0A0E13" stroke-width="2"/>
+  <path d="M81 18 L86 22.5 L81 27" fill="none" stroke="#7CC4E4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="94" y="26" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#E6EBF0">api</text>
+  <text x="504" y="23" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#A2ACB7">Obsidian Slate · dark</text>
+  <text x="20" y="72" font-family="'MonaspiceNe Nerd Font', ui-monospace, 'Cascadia Code', 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" xml:space="preserve"><tspan fill="#7CC4E4">~/work/api</tspan><tspan fill="#A2ACB7">  main</tspan><tspan fill="#D6A85F"> ~2</tspan><tspan fill="#707C88">  node 22 │ </tspan><tspan fill="#E6EBF0">❯ </tspan><tspan fill="#7CC4E4" font-weight="600">velm</tspan><tspan fill="#E6EBF0"> doctor</tspan></text>
+  <text x="20" y="100" font-family="'MonaspiceNe Nerd Font', ui-monospace, 'Cascadia Code', 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#E6EBF0">velm · doctor</text>
+  <text x="20" y="122" font-family="'MonaspiceNe Nerd Font', ui-monospace, 'Cascadia Code', 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="12" xml:space="preserve"><tspan fill="#A2ACB7">  Theme     </tspan><tspan fill="#7CC4E4">obsidian-slate</tspan><tspan fill="#707C88">  (dark)</tspan></text>
+  <text x="20" y="144" font-family="'MonaspiceNe Nerd Font', ui-monospace, 'Cascadia Code', 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#8BB594">Healthy · 18 checks</text>
+  <text x="20" y="176" font-family="'MonaspiceNe Nerd Font', ui-monospace, 'Cascadia Code', 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" xml:space="preserve"><tspan fill="#7CC4E4">~/work/api</tspan><tspan fill="#A2ACB7">  main</tspan><tspan fill="#707C88"> │ </tspan><tspan fill="#E6EBF0">❯</tspan></text>
+  <rect x="187" y="163" width="2" height="16" rx="1" fill="#7CC4E4"/>
+  <line x1="20" y1="200" x2="500" y2="200" stroke="#28323D" stroke-width="0.8" opacity="0.7"/>
+  <text x="20" y="222" font-family="'MonaspiceNe Nerd Font', ui-monospace, 'Cascadia Code', 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#707C88">obsidian-slate</text>
+  <rect x="306" y="210" width="14" height="14" rx="3.5" fill="#151B22" stroke="#28323D" stroke-width="0.7"/>
+  <rect x="326" y="210" width="14" height="14" rx="3.5" fill="#1B232D" stroke="#28323D" stroke-width="0.7"/>
+  <rect x="346" y="210" width="14" height="14" rx="3.5" fill="#28323D" stroke="#28323D" stroke-width="0.7"/>
+  <rect x="366" y="210" width="14" height="14" rx="3.5" fill="#707C88" stroke="#28323D" stroke-width="0.7"/>
+  <rect x="386" y="210" width="14" height="14" rx="3.5" fill="#A2ACB7" stroke="#28323D" stroke-width="0.7"/>
+  <rect x="406" y="210" width="14" height="14" rx="3.5" fill="#E6EBF0" stroke="#28323D" stroke-width="0.7"/>
+  <rect x="426" y="210" width="14" height="14" rx="3.5" fill="#7CC4E4" stroke="#28323D" stroke-width="0.7"/>
+  <rect x="446" y="210" width="14" height="14" rx="3.5" fill="#8BB594" stroke="#28323D" stroke-width="0.7"/>
+  <rect x="466" y="210" width="14" height="14" rx="3.5" fill="#D6A85F" stroke="#28323D" stroke-width="0.7"/>
+  <rect x="486" y="210" width="14" height="14" rx="3.5" fill="#E07880" stroke="#28323D" stroke-width="0.7"/>
+</g>
+<g transform="translate(556,16)">
+  <rect x="0" y="0" width="520" height="240" rx="12" fill="#F6F8FA" stroke="#C6D1DC" stroke-width="1.2"/>
+  <path d="M12 0 H508 Q520 0 520 12 V38 H0 V12 Q0 0 12 0 Z" fill="#EAEFF4"/>
+  <line x1="0" y1="38" x2="520" y2="38" stroke="#C6D1DC" stroke-width="1"/>
+  <circle cx="18" cy="19" r="4" fill="#C6D1DC"/>
+  <circle cx="32" cy="19" r="4" fill="#C6D1DC"/>
+  <circle cx="46" cy="19" r="4" fill="#C6D1DC"/>
+  <path d="M68 38 V13 Q68 7 74 7 H210 Q216 7 216 13 V38 Z" fill="#F6F8FA"/>
+  <path d="M68 38 V13 Q68 7 74 7 H210 Q216 7 216 13 V38" fill="none" stroke="#C6D1DC" stroke-width="1"/>
+  <line x1="69" y1="38" x2="215" y2="38" stroke="#F6F8FA" stroke-width="2"/>
+  <path d="M81 18 L86 22.5 L81 27" fill="none" stroke="#16628E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="94" y="26" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#1B2430">web</text>
+  <text x="504" y="23" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#4C5B6B">Alabaster Slate · light</text>
+  <text x="20" y="72" font-family="'MonaspiceNe Nerd Font', ui-monospace, 'Cascadia Code', 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" xml:space="preserve"><tspan fill="#16628E">~/work/web</tspan><tspan fill="#4C5B6B">  feat/ui</tspan><tspan fill="#8A5600"> +3</tspan><tspan fill="#5E6D7C">  py 3.13 │ </tspan><tspan fill="#1B2430">❯ </tspan><tspan fill="#16628E" font-weight="600">velm</tspan><tspan fill="#1B2430"> theme alabaster-slate</tspan></text>
+  <text x="20" y="100" font-family="'MonaspiceNe Nerd Font', ui-monospace, 'Cascadia Code', 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#1B2430">velm · theme</text>
+  <text x="20" y="122" font-family="'MonaspiceNe Nerd Font', ui-monospace, 'Cascadia Code', 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="12" xml:space="preserve"><tspan fill="#4C5B6B">  Theme     </tspan><tspan fill="#16628E">alabaster-slate</tspan><tspan fill="#5E6D7C">  (light)</tspan></text>
+  <text x="20" y="144" font-family="'MonaspiceNe Nerd Font', ui-monospace, 'Cascadia Code', 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#236943">Theme set · alabaster-slate</text>
+  <text x="20" y="176" font-family="'MonaspiceNe Nerd Font', ui-monospace, 'Cascadia Code', 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" xml:space="preserve"><tspan fill="#16628E">~/work/web</tspan><tspan fill="#4C5B6B">  feat/ui</tspan><tspan fill="#5E6D7C"> │ </tspan><tspan fill="#1B2430">❯</tspan></text>
+  <rect x="210" y="163" width="2" height="16" rx="1" fill="#16628E"/>
+  <line x1="20" y1="200" x2="500" y2="200" stroke="#C6D1DC" stroke-width="0.8" opacity="0.7"/>
+  <text x="20" y="222" font-family="'MonaspiceNe Nerd Font', ui-monospace, 'Cascadia Code', 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#5E6D7C">alabaster-slate</text>
+  <rect x="306" y="210" width="14" height="14" rx="3.5" fill="#EAEFF4" stroke="#C6D1DC" stroke-width="0.7"/>
+  <rect x="326" y="210" width="14" height="14" rx="3.5" fill="#DCE4EC" stroke="#C6D1DC" stroke-width="0.7"/>
+  <rect x="346" y="210" width="14" height="14" rx="3.5" fill="#C6D1DC" stroke="#C6D1DC" stroke-width="0.7"/>
+  <rect x="366" y="210" width="14" height="14" rx="3.5" fill="#5E6D7C" stroke="#C6D1DC" stroke-width="0.7"/>
+  <rect x="386" y="210" width="14" height="14" rx="3.5" fill="#4C5B6B" stroke="#C6D1DC" stroke-width="0.7"/>
+  <rect x="406" y="210" width="14" height="14" rx="3.5" fill="#1B2430" stroke="#C6D1DC" stroke-width="0.7"/>
+  <rect x="426" y="210" width="14" height="14" rx="3.5" fill="#16628E" stroke="#C6D1DC" stroke-width="0.7"/>
+  <rect x="446" y="210" width="14" height="14" rx="3.5" fill="#236943" stroke="#C6D1DC" stroke-width="0.7"/>
+  <rect x="466" y="210" width="14" height="14" rx="3.5" fill="#8A5600" stroke="#C6D1DC" stroke-width="0.7"/>
+  <rect x="486" y="210" width="14" height="14" rx="3.5" fill="#B4303D" stroke="#C6D1DC" stroke-width="0.7"/>
+</g>
+<g transform="translate(16,276)">
+  <rect x="0" y="0" width="520" height="240" rx="12" fill="#12100E" stroke="#38312B" stroke-width="1.2"/>
+  <path d="M12 0 H508 Q520 0 520 12 V38 H0 V12 Q0 0 12 0 Z" fill="#1C1916"/>
+  <line x1="0" y1="38" x2="520" y2="38" stroke="#38312B" stroke-width="1"/>
+  <circle cx="18" cy="19" r="4" fill="#38312B"/>
+  <circle cx="32" cy="19" r="4" fill="#38312B"/>
+  <circle cx="46" cy="19" r="4" fill="#38312B"/>
+  <path d="M68 38 V13 Q68 7 74 7 H210 Q216 7 216 13 V38 Z" fill="#12100E"/>
+  <path d="M68 38 V13 Q68 7 74 7 H210 Q216 7 216 13 V38" fill="none" stroke="#38312B" stroke-width="1"/>
+  <line x1="69" y1="38" x2="215" y2="38" stroke="#12100E" stroke-width="2"/>
+  <path d="M81 18 L86 22.5 L81 27" fill="none" stroke="#E2A85C" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="94" y="26" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ECE6DF">ssh · prod-01</text>
+  <text x="504" y="23" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#B5AAA0">Carbon Amber · dark</text>
+  <text x="20" y="72" font-family="'MonaspiceNe Nerd Font', ui-monospace, 'Cascadia Code', 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" xml:space="preserve"><tspan fill="#E2A85C">prod-01  ~/srv</tspan><tspan fill="#B5AAA0">  release</tspan><tspan fill="#DCA052"> ↑1</tspan><tspan fill="#82786F">  go 1.24 │ </tspan><tspan fill="#ECE6DF">❯ </tspan><tspan fill="#E2A85C" font-weight="600">velm</tspan><tspan fill="#ECE6DF"> deps status</tspan></text>
+  <text x="20" y="100" font-family="'MonaspiceNe Nerd Font', ui-monospace, 'Cascadia Code', 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#ECE6DF">velm · deps</text>
+  <text x="20" y="122" font-family="'MonaspiceNe Nerd Font', ui-monospace, 'Cascadia Code', 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="12" xml:space="preserve"><tspan fill="#B5AAA0">  Theme     </tspan><tspan fill="#E2A85C">carbon-amber</tspan><tspan fill="#82786F">  (dark)</tspan></text>
+  <text x="20" y="144" font-family="'MonaspiceNe Nerd Font', ui-monospace, 'Cascadia Code', 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#8EB582">Up to date · 9 dependencies</text>
+  <text x="20" y="176" font-family="'MonaspiceNe Nerd Font', ui-monospace, 'Cascadia Code', 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" xml:space="preserve"><tspan fill="#E2A85C">prod-01  ~/srv</tspan><tspan fill="#B5AAA0">  release</tspan><tspan fill="#82786F"> │ </tspan><tspan fill="#ECE6DF">❯</tspan></text>
+  <rect x="240" y="163" width="2" height="16" rx="1" fill="#E2A85C"/>
+  <line x1="20" y1="200" x2="500" y2="200" stroke="#38312B" stroke-width="0.8" opacity="0.7"/>
+  <text x="20" y="222" font-family="'MonaspiceNe Nerd Font', ui-monospace, 'Cascadia Code', 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#82786F">carbon-amber</text>
+  <rect x="306" y="210" width="14" height="14" rx="3.5" fill="#1C1916" stroke="#38312B" stroke-width="0.7"/>
+  <rect x="326" y="210" width="14" height="14" rx="3.5" fill="#26211D" stroke="#38312B" stroke-width="0.7"/>
+  <rect x="346" y="210" width="14" height="14" rx="3.5" fill="#38312B" stroke="#38312B" stroke-width="0.7"/>
+  <rect x="366" y="210" width="14" height="14" rx="3.5" fill="#82786F" stroke="#38312B" stroke-width="0.7"/>
+  <rect x="386" y="210" width="14" height="14" rx="3.5" fill="#B5AAA0" stroke="#38312B" stroke-width="0.7"/>
+  <rect x="406" y="210" width="14" height="14" rx="3.5" fill="#ECE6DF" stroke="#38312B" stroke-width="0.7"/>
+  <rect x="426" y="210" width="14" height="14" rx="3.5" fill="#E2A85C" stroke="#38312B" stroke-width="0.7"/>
+  <rect x="446" y="210" width="14" height="14" rx="3.5" fill="#8EB582" stroke="#38312B" stroke-width="0.7"/>
+  <rect x="466" y="210" width="14" height="14" rx="3.5" fill="#DCA052" stroke="#38312B" stroke-width="0.7"/>
+  <rect x="486" y="210" width="14" height="14" rx="3.5" fill="#E0746B" stroke="#38312B" stroke-width="0.7"/>
+</g>
+<g transform="translate(556,276)">
+  <rect x="0" y="0" width="520" height="240" rx="12" fill="#0D121B" stroke="#2A364B" stroke-width="1.2"/>
+  <path d="M12 0 H508 Q520 0 520 12 V38 H0 V12 Q0 0 12 0 Z" fill="#151C28"/>
+  <line x1="0" y1="38" x2="520" y2="38" stroke="#2A364B" stroke-width="1"/>
+  <circle cx="18" cy="19" r="4" fill="#2A364B"/>
+  <circle cx="32" cy="19" r="4" fill="#2A364B"/>
+  <circle cx="46" cy="19" r="4" fill="#2A364B"/>
+  <path d="M68 38 V13 Q68 7 74 7 H210 Q216 7 216 13 V38 Z" fill="#0D121B"/>
+  <path d="M68 38 V13 Q68 7 74 7 H210 Q216 7 216 13 V38" fill="none" stroke="#2A364B" stroke-width="1"/>
+  <line x1="69" y1="38" x2="215" y2="38" stroke="#0D121B" stroke-width="2"/>
+  <path d="M81 18 L86 22.5 L81 27" fill="none" stroke="#84B4EC" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="94" y="26" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#E4EAF2">core</text>
+  <text x="504" y="23" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#9FAEC2">Nordic Ink · dark</text>
+  <text x="20" y="72" font-family="'MonaspiceNe Nerd Font', ui-monospace, 'Cascadia Code', 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" xml:space="preserve"><tspan fill="#84B4EC">~/work/core</tspan><tspan fill="#9FAEC2">  main</tspan><tspan fill="#6C7C92">  rust 1.85 │ </tspan><tspan fill="#E4EAF2">❯ </tspan><tspan fill="#84B4EC" font-weight="600">velm</tspan><tspan fill="#E4EAF2"> keys</tspan></text>
+  <text x="20" y="100" font-family="'MonaspiceNe Nerd Font', ui-monospace, 'Cascadia Code', 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#E4EAF2">velm · keys</text>
+  <text x="20" y="122" font-family="'MonaspiceNe Nerd Font', ui-monospace, 'Cascadia Code', 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="12" xml:space="preserve"><tspan fill="#9FAEC2">  Theme     </tspan><tspan fill="#84B4EC">nordic-ink</tspan><tspan fill="#6C7C92">  (dark)</tspan></text>
+  <text x="20" y="144" font-family="'MonaspiceNe Nerd Font', ui-monospace, 'Cascadia Code', 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#82B9A1">19 bindings · 4 sections</text>
+  <text x="20" y="176" font-family="'MonaspiceNe Nerd Font', ui-monospace, 'Cascadia Code', 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" xml:space="preserve"><tspan fill="#84B4EC">~/work/core</tspan><tspan fill="#9FAEC2">  main</tspan><tspan fill="#6C7C92"> │ </tspan><tspan fill="#E4EAF2">❯</tspan></text>
+  <rect x="194" y="163" width="2" height="16" rx="1" fill="#84B4EC"/>
+  <line x1="20" y1="200" x2="500" y2="200" stroke="#2A364B" stroke-width="0.8" opacity="0.7"/>
+  <text x="20" y="222" font-family="'MonaspiceNe Nerd Font', ui-monospace, 'Cascadia Code', 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#6C7C92">nordic-ink</text>
+  <rect x="306" y="210" width="14" height="14" rx="3.5" fill="#151C28" stroke="#2A364B" stroke-width="0.7"/>
+  <rect x="326" y="210" width="14" height="14" rx="3.5" fill="#1D2636" stroke="#2A364B" stroke-width="0.7"/>
+  <rect x="346" y="210" width="14" height="14" rx="3.5" fill="#2A364B" stroke="#2A364B" stroke-width="0.7"/>
+  <rect x="366" y="210" width="14" height="14" rx="3.5" fill="#6C7C92" stroke="#2A364B" stroke-width="0.7"/>
+  <rect x="386" y="210" width="14" height="14" rx="3.5" fill="#9FAEC2" stroke="#2A364B" stroke-width="0.7"/>
+  <rect x="406" y="210" width="14" height="14" rx="3.5" fill="#E4EAF2" stroke="#2A364B" stroke-width="0.7"/>
+  <rect x="426" y="210" width="14" height="14" rx="3.5" fill="#84B4EC" stroke="#2A364B" stroke-width="0.7"/>
+  <rect x="446" y="210" width="14" height="14" rx="3.5" fill="#82B9A1" stroke="#2A364B" stroke-width="0.7"/>
+  <rect x="466" y="210" width="14" height="14" rx="3.5" fill="#DFB36A" stroke="#2A364B" stroke-width="0.7"/>
+  <rect x="486" y="210" width="14" height="14" rx="3.5" fill="#E07B89" stroke="#2A364B" stroke-width="0.7"/>
+</g>
+</svg>
