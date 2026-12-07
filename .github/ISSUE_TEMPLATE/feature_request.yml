@@ -1,5 +1,5 @@
 name: Feature request
-description: Propose an improvement aligned with Terminal Environment's design rules
+description: Propose an improvement aligned with velm's design rules
 labels: [enhancement]
 body:
   - type: textarea

@@ -5,8 +5,8 @@ source "$ROOT/scripts/lib/common.sh"
 source "$ROOT/versions.env"
 DRY_RUN=${DRY_RUN:-0}
 SYNC_PLUGINS=${SYNC_PLUGINS:-1}
-PLUGIN_ROOT="$HOME/.local/share/terminal-env/zsh-plugins"
-GEN_DIR="$HOME/.cache/terminal-env/zsh"
+PLUGIN_ROOT="$HOME/.local/share/velm/zsh-plugins"
+GEN_DIR="$HOME/.cache/velm/zsh"
 
 install_plugin() {
   local repo=$1 ref=$2 name=$3 expected=${4:-}
@@ -69,10 +69,10 @@ EOF2
     rm -f -- "$GEN_DIR/mise.zsh.tmp" "$GEN_DIR/mise.zsh"
   fi
   if command -v vivid >/dev/null 2>&1; then
-    if vivid generate terminal-env > "$HOME/.cache/terminal-env/ls-colors.tmp" 2>/dev/null; then
-      mv "$HOME/.cache/terminal-env/ls-colors.tmp" "$HOME/.cache/terminal-env/ls-colors"
+    if vivid generate velm > "$HOME/.cache/velm/ls-colors.tmp" 2>/dev/null; then
+      mv "$HOME/.cache/velm/ls-colors.tmp" "$HOME/.cache/velm/ls-colors"
     else
-      rm -f -- "$HOME/.cache/terminal-env/ls-colors.tmp"
+      rm -f -- "$HOME/.cache/velm/ls-colors.tmp"
     fi
   fi
 fi

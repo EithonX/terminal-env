@@ -7,7 +7,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 BASH = shutil.which('bash')
-OUTPUT = ROOT / 'dot_local/lib/terminal-env/output.sh'
+OUTPUT = ROOT / 'dot_local/lib/velm/output.sh'
 if not BASH:
     raise SystemExit('output contract tests require bash')
 

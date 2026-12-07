@@ -183,7 +183,7 @@ install_font(){
   [[ $PROFILE == workstation && $NO_FONT == 0 ]] || return 0
   local tmp fontdir archive="Monaspace.tar.xz" state manifest list style member src base ext dest hash existing existing_hash installed_version count missing path
   local members=() current=()
-  state="$HOME/.local/state/terminal-env/fonts"
+  state="$HOME/.local/state/velm/fonts"
   manifest="$state/current"
   installed_version=$(cat "$state/version" 2>/dev/null || true)
   count=0; missing=0
@@ -228,7 +228,7 @@ install_font(){
         continue
       fi
     fi
-    dest="$fontdir/${base%.*}.terminal-env-${NERD_FONTS_VERSION}.${ext}"
+    dest="$fontdir/${base%.*}.velm-${NERD_FONTS_VERSION}.${ext}"
     if [[ ! -f $dest || $(sha256_file "$dest" 2>/dev/null || true) != "$hash" ]]; then
       install -m 0644 "$src" "$dest.new.$$"
       mv -f "$dest.new.$$" "$dest"
@@ -241,7 +241,7 @@ install_font(){
   printf '%s\n' "$NERD_FONTS_VERSION" > "$state/version"
   # Only files with our explicit versioned suffix are ours to garbage-collect.
   shopt -s nullglob
-  for old in "$fontdir"/MonaspiceNeNerdFont-*.terminal-env-*.otf "$fontdir"/MonaspiceNeNerdFont-*.terminal-env-*.ttf; do
+  for old in "$fontdir"/MonaspiceNeNerdFont-*.velm-*.otf "$fontdir"/MonaspiceNeNerdFont-*.velm-*.ttf; do
     local keep=0 c
     for c in "${current[@]}"; do [[ $old == "$c" ]] && { keep=1; break; }; done
     (( keep )) || rm -f -- "$old"

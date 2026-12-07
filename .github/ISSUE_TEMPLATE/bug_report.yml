@@ -26,5 +26,5 @@ body:
     id: diagnostics
     attributes:
       label: Diagnostics
-      description: Paste output of `terminal version` and `terminal doctor --format plain` (remove private hostnames/paths if needed).
+      description: Paste output of `velm version` and `velm doctor --format plain` (remove private hostnames/paths if needed).
       render: text

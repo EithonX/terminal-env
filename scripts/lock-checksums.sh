@@ -27,7 +27,7 @@ fetch_digest(){
     url="https://github.com/$repo/releases/download/$tag/$asset"
   fi
   file_path="$tmp/$asset"
-  retry curl --proto '=https' --tlsv1.2 -fL --retry 3 -H 'User-Agent: terminal-env-checksum-locker' -o "$file_path" "$url" || die "Could not fetch $asset"
+  retry curl --proto '=https' --tlsv1.2 -fL --retry 3 -H 'User-Agent: velm-checksum-locker' -o "$file_path" "$url" || die "Could not fetch $asset"
   sha256_file "$file_path" | LC_ALL=C tr 'A-F' 'a-f'
   rm -f -- "$file_path"
 }

@@ -48,7 +48,7 @@ def run_tools(pm_bin: Path, sys_bin: Path, home: Path, extra_env: dict[str, str]
     )
 
 
-with tempfile.TemporaryDirectory(prefix='terminal-env-linux-pm-') as td:
+with tempfile.TemporaryDirectory(prefix='velm-linux-pm-') as td:
     base = Path(td)
     sys_bin = make_base_bin(base)
 

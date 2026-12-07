@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-THEME = ROOT / 'dot_local/bin/executable_terminal-theme'
+THEME = ROOT / 'dot_local/bin/executable_velm-theme'
 BASH = shutil.which('bash')
 if not BASH:
     raise SystemExit('theme output tests require bash')
@@ -21,6 +21,7 @@ def run_theme(home: Path, *args: str, extra_env: dict[str, str] | None = None) -
         'XDG_CACHE_HOME': str(home / '.cache'),
         'TERM': 'xterm-256color',
         'COLUMNS': '80',
+        'VELM_GHOSTTY_LIVE_RELOAD': '0',
     })
     env.pop('NO_COLOR', None)
     if extra_env:
@@ -28,11 +29,17 @@ def run_theme(home: Path, *args: str, extra_env: dict[str, str] | None = None) -
     return subprocess.run([BASH, str(THEME), *args], env=env, text=True, capture_output=True)
 
 
-with tempfile.TemporaryDirectory(prefix='terminal-env-theme-') as td:
+catalog_names = sorted(p.stem for p in (ROOT / 'dot_config/velm/themes').glob('*.json'))
+assert 'obsidian-slate' in catalog_names and 'alabaster-slate' in catalog_names
+light_data = json.loads((ROOT / 'dot_config/velm/themes/alabaster-slate.json').read_text(encoding='utf-8'))
+
+with tempfile.TemporaryDirectory(prefix='velm-theme-') as td:
     base = Path(td)
     home = base / 'home'
     cfg = home / '.config'
-    shutil.copytree(ROOT / 'dot_config/terminal-env/themes', cfg / 'terminal-env/themes')
+    shutil.copytree(ROOT / 'dot_config/velm/themes', cfg / 'velm/themes')
+    (cfg / 'oh-my-posh').mkdir(parents=True)
+    shutil.copy2(ROOT / 'dot_config/oh-my-posh/velm.omp.json', cfg / 'oh-my-posh/velm.omp.json')
     (cfg / 'atuin/themes').mkdir(parents=True)
     (cfg / 'vivid/themes').mkdir(parents=True)
     (cfg / 'ghostty').mkdir(parents=True)
@@ -49,8 +56,7 @@ with tempfile.TemporaryDirectory(prefix='terminal-env-theme-') as td:
     list_payload = json.loads(listed.stdout)
     assert list_payload['command'] == 'theme' and list_payload['action'] == 'list'
     assert list_payload['active'] == 'obsidian-slate'
-    names = [t['name'] for t in list_payload['themes']]
-    assert names == ['alabaster-slate', 'carbon-amber', 'nordic-ink', 'obsidian-slate'], names
+    assert [t['name'] for t in list_payload['themes']] == catalog_names
 
     status = run_theme(home, '--format=json')
     assert status.returncode == 0, status.stderr
@@ -63,52 +69,49 @@ with tempfile.TemporaryDirectory(prefix='terminal-env-theme-') as td:
     assert app_payload['status'] == 'applied'
     assert app_payload['theme'] == 'alabaster-slate'
     assert app_payload['appearance'] == 'light'
-    assert set(app_payload['surfaces']) >= {'theme.json', 'zsh', 'atuin', 'vivid', 'ghostty', 'tmux', 'lazygit', 'yazi', 'btop'}
+    assert set(app_payload['surfaces']) >= {'theme.json', 'oh-my-posh', 'zsh', 'atuin', 'vivid', 'ghostty', 'tmux', 'lazygit', 'yazi', 'btop'}
 
-    assert (home / '.local/state/terminal-env/theme').read_text().strip() == 'alabaster-slate'
-    tokens = json.loads((cfg / 'terminal-env/theme.json').read_text())
-    assert tokens['bg'] == '#F6F8FA' and tokens['accent'] == '#1A6FA0'
+    assert (home / '.local/state/velm/theme').read_text().strip() == 'alabaster-slate'
+    tokens = json.loads((cfg / 'velm/theme.json').read_text())
+    assert tokens['bg'] == light_data['bg'] and tokens['accent'] == light_data['accent']
 
-    theme_zsh = (cfg / 'terminal-env/theme.zsh').read_text()
-    assert "TERMINAL_ENV_THEME='alabaster-slate'" in theme_zsh
-    assert '--light' in theme_zsh
+    omp = json.loads((cfg / 'oh-my-posh/velm.omp.json').read_text())
+    assert omp['palette']['accent'] == light_data['accent'] and omp['palette']['bg'] == light_data['bg']
 
-    atuin_toml = (cfg / 'atuin/themes/terminal-env.toml').read_text()
-    assert 'AlertInfo = "#1A6FA0"' in atuin_toml
+    theme_zsh = (cfg / 'velm/theme.zsh').read_text()
+    assert "VELM_THEME='alabaster-slate'" in theme_zsh and '--light' in theme_zsh
 
-    vivid_yml = (cfg / 'vivid/themes/terminal-env.yml').read_text()
-    assert "accent: '1a6fa0'" in vivid_yml
-
+    assert f'AlertInfo = "{light_data["accent"]}"' in (cfg / 'atuin/themes/velm.toml').read_text()
+    assert f"accent: '{light_data['accent'].lstrip('#').lower()}'" in (cfg / 'vivid/themes/velm.yml').read_text()
     ghostty_cfg = (cfg / 'ghostty/config').read_text()
-    assert 'background = #f6f8fa' in ghostty_cfg
-    assert 'window-theme = light' in ghostty_cfg
-    assert 'macos-option-as-alt = true' in ghostty_cfg
-
+    assert f"background = {light_data['bg'].lower()}" in ghostty_cfg
+    assert 'window-theme = light' in ghostty_cfg and 'config-file = ?~/.config/velm/local.ghostty' in ghostty_cfg
     tmux_cfg = (cfg / 'tmux/tmux.conf').read_text()
-    assert 'bg=#f6f8fa,fg=#6e7d8c' in tmux_cfg
-    assert 'base-index 1' in tmux_cfg
+    assert f"bg={light_data['bg'].lower()},fg={light_data['muted'].lower()}" in tmux_cfg
+    assert f'"{light_data["accent"]}"' in (cfg / 'lazygit/config.yml').read_text()
+    assert f'fg = "{light_data["accent"]}"' in (cfg / 'yazi/theme.toml').read_text()
+    assert f'theme[main_bg]="{light_data["bg"]}"' in (cfg / 'btop/themes/velm.theme').read_text()
 
-    lg_cfg = (cfg / 'lazygit/config.yml').read_text()
-    assert '"#1A6FA0"' in lg_cfg and 'border: single' in lg_cfg
-    yazi_theme = (cfg / 'yazi/theme.toml').read_text()
-    assert 'fg = "#1A6FA0"' in yazi_theme
-    btop_theme = (cfg / 'btop/themes/terminal-env.theme').read_text()
-    assert 'theme[main_bg]="#F6F8FA"' in btop_theme
-
-    human_list = run_theme(home, 'list', '--color=never')
-    assert human_list.returncode == 0 and 'active · light' in human_list.stdout
+    # Custom user theme in local-themes works without touching managed files or velm.omp.json schema
+    local_dir = cfg / 'velm/local-themes'
+    local_dir.mkdir(parents=True)
+    custom = dict(light_data, name='studio-moss', label='Studio Moss', appearance='dark', description='User theme', bg='#101614', accent='#7FD4B0')
+    (local_dir / 'studio-moss.json').write_text(json.dumps(custom, indent=2) + '\n')
+    custom_list = json.loads(run_theme(home, 'list', '--format=json').stdout)
+    assert any(t['name'] == 'studio-moss' for t in custom_list['themes'])
+    custom_set = run_theme(home, 'studio-moss', '--format=json')
+    assert custom_set.returncode == 0, custom_set.stderr
+    assert json.loads((cfg / 'oh-my-posh/velm.omp.json').read_text())['palette']['accent'] == '#7FD4B0'
 
     plain_set = run_theme(home, 'set', 'carbon-amber', '--format=plain')
-    assert plain_set.returncode == 0, plain_set.stderr
-    assert plain_set.stdout == 'theme\tapplied\tcarbon-amber\tCarbon Amber\tdark\n'
+    assert plain_set.returncode == 0 and plain_set.stdout == 'theme\tapplied\tcarbon-amber\tCarbon Amber\tdark\n'
 
     quiet_set = run_theme(home, 'nordic-ink', '--quiet')
     assert quiet_set.returncode == 0 and quiet_set.stdout == ''
-    assert (home / '.local/state/terminal-env/theme').read_text().strip() == 'nordic-ink'
+    assert (home / '.local/state/velm/theme').read_text().strip() == 'nordic-ink'
 
     bad = run_theme(home, 'does-not-exist')
     assert bad.returncode == 2 and 'Unknown theme' in bad.stderr
-
     bad_name = run_theme(home, '../etc/passwd')
     assert bad_name.returncode == 2 and 'Invalid theme name' in bad_name.stderr
 

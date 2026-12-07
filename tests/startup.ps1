@@ -1,9 +1,9 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-. (Join-Path $root 'dot_config/terminal-env/powershell/editing.ps1')
+. (Join-Path $root 'dot_config/velm/powershell/editing.ps1')
 
 foreach ($path in @('normal.txt', 'with space.txt', "apostrophe's.txt", '$($env:USERPROFILE).txt', 'a;b&c[1].txt')) {
-    $argument = ConvertTo-TerminalEnvPathArgument $path
+    $argument = ConvertTo-VelmPathArgument $path
     $tokens = $null; $parseErrors = $null
     $ast = [Management.Automation.Language.Parser]::ParseInput("Write-Output $argument", [ref]$tokens, [ref]$parseErrors)
     if ($parseErrors.Count) { throw 'File argument did not parse' }

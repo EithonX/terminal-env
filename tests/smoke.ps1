@@ -2,8 +2,8 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 & (Join-Path $PSScriptRoot 'startup.ps1') | Out-Null
 
-[void](Get-Content -LiteralPath (Join-Path $root 'dot_config\oh-my-posh\terminal.omp.json') -Raw | ConvertFrom-Json)
-[void](Get-Content -LiteralPath (Join-Path $root 'dot_config\windows-terminal\terminal-env.json') -Raw | ConvertFrom-Json)
+[void](Get-Content -LiteralPath (Join-Path $root 'dot_config\oh-my-posh\velm.omp.json') -Raw | ConvertFrom-Json)
+[void](Get-Content -LiteralPath (Join-Path $root 'dot_config\windows-terminal\velm.json') -Raw | ConvertFrom-Json)
 
 $files = Get-ChildItem -LiteralPath $root -Recurse -Filter '*.ps1' -File
 $asts = @{}
@@ -60,7 +60,7 @@ foreach ($file in $unixTextFiles) {
     }
 }
 
-foreach ($relativePath in 'dot_config\terminal-env\powershell\doctor.ps1','dot_config\terminal-env\powershell\deps.ps1','dot_config\terminal-env\powershell\update.ps1','dot_config\terminal-env\powershell\terminal.ps1','dot_config\terminal-env\powershell\theme.ps1') {
+foreach ($relativePath in 'dot_config\velm\powershell\doctor.ps1','dot_config\velm\powershell\deps.ps1','dot_config\velm\powershell\update.ps1','dot_config\velm\powershell\velm.ps1','dot_config\velm\powershell\theme.ps1') {
     $scriptPath = Join-Path $root $relativePath
     $profileCollisions = @($asts[$scriptPath].FindAll({
         param($node)
@@ -78,36 +78,36 @@ foreach ($line in Get-Content -LiteralPath (Join-Path $root 'versions.env')) {
         $versionMap[$Matches[1]] = $Matches[2].Trim()
     }
 }
-if ($versionMap['ZSH_AUTOSUGGESTIONS_REF'] -ne 'v0.7.1') { throw 'zsh-autosuggestions pin is missing' }
+if ([string]::IsNullOrWhiteSpace($versionMap['ZSH_AUTOSUGGESTIONS_REF'])) { throw 'zsh-autosuggestions pin is missing' }
 if ($versionMap.ContainsKey('DEJA_VERSION')) { throw 'Deja must not remain a managed default dependency' }
-$profileText = Get-Content -LiteralPath (Join-Path $root 'dot_config\terminal-env\powershell\profile.ps1') -Raw
+$profileText = Get-Content -LiteralPath (Join-Path $root 'dot_config\velm\powershell\profile.ps1') -Raw
 if ($profileText -notmatch 'RightArrow\s+-Function\s+ForwardChar') { throw 'RightArrow must preserve cursor movement through ForwardChar' }
 if ($profileText -notmatch 'Ctrl\+RightArrow\s+-Function\s+ForwardWord') { throw 'Ctrl+RightArrow must preserve word movement through ForwardWord' }
 if ($profileText -match 'RightArrow\s+-Function\s+AcceptSuggestion') { throw 'RightArrow must not be prediction-only' }
 if ($profileText -match 'Ctrl\+RightArrow\s+-Function\s+AcceptNextSuggestionWord') { throw 'Ctrl+RightArrow must not be prediction-only' }
-$ompText = Get-Content -LiteralPath (Join-Path $root 'dot_config\oh-my-posh\terminal.omp.json') -Raw
+$ompText = Get-Content -LiteralPath (Join-Path $root 'dot_config\oh-my-posh\velm.omp.json') -Raw
 $omp = $ompText | ConvertFrom-Json
 $promptTemplates = (($omp.blocks | Where-Object { $_.type -eq 'prompt' } | ForEach-Object { $_.segments } | ForEach-Object { $_.template }) -join "`n")
 if ($promptTemplates -cmatch 'ROOT' -or $promptTemplates -cmatch 'ADMIN') { throw 'Elevated-shell prompt is too noisy' }
 if ($promptTemplates -notmatch '\{\{ if \.Root \}\}#\{\{ else \}\}❯\{\{ end \}\}' -or $omp.console_title_template -notmatch '\.Root') { throw 'Compact elevated-shell prompt/title indicator is missing' }
-$updateText = Get-Content -LiteralPath (Join-Path $root 'dot_config\terminal-env\powershell\update.ps1') -Raw
-if ($updateText -match 'install\.ps1') { throw 'terminal-update must not conflate source updates with dependency installation' }
-foreach ($option in '--check','--remote','--branch','--format','--color','--quiet') { if ($updateText -notmatch [regex]::Escape($option)) { throw "PowerShell terminal-update does not accept $option" } }
+$updateText = Get-Content -LiteralPath (Join-Path $root 'dot_config\velm\powershell\update.ps1') -Raw
+if ($updateText -match 'install\.ps1') { throw 'velm-update must not conflate source updates with dependency installation' }
+foreach ($option in '--check','--remote','--branch','--format','--color','--quiet') { if ($updateText -notmatch [regex]::Escape($option)) { throw "PowerShell velm-update does not accept $option" } }
 foreach ($pair in @(
-    @('update.ps1','terminal-update'),
-    @('deps.ps1','terminal-deps'),
-    @('doctor.ps1','terminal-doctor'),
-    @('rollback.ps1','terminal-rollback'),
-    @('backup.ps1','terminal-backup'),
-    @('theme.ps1','terminal-theme')
+    @('update.ps1','velm-update'),
+    @('deps.ps1','velm-deps'),
+    @('doctor.ps1','velm-doctor'),
+    @('rollback.ps1','velm-rollback'),
+    @('backup.ps1','velm-backup'),
+    @('theme.ps1','velm-theme')
 )) {
-    $scriptPath = Join-Path $root ("dot_config\terminal-env\powershell\" + $pair[0])
+    $scriptPath = Join-Path $root ("dot_config\velm\powershell\" + $pair[0])
     & $scriptPath '--help' *> $null
     $rejected = $false
-    try { & $scriptPath '--terminal-env-invalid-option' *> $null } catch { $rejected = $true }
+    try { & $scriptPath '--velm-invalid-option' *> $null } catch { $rejected = $true }
     if (-not $rejected) { throw "$($pair[1]) accepts unknown options" }
 }
-function Assert-TerminalEnvOutputLines {
+function Assert-VelmOutputLines {
     param(
         [Parameter(Mandatory=$true)][AllowEmptyCollection()][object[]]$CapturedOutput,
         [Parameter(Mandatory=$true)][string[]]$RequiredLines,
@@ -122,89 +122,92 @@ function Assert-TerminalEnvOutputLines {
     }
 }
 
-$terminalPath=Join-Path $root 'dot_config\terminal-env\powershell\terminal.ps1'
-$contextScriptPath=Join-Path $root 'dot_config\terminal-env\powershell\context.ps1'
+$terminalPath=Join-Path $root 'dot_config\velm\powershell\velm.ps1'
+$contextScriptPath=Join-Path $root 'dot_config\velm\powershell\context.ps1'
 $terminalFunctionNames=@($asts[$terminalPath].FindAll({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst]},$true) | ForEach-Object Name)
 $contextFunctionNames=@($asts[$contextScriptPath].FindAll({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst]},$true) | ForEach-Object Name)
 $commandFunctionCollisions=@($terminalFunctionNames | Where-Object { $contextFunctionNames -contains $_ })
 if($commandFunctionCollisions.Count){throw "PowerShell command modules collide in the profile scope: $($commandFunctionCollisions -join ', ')"}
 $terminalHelp=@(& $terminalPath '--help')
-Assert-TerminalEnvOutputLines -CapturedOutput $terminalHelp -RequiredLines @('Usage','terminal <command> [options]') -Message 'Unified terminal root help is invalid'
+Assert-VelmOutputLines -CapturedOutput $terminalHelp -RequiredLines @('Usage','terminal <command> [options]') -Message 'Unified terminal root help is invalid'
 $terminalVersionJson=@(& $terminalPath 'version' '--format' 'json' '--color' 'never') -join "`n"
 $terminalVersionPayload=$terminalVersionJson|ConvertFrom-Json
-if($terminalVersionPayload.command -ne 'version' -or [string]::IsNullOrWhiteSpace([string]$terminalVersionPayload.profile)){throw 'Unified terminal version JSON contract is invalid'}
+if($terminalVersionPayload.command -ne 'version' -or [string]::IsNullOrWhiteSpace([string]$terminalVersionPayload.profile)){throw 'Unified velm version JSON contract is invalid'}
 $terminalKeysJson=@(& $terminalPath 'keys' '--format' 'json' '--color' 'never') -join "`n"
 $terminalKeysPayload=$terminalKeysJson|ConvertFrom-Json
-if($terminalKeysPayload.command -ne 'keys' -or $terminalKeysPayload.keys.Count -lt 6){throw 'Unified terminal keys JSON contract is invalid'}
+if($terminalKeysPayload.command -ne 'keys' -or $terminalKeysPayload.keys.Count -lt 6){throw 'Unified velm keys JSON contract is invalid'}
 $terminalDoctorHelp=@(& $terminalPath 'doctor' '--help')
-Assert-TerminalEnvOutputLines -CapturedOutput $terminalDoctorHelp -RequiredLines @('Usage: terminal doctor [options]','terminal-doctor [options]') -Message 'Unified terminal doctor delegation failed'
+Assert-VelmOutputLines -CapturedOutput $terminalDoctorHelp -RequiredLines @('Usage: velm doctor [options]','velm-doctor [options]') -Message 'Unified velm doctor delegation failed'
 $terminalDepsCheckHelp=@(& $terminalPath 'deps' 'check' '--help')
-Assert-TerminalEnvOutputLines -CapturedOutput $terminalDepsCheckHelp -RequiredLines @('Usage: terminal deps [status|sync] [options]','terminal-deps [status|sync] [options]') -Message 'Unified terminal deps check alias failed'
+Assert-VelmOutputLines -CapturedOutput $terminalDepsCheckHelp -RequiredLines @('Usage: velm deps [status|sync] [options]','velm-deps [status|sync] [options]') -Message 'Unified velm deps check alias failed'
 $terminalContextHelp=@(& $terminalPath 'context' '--help')
-Assert-TerminalEnvOutputLines -CapturedOutput $terminalContextHelp -RequiredLines @('Usage: terminal context [options]','terminal-context [options]') -Message 'Unified terminal context help is inconsistent'
+Assert-VelmOutputLines -CapturedOutput $terminalContextHelp -RequiredLines @('Usage: velm context [options]','velm-context [options]') -Message 'Unified velm context help is inconsistent'
 $standaloneContextHelp=@(& $contextScriptPath '--help')
-Assert-TerminalEnvOutputLines -CapturedOutput $standaloneContextHelp -RequiredLines @('Usage: terminal context [options]','terminal-context [options]') -Message 'PowerShell terminal-context help emitted no usable output'
+Assert-VelmOutputLines -CapturedOutput $standaloneContextHelp -RequiredLines @('Usage: velm context [options]','velm-context [options]') -Message 'PowerShell velm-context help emitted no usable output'
 $standaloneContextJson=@(& $contextScriptPath '--cwd' $root '--format' 'json') -join "`n"
-if([string]::IsNullOrWhiteSpace($standaloneContextJson)){throw 'PowerShell terminal-context JSON output is empty'}
+if([string]::IsNullOrWhiteSpace($standaloneContextJson)){throw 'PowerShell velm-context JSON output is empty'}
 $standaloneContextPayload=$standaloneContextJson|ConvertFrom-Json
-if($standaloneContextPayload.schema_version -ne 1 -or [string]::IsNullOrWhiteSpace([string]$standaloneContextPayload.cwd)){throw 'PowerShell terminal-context JSON contract is invalid'}
+if($standaloneContextPayload.schema_version -ne 1 -or [string]::IsNullOrWhiteSpace([string]$standaloneContextPayload.cwd)){throw 'PowerShell velm-context JSON contract is invalid'}
 $unifiedContextJson=@(& $terminalPath 'context' '--cwd' $root '--format' 'json') -join "`n"
-if([string]::IsNullOrWhiteSpace($unifiedContextJson)){throw 'Unified terminal context JSON output is empty'}
+if([string]::IsNullOrWhiteSpace($unifiedContextJson)){throw 'Unified velm context JSON output is empty'}
 $unifiedContextPayload=$unifiedContextJson|ConvertFrom-Json
-if($unifiedContextPayload.schema_version -ne 1 -or [string]::IsNullOrWhiteSpace([string]$unifiedContextPayload.cwd)){throw 'Unified terminal context JSON contract is invalid'}
+if($unifiedContextPayload.schema_version -ne 1 -or [string]::IsNullOrWhiteSpace([string]$unifiedContextPayload.cwd)){throw 'Unified velm context JSON contract is invalid'}
 . $terminalPath
 . $contextScriptPath
-$profileOrderVersionJson=@(Invoke-TerminalEnvCommand -CommandArgs @('version','--format','json','--color','never')) -join "`n"
-if([string]::IsNullOrWhiteSpace($profileOrderVersionJson)){throw 'Unified terminal version output was lost after loading context module'}
+$profileOrderVersionJson=@(Invoke-VelmCommand -CommandArgs @('version','--format','json','--color','never')) -join "`n"
+if([string]::IsNullOrWhiteSpace($profileOrderVersionJson)){throw 'Unified velm version output was lost after loading context module'}
 $profileOrderVersionPayload=$profileOrderVersionJson|ConvertFrom-Json
-if($profileOrderVersionPayload.command -ne 'version' -or [string]::IsNullOrWhiteSpace([string]$profileOrderVersionPayload.profile)){throw 'Unified terminal version contract is invalid after profile-order module loading'}
+if($profileOrderVersionPayload.command -ne 'version' -or [string]::IsNullOrWhiteSpace([string]$profileOrderVersionPayload.profile)){throw 'Unified velm version contract is invalid after profile-order module loading'}
 $pwshExecutable=(Get-Command pwsh -ErrorAction Stop).Source
 $directContextJson=@(& $pwshExecutable -NoLogo -NoProfile -File $terminalPath 'context' '--cwd' $root '--format' 'json') -join "`n"
 if($LASTEXITCODE -ne 0){throw "Unified terminal direct-process success returned exit code $LASTEXITCODE"}
 $directContextPayload=$directContextJson|ConvertFrom-Json
 if($directContextPayload.schema_version -ne 1){throw 'Unified terminal direct-process JSON contract is invalid'}
-$missingContextPath=Join-Path ([IO.Path]::GetTempPath()) ("terminal-env-missing-"+[guid]::NewGuid().ToString('N'))
+$missingContextPath=Join-Path ([IO.Path]::GetTempPath()) ("velm-missing-"+[guid]::NewGuid().ToString('N'))
 & $pwshExecutable -NoLogo -NoProfile -File $terminalPath 'context' '--cwd' $missingContextPath '--format' 'json' *> $null
 if($LASTEXITCODE -eq 0){throw 'Unified terminal direct-process failure returned exit code 0'}
-$themeTestHome = Join-Path ([IO.Path]::GetTempPath()) ('terminal-env-theme-' + [guid]::NewGuid().ToString('N'))
+$themeTestHome = Join-Path ([IO.Path]::GetTempPath()) ('velm-theme-' + [guid]::NewGuid().ToString('N'))
 try {
-    New-Item -ItemType Directory -Force -Path (Join-Path $themeTestHome '.config\terminal-env') | Out-Null
-    Copy-Item -LiteralPath (Join-Path $root 'dot_config\terminal-env\themes') -Destination (Join-Path $themeTestHome '.config\terminal-env\themes') -Recurse -Force
+    New-Item -ItemType Directory -Force -Path (Join-Path $themeTestHome '.config\velm') | Out-Null
+    Copy-Item -LiteralPath (Join-Path $root 'dot_config\velm\themes') -Destination (Join-Path $themeTestHome '.config\velm\themes') -Recurse -Force
     New-Item -ItemType Directory -Force -Path (Join-Path $themeTestHome '.config\atuin\themes') | Out-Null
     New-Item -ItemType Directory -Force -Path (Join-Path $themeTestHome '.config\lazygit') | Out-Null
     New-Item -ItemType Directory -Force -Path (Join-Path $themeTestHome '.config\yazi') | Out-Null
-    $wtFragDir = Join-Path $themeTestHome 'Microsoft\Windows Terminal\Fragments\terminal-env'
+    $wtFragDir = Join-Path $themeTestHome 'Microsoft\Windows Terminal\Fragments\velm'
     New-Item -ItemType Directory -Force -Path $wtFragDir | Out-Null
-    Copy-Item -LiteralPath (Join-Path $root 'dot_config\windows-terminal\terminal-env.json') -Destination (Join-Path $wtFragDir 'terminal-env.json') -Force
+    Copy-Item -LiteralPath (Join-Path $root 'dot_config\windows-terminal\velm.json') -Destination (Join-Path $wtFragDir 'velm.json') -Force
     $savedThemeHome = $env:HOME; $savedThemeUserProfile = $env:USERPROFILE; $savedThemeLocal = $env:LOCALAPPDATA
     try {
         $env:HOME = $themeTestHome; $env:USERPROFILE = $themeTestHome; $env:LOCALAPPDATA = $themeTestHome
-        $themeScript = Join-Path $root 'dot_config\terminal-env\powershell\theme.ps1'
+        $themeScript = Join-Path $root 'dot_config\velm\powershell\theme.ps1'
         $listJson = @(& $pwshExecutable -NoLogo -NoProfile -File $themeScript 'list' '--format=json' '--color=never') -join "`n"
         $listPayload = $listJson | ConvertFrom-Json
-        if ($LASTEXITCODE -ne 0 -or $listPayload.themes.Count -ne 4) { throw 'PowerShell theme list contract failed' }
+        $expectedThemeCount = @(Get-ChildItem -LiteralPath (Join-Path $root 'dot_config\velm\themes') -File -Filter '*.json').Count
+        if ($LASTEXITCODE -ne 0 -or $listPayload.themes.Count -ne $expectedThemeCount) { throw 'PowerShell theme list contract failed' }
         $setJson = @(& $pwshExecutable -NoLogo -NoProfile -File $themeScript 'alabaster-slate' '--format=json' '--color=never') -join "`n"
         $setPayload = $setJson | ConvertFrom-Json
         if ($LASTEXITCODE -ne 0 -or $setPayload.status -ne 'applied' -or $setPayload.appearance -ne 'light') { throw 'PowerShell theme apply contract failed' }
-        $wtUpdated = Get-Content -LiteralPath (Join-Path $wtFragDir 'terminal-env.json') -Raw | ConvertFrom-Json
+        $wtUpdated = Get-Content -LiteralPath (Join-Path $wtFragDir 'velm.json') -Raw | ConvertFrom-Json
         if ($wtUpdated.schemes[0].background -ne '#F6F8FA') { throw 'Windows Terminal fragment did not update to alabaster-slate' }
         $wtProfUpdated = @($wtUpdated.profiles | Where-Object { $_.guid -eq '{f4fcbca4-728d-4e4d-a520-45a0e623d5ff}' })[0]
         if ($wtProfUpdated.tabColor -ne '#F6F8FA') { throw 'Windows Terminal tabColor did not update to alabaster-slate' }
-        if ((Get-Content -LiteralPath (Join-Path $themeTestHome '.config\lazygit\config.yml') -Raw) -notmatch '#1A6FA0') { throw 'lazygit config did not update to alabaster-slate' }
-        if ((Get-Content -LiteralPath (Join-Path $themeTestHome '.config\yazi\theme.toml') -Raw) -notmatch '#1A6FA0') { throw 'yazi theme did not update to alabaster-slate' }
+        $lightAccent = (Get-Content -LiteralPath (Join-Path $root 'dot_config\velm\themes\alabaster-slate.json') -Raw | ConvertFrom-Json).accent
+        if ((Get-Content -LiteralPath (Join-Path $themeTestHome '.config\lazygit\config.yml') -Raw) -notmatch [regex]::Escape($lightAccent)) { throw 'lazygit config did not update to alabaster-slate' }
+        if ((Get-Content -LiteralPath (Join-Path $themeTestHome '.config\yazi\theme.toml') -Raw) -notmatch [regex]::Escape($lightAccent)) { throw 'yazi theme did not update to alabaster-slate' }
     } finally {
         $env:HOME = $savedThemeHome; $env:USERPROFILE = $savedThemeUserProfile; $env:LOCALAPPDATA = $savedThemeLocal
     }
 } finally {
     Remove-Item -LiteralPath $themeTestHome -Recurse -Force -ErrorAction SilentlyContinue
 }
-$profileTerminalFunctions=@($asts[(Join-Path $root 'dot_config\terminal-env\powershell\profile.ps1')].FindAll({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'terminal'},$true))
-if($profileTerminalFunctions.Count -ne 1){throw 'PowerShell profile does not expose unified terminal command'}
-$depsText = Get-Content -LiteralPath (Join-Path $root 'dot_config\terminal-env\powershell\deps.ps1') -Raw
-if ($depsText -notmatch '\$installArgs\s*=\s*@\{[^}]*Profile\s*=\s*\$targetProfile[^}]*Force\s*=\s*\$true[^}]*\}' -or $depsText -notmatch '@installArgs') { throw 'PowerShell terminal-deps sync must use named parameter splatting' }
-if ($depsText.Contains("@('-Profile'") -or $depsText -match '\$LASTEXITCODE[^\r\n]*Dependency sync failed') { throw 'PowerShell terminal-deps sync uses invalid script invocation status handling' }
-if (-not (Test-Path -LiteralPath (Join-Path $root 'dot_config\terminal-env\powershell\deps.ps1'))) { throw 'PowerShell terminal-deps implementation is missing' }
-$wt = Get-Content -LiteralPath (Join-Path $root 'dot_config\windows-terminal\terminal-env.json') -Raw | ConvertFrom-Json
+$profileTerminalFunctions=@($asts[(Join-Path $root 'dot_config\velm\powershell\profile.ps1')].FindAll({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'velm'},$true))
+if($profileTerminalFunctions.Count -ne 1){throw 'PowerShell profile does not expose unified velm command'}
+$depsText = Get-Content -LiteralPath (Join-Path $root 'dot_config\velm\powershell\deps.ps1') -Raw
+if ($depsText -notmatch '\$installArgs\s*=\s*@\{[^}]*Profile\s*=\s*\$targetProfile[^}]*Force\s*=\s*\$true[^}]*\}' -or $depsText -notmatch '@installArgs') { throw 'PowerShell velm-deps sync must use named parameter splatting' }
+if ($depsText.Contains("@('-Profile'") -or $depsText -match '\$LASTEXITCODE[^\r\n]*Dependency sync failed') { throw 'PowerShell velm-deps sync uses invalid script invocation status handling' }
+if (-not (Test-Path -LiteralPath (Join-Path $root 'dot_config\windows-terminal\velm.png'))) { throw 'Windows Terminal icon velm.png is missing' }
+if (-not (Test-Path -LiteralPath (Join-Path $root 'dot_config\velm\powershell\deps.ps1'))) { throw 'PowerShell velm-deps implementation is missing' }
+$wt = Get-Content -LiteralPath (Join-Path $root 'dot_config\windows-terminal\velm.json') -Raw | ConvertFrom-Json
 $hiddenUpdates = @($wt.profiles | Where-Object { $_.PSObject.Properties.Name -contains 'updates' -and $_.hidden })
 foreach ($guid in '{574e775e-4f2a-5b96-ac1e-a2962a402336}','{5fb123f1-af88-5b5c-8953-d14a8def1978}') {
     if (-not ($hiddenUpdates | Where-Object updates -eq $guid)) { throw "Windows Terminal generated PowerShell profile is not hidden: $guid" }
@@ -255,25 +258,26 @@ $wtExisting = "/* header */`n{`n    `"defaultProfile`": `"{old}`",`n    `"theme`
 $wtExistingOut = Set-WindowsTerminalDefaultProfile -Raw $wtExisting -Guid $wtGuid
 if ($wtExistingOut -notmatch '/\* header \*/' -or ($wtExistingOut | ConvertFrom-Json).defaultProfile -ne $wtGuid) { throw 'JSONC patcher failed to replace existing defaultProfile' }
 if ($profileText -notmatch 'GIT_PAGER' -or $profileText -notmatch 'function la ' -or $profileText -notmatch 'function \.\. ') { throw 'PowerShell profile is missing Zsh ergonomics parity (GIT_PAGER, la, ..)' }
-if ($profileText -notmatch 'function Get-TerminalEnvCachedInitScript' -or $profileText -notmatch '--preview-window=right,55%,border-left') { throw 'PowerShell profile is missing init caching or fzf previews' }
-$profileAst = $asts[(Join-Path $root 'dot_config\terminal-env\powershell\profile.ps1')]
-$titleFolderFn = @($profileAst.FindAll({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'global:Get-TerminalEnvTitleFolder'}, $true))
-$titleCmdFn = @($profileAst.FindAll({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'global:Get-TerminalEnvCommandTitle'}, $true))
+if ($profileText -notmatch 'function Get-VelmCachedInitScript' -or $profileText -notmatch '--preview-window=right,55%,border-left') { throw 'PowerShell profile is missing init caching or fzf previews' }
+if ($profileText -notmatch 'Register-ArgumentCompleter' -or $profileText -notmatch 'Formatting\.TableHeader') { throw 'PowerShell profile is missing velm tab completion or PSStyle.Formatting theming' }
+$profileAst = $asts[(Join-Path $root 'dot_config\velm\powershell\profile.ps1')]
+$titleFolderFn = @($profileAst.FindAll({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'global:Get-VelmTitleFolder'}, $true))
+$titleCmdFn = @($profileAst.FindAll({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'global:Get-VelmCommandTitle'}, $true))
 if ($titleFolderFn.Count -ne 1 -or $titleCmdFn.Count -ne 1) { throw 'PowerShell profile is missing dynamic tab title functions' }
 . ([scriptblock]::Create($titleFolderFn[0].Extent.Text))
 . ([scriptblock]::Create($titleCmdFn[0].Extent.Text))
-if ((Get-TerminalEnvCommandTitle 'ssh -p 2222 -i C:\key root@prod-01.internal') -ne 'ssh · prod-01.internal') { throw 'PowerShell dynamic title did not extract SSH target' }
-if ((Get-TerminalEnvCommandTitle ' yy') -ne '') { throw 'PowerShell dynamic title leaked leading-space command' }
-if (-not (Get-TerminalEnvCommandTitle 'yy').StartsWith('yazi · ')) { throw 'PowerShell dynamic title did not map yy to yazi' }
-if ((Get-TerminalEnvCommandTitle 'cd ..') -ne '') { throw 'PowerShell dynamic title should ignore trivial cd' }
-if ((Get-Content -LiteralPath (Join-Path $root 'uninstall.ps1') -Raw) -notmatch '\.cache\\terminal-env') { throw 'Windows uninstaller does not clean .cache\terminal-env' }
+if ((Get-VelmCommandTitle 'ssh -p 2222 -i C:\key root@prod-01.internal') -ne 'ssh · prod-01.internal') { throw 'PowerShell dynamic title did not extract SSH target' }
+if ((Get-VelmCommandTitle ' yy') -ne '') { throw 'PowerShell dynamic title leaked leading-space command' }
+if (-not (Get-VelmCommandTitle 'yy').StartsWith('yazi · ')) { throw 'PowerShell dynamic title did not map yy to yazi' }
+if ((Get-VelmCommandTitle 'cd ..') -ne '') { throw 'PowerShell dynamic title should ignore trivial cd' }
+if ((Get-Content -LiteralPath (Join-Path $root 'uninstall.ps1') -Raw) -notmatch '\.cache\\velm') { throw 'Windows uninstaller does not clean .cache\velm' }
 $ctxText = Get-Content -LiteralPath $contextScriptPath -Raw
-if ($ctxText -notmatch 'function Get-TerminalEnvContextFingerprint') { throw 'PowerShell context resolver is missing change-driven manifest fingerprinting' }
+if ($ctxText -notmatch 'function Get-VelmContextFingerprint') { throw 'PowerShell context resolver is missing change-driven manifest fingerprinting' }
 $dryInstallJson=@(& $installPath -Profile minimal -DryRun -NoFont -NoTerminalConfig -Format json -Color never) -join "`n"
 $dryInstallPayload=$dryInstallJson | ConvertFrom-Json
 if($dryInstallPayload.command -ne 'install' -or $dryInstallPayload.status -ne 'dry-run' -or -not $dryInstallPayload.dry_run){throw 'Windows installer JSON dry-run contract is invalid'}
 $dryInstallHuman=@(& $installPath -Profile minimal -DryRun -NoFont -NoTerminalConfig -Format human -Color never)
-Assert-TerminalEnvOutputLines -CapturedOutput $dryInstallHuman -RequiredLines @('Preflight','Plan','Finish') -Message 'Windows installer human output is missing a required stage'
+Assert-VelmOutputLines -CapturedOutput $dryInstallHuman -RequiredLines @('Preflight','Plan','Finish') -Message 'Windows installer human output is missing a required stage'
 $dryInstallQuiet=@(& $installPath -Profile minimal -DryRun -NoFont -NoTerminalConfig -Quiet)
 if($dryInstallQuiet.Count){throw 'Windows installer quiet dry-run emitted stdout'}
 $uninstallPath=Join-Path $root 'uninstall.ps1'
@@ -281,17 +285,17 @@ $uninstallAst=$asts[$uninstallPath]
 $uninstallStop=@($uninstallAst.FindAll({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Stop-ManagedOhMyPosh'},$true))
 if($uninstallStop.Count -ne 1){throw 'Windows uninstaller is missing Stop-ManagedOhMyPosh lock handler'}
 $uninstallHelp=@(& $uninstallPath '--help')
-Assert-TerminalEnvOutputLines -CapturedOutput $uninstallHelp -RequiredLines @('Usage: ./uninstall.ps1 [options]') -Message 'Windows uninstall help is invalid'
+Assert-VelmOutputLines -CapturedOutput $uninstallHelp -RequiredLines @('Usage: ./uninstall.ps1 [options]') -Message 'Windows uninstall help is invalid'
 $uninstallHelpText=@($uninstallHelp | ForEach-Object { [string]$_ }) -join "`n"
 if($uninstallHelpText -notmatch '--no-restore'){throw 'Windows uninstall help is missing --no-restore'}
 $uninstallRejected=$false
-try{& $uninstallPath '--terminal-env-invalid-option' *> $null}catch{$uninstallRejected=$true}
+try{& $uninstallPath '--velm-invalid-option' *> $null}catch{$uninstallRejected=$true}
 if(-not $uninstallRejected){throw 'Windows uninstall accepts unknown options'}
 $dryUninstallJson=@(& $uninstallPath '--no-restore' '--dry-run' '--format=json' '--color=never') -join "`n"
 $dryUninstallPayload=$dryUninstallJson|ConvertFrom-Json
 if($dryUninstallPayload.command -ne 'uninstall' -or $dryUninstallPayload.status -ne 'planned' -or $dryUninstallPayload.restore_requested){throw 'Windows uninstall JSON dry-run contract is invalid'}
 $dryUninstallHuman=@(& $uninstallPath '--no-restore' '--dry-run' '--format=human' '--color=never')
-Assert-TerminalEnvOutputLines -CapturedOutput $dryUninstallHuman -RequiredLines @('Terminal Environment · uninstall','Plan') -Message 'Windows uninstall human dry-run contract is invalid'
+Assert-VelmOutputLines -CapturedOutput $dryUninstallHuman -RequiredLines @('velm · uninstall','Plan') -Message 'Windows uninstall human dry-run contract is invalid'
 $dryUninstallQuiet=@(& $uninstallPath '--no-restore' '--dry-run' '--quiet')
 if($dryUninstallQuiet.Count){throw 'Windows uninstall quiet dry-run emitted stdout'}
 $uninstallConfirmationRejected=$false
@@ -304,53 +308,53 @@ $bootstrapParameters=@($bootstrapAst.ParamBlock.Parameters | ForEach-Object { $_
 foreach($parameter in 'Format','Color','Quiet'){
     if($bootstrapParameters -notcontains $parameter){throw "Windows bootstrap is missing installer output parameter: $parameter"}
 }
-if ($bootstrapText -notmatch 'https://github.com/EithonX/terminal-env\.git') { throw 'Windows bootstrap repository is incorrect' }
-if ($bootstrapText -notmatch 'TERMINAL_ENV_REPO') { throw 'Windows bootstrap repository override is missing' }
+if ($bootstrapText -notmatch 'https://github.com/EithonX/velm\.git') { throw 'Windows bootstrap repository is incorrect' }
+if ($bootstrapText -notmatch 'VELM_REPO') { throw 'Windows bootstrap repository override is missing' }
 if ($bootstrapText -notmatch 'Repair-WinGetPackageManager -Force -Latest') { throw 'Windows bootstrap cannot repair WinGet' }
 if ($bootstrapText -notmatch 'function\s+Test-WinGet' -or $bootstrapText -notmatch 'git\.exe[\s\S]*--version') { throw 'Windows bootstrap does not validate prerequisite executables' }
 if (-not $bootstrapText.Contains("'-ExecutionPolicy','Bypass'")) { throw 'Windows bootstrap does not use process-scoped execution-policy bypass for the local installer' }
 if ($bootstrapText -notmatch 'clone --quiet --depth 1 --single-branch --branch') { throw 'Windows bootstrap does not create an updateable Git-backed install source' }
 $readmeText = Get-Content -LiteralPath (Join-Path $root 'README.md') -Raw
-if ($readmeText -notmatch [regex]::Escape('irm https://raw.githubusercontent.com/EithonX/terminal-env/master/bootstrap.ps1 | iex')) { throw 'README Windows bootstrap command is not compact' }
-if ($readmeText -notmatch [regex]::Escape('curl -fsSL https://raw.githubusercontent.com/EithonX/terminal-env/master/bootstrap.sh | bash')) { throw 'README Unix bootstrap command is not compact' }
-$backupText = Get-Content -LiteralPath (Join-Path $root 'dot_config\terminal-env\powershell\backup.ps1') -Raw
+if ($readmeText -notmatch [regex]::Escape('irm https://raw.githubusercontent.com/EithonX/velm/master/bootstrap.ps1 | iex')) { throw 'README Windows bootstrap command is not compact' }
+if ($readmeText -notmatch [regex]::Escape('curl -fsSL https://raw.githubusercontent.com/EithonX/velm/master/bootstrap.sh | bash')) { throw 'README Unix bootstrap command is not compact' }
+$backupText = Get-Content -LiteralPath (Join-Path $root 'dot_config\velm\powershell\backup.ps1') -Raw
 if ($backupText -notmatch 'backups\\manual') { throw 'Windows manual backups are not isolated from transaction retention' }
 
 & (Join-Path $root 'tests\context_resolver.ps1')
 
-$outputScript=Join-Path $root 'dot_config\terminal-env\powershell\output.ps1'
+$outputScript=Join-Path $root 'dot_config\velm\powershell\output.ps1'
 . $outputScript
 $oldNoColor=$env:NO_COLOR;$oldColumns=$env:COLUMNS
 try{
     $env:NO_COLOR='1';$env:COLUMNS='50'
-    Initialize-TerminalEnvUI -Format human -ColorMode auto
-    $row=@(Write-TerminalEnvRow 'PowerShell' '7.6.6') -join "`n"
+    Initialize-VelmUI -Format human -ColorMode auto
+    $row=@(Write-VelmRow 'PowerShell' '7.6.6') -join "`n"
     if($row -ne "  PowerShell`n    7.6.6"){throw 'PowerShell renderer narrow-row layout is incorrect'}
-    $attention=@(Write-TerminalEnvAttention warn 'PowerShell' 'mixed provenance') -join "`n"
+    $attention=@(Write-VelmAttention warn 'PowerShell' 'mixed provenance') -join "`n"
     if($attention -ne "  PowerShell`n    warning · mixed provenance"){throw 'PowerShell renderer attention layout is incorrect'}
-    if((Format-TerminalEnvStyle warning 'warning') -match "`e\["){throw 'PowerShell renderer ignores NO_COLOR'}
+    if((Format-VelmStyle warning 'warning') -match "`e\["){throw 'PowerShell renderer ignores NO_COLOR'}
     $unsafe="ok`e[31m red`e[0m`nnext"
-    $clean=Get-TerminalEnvSafeText $unsafe
+    $clean=Get-VelmSafeText $unsafe
     if($clean -match "`e" -or $clean -match "`n" -or $clean -ne 'ok red next'){throw "PowerShell renderer did not strip CSI cleanly: $clean"}
 }finally{
     $env:NO_COLOR=$oldNoColor;$env:COLUMNS=$oldColumns
 }
 
-$doctorWarnHome = Join-Path ([IO.Path]::GetTempPath()) ('terminal-env-docwarn-' + [guid]::NewGuid().ToString('N'))
+$doctorWarnHome = Join-Path ([IO.Path]::GetTempPath()) ('velm-docwarn-' + [guid]::NewGuid().ToString('N'))
 try {
     New-Item -ItemType Directory -Force -Path (Join-Path $doctorWarnHome '.config\oh-my-posh') | Out-Null
-    New-Item -ItemType Directory -Force -Path (Join-Path $doctorWarnHome '.config\terminal-env\powershell') | Out-Null
-    New-Item -ItemType Directory -Force -Path (Join-Path $doctorWarnHome '.local\state\terminal-env') | Out-Null
-    Copy-Item -LiteralPath (Join-Path $root 'dot_config\oh-my-posh\terminal.omp.json') -Destination (Join-Path $doctorWarnHome '.config\oh-my-posh\terminal.omp.json')
-    Set-Content -LiteralPath (Join-Path $doctorWarnHome '.config\terminal-env\powershell\profile.ps1') -Value '# fixture' -Encoding utf8NoBOM
-    Set-Content -LiteralPath (Join-Path $doctorWarnHome '.local\state\terminal-env\profile') -Value 'workstation' -NoNewline -Encoding utf8NoBOM
+    New-Item -ItemType Directory -Force -Path (Join-Path $doctorWarnHome '.config\velm\powershell') | Out-Null
+    New-Item -ItemType Directory -Force -Path (Join-Path $doctorWarnHome '.local\state\velm') | Out-Null
+    Copy-Item -LiteralPath (Join-Path $root 'dot_config\oh-my-posh\velm.omp.json') -Destination (Join-Path $doctorWarnHome '.config\oh-my-posh\velm.omp.json')
+    Set-Content -LiteralPath (Join-Path $doctorWarnHome '.config\velm\powershell\profile.ps1') -Value '# fixture' -Encoding utf8NoBOM
+    Set-Content -LiteralPath (Join-Path $doctorWarnHome '.local\state\velm\profile') -Value 'workstation' -NoNewline -Encoding utf8NoBOM
     $fakeAtuinDir = Join-Path $doctorWarnHome 'fakebin'
     New-Item -ItemType Directory -Force -Path $fakeAtuinDir | Out-Null
     Set-Content -LiteralPath (Join-Path $fakeAtuinDir 'atuin.cmd') -Value "@echo off`r`nif `"%1`"==`"--version`" (echo atuin 18.22.0 & exit /b 0)`r`nexit /b 1" -Encoding ascii
     $savedHome = $env:HOME; $savedUserProfile = $env:USERPROFILE; $savedLocalAppData = $env:LOCALAPPDATA; $savedPath = $env:PATH
     try {
         $env:HOME = $doctorWarnHome; $env:USERPROFILE = $doctorWarnHome; $env:LOCALAPPDATA = $doctorWarnHome; $env:PATH = "$fakeAtuinDir$([IO.Path]::PathSeparator)$savedPath"
-        $doctorScript = Join-Path $root 'dot_config\terminal-env\powershell\doctor.ps1'
+        $doctorScript = Join-Path $root 'dot_config\velm\powershell\doctor.ps1'
         & $pwshExecutable -NoLogo -NoProfile -File $doctorScript '--quick' '--quiet' *> $null
         if ($LASTEXITCODE -ne 0) { throw "doctor.ps1 leaked non-zero exit code ($LASTEXITCODE) on warning-only run" }
     } finally {

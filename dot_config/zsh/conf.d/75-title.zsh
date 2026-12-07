@@ -1,4 +1,4 @@
-_terminal_env_title_folder() {
+_velm_title_folder() {
   if [[ $PWD == "$HOME" ]]; then
     printf '~'
   elif [[ $PWD == / ]]; then
@@ -8,7 +8,7 @@ _terminal_env_title_folder() {
   fi
 }
 
-_terminal_env_set_title() {
+_velm_set_title() {
   [[ -t 1 && ${TERM:-} != dumb ]] || return 0
   local title=${1-}
   title=${title//$'\033'/}
@@ -16,7 +16,7 @@ _terminal_env_set_title() {
   printf '\033]0;%s\007' "$title"
 }
 
-_terminal_env_emit_osc7() {
+_velm_emit_osc7() {
   [[ -t 1 && ${TERM:-} != dumb && -z ${TMUX:-} ]] || return 0
   local path=$PWD encoded='' i ch hex
   for (( i = 1; i <= ${#path}; i++ )); do
@@ -29,9 +29,9 @@ _terminal_env_emit_osc7() {
   printf '\033]7;file://%s%s\007' "${HOST:-localhost}" "$encoded"
 }
 
-_terminal_env_idle_title() {
+_velm_idle_title() {
   local folder title
-  folder=$(_terminal_env_title_folder)
+  folder=$(_velm_title_folder)
   if [[ -n ${SSH_CONNECTION:-}${SSH_TTY:-} ]]; then
     title="${HOST%%.*} · ${folder}"
   else
@@ -41,7 +41,7 @@ _terminal_env_idle_title() {
   printf '%s' "$title"
 }
 
-_terminal_env_command_title() {
+_velm_command_title() {
   local raw=${1-}
   [[ -n $raw && $raw != [[:space:]]* ]] || return 0
   local -a words
@@ -70,7 +70,7 @@ _terminal_env_command_title() {
   esac
 
   local folder
-  folder=$(_terminal_env_title_folder)
+  folder=$(_velm_title_folder)
   if [[ $cmd == ssh || $cmd == mosh ]]; then
     local i=$((idx+1)) target='' arg
     while (( i <= n )); do
@@ -94,19 +94,19 @@ _terminal_env_command_title() {
   printf '%s · %s' "$cmd" "$folder"
 }
 
-_terminal_env_title_precmd() {
-  _terminal_env_set_title "$(_terminal_env_idle_title)"
-  _terminal_env_emit_osc7
+_velm_title_precmd() {
+  _velm_set_title "$(_velm_idle_title)"
+  _velm_emit_osc7
 }
 
-_terminal_env_title_preexec() {
+_velm_title_preexec() {
   local title
-  title=$(_terminal_env_command_title "${1-}")
-  [[ -n $title ]] && _terminal_env_set_title "$title"
+  title=$(_velm_command_title "${1-}")
+  [[ -n $title ]] && _velm_set_title "$title"
 }
 
 if [[ -t 1 && ${TERM:-} != dumb ]]; then
   autoload -Uz add-zsh-hook
-  add-zsh-hook precmd _terminal_env_title_precmd
-  add-zsh-hook preexec _terminal_env_title_preexec
+  add-zsh-hook precmd _velm_title_precmd
+  add-zsh-hook preexec _velm_title_preexec
 fi

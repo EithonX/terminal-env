@@ -57,10 +57,10 @@ if [[ $PROFILE == auto ]]; then
   fi
 fi
 
-export TERMINAL_ENV_COLOR="$COLOR"
+export VELM_COLOR="$COLOR"
 terminal_common_color_init "$COLOR"
-ui_lib="$ROOT/dot_local/lib/terminal-env/output.sh"
-[[ -r $ui_lib ]] || die "Terminal Environment output library is missing: $ui_lib"
+ui_lib="$ROOT/dot_local/lib/velm/output.sh"
+[[ -r $ui_lib ]] || die "velm output library is missing: $ui_lib"
 # shellcheck disable=SC1090
 source "$ui_lib"
 te_ui_init "$FORMAT" "$COLOR" || die 'Could not initialize output mode.'
@@ -69,16 +69,18 @@ te_ui_init "$FORMAT" "$COLOR" || die 'Could not initialize output mode.'
 # SUDO_USER is empty; `sudo bash install.sh` is rejected so HOME cannot silently
 # become /root while the caller expected a per-user installation.
 if [[ $EUID -eq 0 && -n ${SUDO_USER:-} && ${SUDO_USER:-root} != root ]]; then
-  die "Do not run Terminal Environment with sudo. Run it as your user; the installer will request sudo only for system packages."
+  die "Do not run velm with sudo. Run it as your user; the installer will request sudo only for system packages."
 fi
 
 export PROFILE DRY_RUN NO_FONT
-STATE="$HOME/.local/state/terminal-env"
-SOURCE="$HOME/.local/share/terminal-env/source"
-CONFIG="$HOME/.config/terminal-env/chezmoi.toml"
+STATE="$HOME/.local/state/velm"
+SOURCE="$HOME/.local/share/velm/source"
+CONFIG="$HOME/.config/velm/chezmoi.toml"
 BACKUP="$STATE/backups/transactions/install-$(date -u +%Y%m%dT%H%M%SZ)-$$"
 PREVIOUS_LAST_BACKUP=$(cat "$STATE/last-install-backup" 2>/dev/null || true)
 PREVIOUS_NO_FONT=$(cat "$STATE/no-font" 2>/dev/null || true)
+PREVIOUS_SCHEMA=$(cat "$STATE/schema-version" 2>/dev/null || true)
+SCHEMA_VERSION=9
 LOCAL_BIN="$HOME/.local/bin"
 INSTALL_ACTIVE=0
 SAME_SOURCE=0
@@ -93,39 +95,39 @@ MANAGED_TARGETS=(
   "$HOME/.config/lazygit"
   "$HOME/.config/yazi"
   "$HOME/.config/btop"
-  "$HOME/.config/vivid/themes/terminal-env.yml"
-  "$HOME/.config/terminal-env"
+  "$HOME/.config/vivid/themes/velm.yml"
+  "$HOME/.config/velm"
   "$STATE/fonts"
   "$STATE/compat-links"
-  "$HOME/.local/share/terminal-env/zsh-plugins"
-  "$HOME/.local/lib/terminal-env"
-  "$HOME/.cache/terminal-env"
+  "$HOME/.local/share/velm/zsh-plugins"
+  "$HOME/.local/lib/velm"
+  "$HOME/.cache/velm"
   "$SOURCE"
   "$HOME/.local/bin/oh-my-posh"
   "$HOME/.local/bin/atuin"
   "$HOME/.local/bin/fzf"
   "$HOME/.local/bin/zoxide"
   "$HOME/.local/bin/chezmoi"
-  "$HOME/.local/bin/terminal"
-  "$HOME/.local/bin/terminal-doctor"
-  "$HOME/.local/bin/terminal-update"
-  "$HOME/.local/bin/terminal-rollback"
-  "$HOME/.local/bin/terminal-backup"
-  "$HOME/.local/bin/terminal-deps"
-  "$HOME/.local/bin/terminal-context"
-  "$HOME/.local/bin/terminal-theme"
+  "$HOME/.local/bin/velm"
+  "$HOME/.local/bin/velm-doctor"
+  "$HOME/.local/bin/velm-update"
+  "$HOME/.local/bin/velm-rollback"
+  "$HOME/.local/bin/velm-backup"
+  "$HOME/.local/bin/velm-deps"
+  "$HOME/.local/bin/velm-context"
+  "$HOME/.local/bin/velm-theme"
   "$HOME/.local/bin/deja"
 )
 
 HELPER_TARGETS=(
-  "$HOME/.local/bin/terminal"
-  "$HOME/.local/bin/terminal-doctor"
-  "$HOME/.local/bin/terminal-update"
-  "$HOME/.local/bin/terminal-rollback"
-  "$HOME/.local/bin/terminal-backup"
-  "$HOME/.local/bin/terminal-deps"
-  "$HOME/.local/bin/terminal-context"
-  "$HOME/.local/bin/terminal-theme"
+  "$HOME/.local/bin/velm"
+  "$HOME/.local/bin/velm-doctor"
+  "$HOME/.local/bin/velm-update"
+  "$HOME/.local/bin/velm-rollback"
+  "$HOME/.local/bin/velm-backup"
+  "$HOME/.local/bin/velm-deps"
+  "$HOME/.local/bin/velm-context"
+  "$HOME/.local/bin/velm-theme"
 )
 
 canonical_dir(){ (cd -- "$1" 2>/dev/null && pwd -P) || return 1; }
@@ -146,7 +148,7 @@ snapshot_managed_fonts(){
   fontdir=$(managed_font_dir) || return 0
   [[ -d $fontdir ]] || return 0
   shopt -s nullglob
-  for font in "$fontdir"/MonaspiceNeNerdFont-*.terminal-env-*.otf "$fontdir"/MonaspiceNeNerdFont-*.terminal-env-*.ttf; do
+  for font in "$fontdir"/MonaspiceNeNerdFont-*.velm-*.otf "$fontdir"/MonaspiceNeNerdFont-*.velm-*.ttf; do
     backup_path "$font" "$BACKUP"
   done
   shopt -u nullglob
@@ -157,7 +159,7 @@ remove_current_managed_fonts(){
   fontdir=$(managed_font_dir) || return 0
   [[ -d $fontdir ]] || return 0
   shopt -s nullglob
-  rm -f -- "$fontdir"/MonaspiceNeNerdFont-*.terminal-env-*.otf "$fontdir"/MonaspiceNeNerdFont-*.terminal-env-*.ttf
+  rm -f -- "$fontdir"/MonaspiceNeNerdFont-*.velm-*.otf "$fontdir"/MonaspiceNeNerdFont-*.velm-*.ttf
   shopt -u nullglob
   if [[ $PLATFORM == Linux ]] && have fc-cache; then fc-cache -f "$fontdir" >/dev/null 2>&1 || true; fi
 }
@@ -171,8 +173,8 @@ preflight_install(){
     *) die "Unsupported architecture: $ARCH" ;;
   esac
   [[ -d $HOME && -w $HOME ]] || die "Home directory is not writable: $HOME"
-  if [[ $SAME_SOURCE == 0 && -e $SOURCE && $FORCE != 1 && ! -f $SOURCE/.terminal-env-source ]]; then
-    die "$SOURCE exists and is not managed by Terminal Environment. Use --force only if you intend to replace it."
+  if [[ $SAME_SOURCE == 0 && -e $SOURCE && $FORCE != 1 && ! -f $SOURCE/.velm-source ]]; then
+    die "$SOURCE exists and is not managed by velm. Use --force only if you intend to replace it."
   fi
   if [[ $PLATFORM == Linux ]]; then
     [[ $(linux_pkg_manager) != unsupported ]] || die 'Unsupported Linux package manager. Supported: apt-get, dnf, pacman, zypper.'
@@ -185,9 +187,9 @@ run_install_child(){
   local progress_quiet=1
   (( VERBOSE )) && progress_quiet=0
   if (( QUIET )); then
-    TERMINAL_ENV_QUIET_PROGRESS=$progress_quiet TERMINAL_ENV_COLOR="$COLOR" "$@" >/dev/null
+    VELM_QUIET_PROGRESS=$progress_quiet VELM_COLOR="$COLOR" "$@" >/dev/null
   else
-    TERMINAL_ENV_QUIET_PROGRESS=$progress_quiet TERMINAL_ENV_COLOR="$COLOR" "$@" 1>&2
+    VELM_QUIET_PROGRESS=$progress_quiet VELM_COLOR="$COLOR" "$@" 1>&2
   fi
 }
 install_stage(){
@@ -257,7 +259,7 @@ rollback_install(){
   local rc=$?
   trap - ERR
   (( INSTALL_ACTIVE )) || exit "$rc"
-  printf '%s\n' 'Could not install Terminal Environment.' >&2
+  printf '%s\n' 'Could not install velm.' >&2
   printf '%s\n' 'Managed files are being restored from the transaction snapshot.' >&2
   set +e
   local target
@@ -275,6 +277,7 @@ rollback_install(){
   restore_backup_tree "$BACKUP"
   if [[ -n $PREVIOUS_LAST_BACKUP ]]; then printf '%s\n' "$PREVIOUS_LAST_BACKUP" > "$STATE/last-install-backup"; else rm -f "$STATE/last-install-backup"; fi
   if [[ -n $PREVIOUS_NO_FONT ]]; then printf '%s\n' "$PREVIOUS_NO_FONT" > "$STATE/no-font"; else rm -f "$STATE/no-font"; fi
+  if [[ -n $PREVIOUS_SCHEMA ]]; then printf '%s\n' "$PREVIOUS_SCHEMA" > "$STATE/schema-version"; else rm -f "$STATE/schema-version"; fi
   cleanup_failed_transaction "$BACKUP"
   printf '%s\n' 'Managed configuration was restored. System packages installed by the OS package manager were left in place.' >&2
   exit "$rc"
@@ -294,8 +297,9 @@ if [[ $DRY_RUN == 0 ]]; then
   [[ -f "$STATE/original-shell" ]] || printf '%s\n' "${SHELL:-}" > "$STATE/original-shell"
   printf '%s\n' "$PROFILE" > "$STATE/profile"
   printf '%s\n' "$NO_FONT" > "$STATE/no-font"
+  printf '%s\n' "$SCHEMA_VERSION" > "$STATE/schema-version"
   printf '%s\n' "$BACKUP" > "$STATE/last-install-backup"
-  chmod 600 "$STATE/original-backup" "$STATE/original-shell" "$STATE/profile" "$STATE/no-font" "$STATE/last-install-backup"
+  chmod 600 "$STATE/original-backup" "$STATE/original-shell" "$STATE/profile" "$STATE/no-font" "$STATE/schema-version" "$STATE/last-install-backup"
   INSTALL_ACTIVE=1
 fi
 
@@ -303,19 +307,19 @@ run_install_child bash "$ROOT/scripts/install-tools-unix.sh"
 
 if [[ $DRY_RUN == 0 ]]; then
   if [[ $SAME_SOURCE == 0 ]]; then
-    if [[ -e $SOURCE && $FORCE != 1 && ! -f $SOURCE/.terminal-env-source ]]; then
-      die "$SOURCE exists and is not managed by Terminal Environment. Use --force only if you intend to replace it."
+    if [[ -e $SOURCE && $FORCE != 1 && ! -f $SOURCE/.velm-source ]]; then
+      die "$SOURCE exists and is not managed by velm. Use --force only if you intend to replace it."
     fi
     NEW_SOURCE="$SOURCE.new.$$"
     rm -rf "$NEW_SOURCE"
     mkdir -p "$NEW_SOURCE"
     (cd "$ROOT" && tar --exclude='./.git' -cf - .) | (cd "$NEW_SOURCE" && tar -xf -)
     [[ -d "$ROOT/.git" ]] && cp -a "$ROOT/.git" "$NEW_SOURCE/.git"
-    : > "$NEW_SOURCE/.terminal-env-source"
+    : > "$NEW_SOURCE/.velm-source"
     rm -rf "$SOURCE"
     mv "$NEW_SOURCE" "$SOURCE"
   else
-    : > "$SOURCE/.terminal-env-source"
+    : > "$SOURCE/.velm-source"
   fi
 
   cat > "$CONFIG" <<EOF2
@@ -337,7 +341,7 @@ EOF2
   if [[ -d "$legacy_helper_dir/bin" ]]; then
     legacy_safe=1
     while IFS= read -r -d '' legacy_file; do
-      case "${legacy_file##*/}" in terminal-doctor|terminal-update|terminal-rollback|terminal-backup|terminal-deps|terminal-context) ;; *) legacy_safe=0;; esac
+      case "${legacy_file##*/}" in velm-doctor|velm-update|velm-rollback|velm-backup|velm-deps|velm-context) ;; *) legacy_safe=0;; esac
     done < <(find "$legacy_helper_dir" -type f -print0 2>/dev/null)
     if (( legacy_safe )); then rm -rf -- "$legacy_helper_dir"; else warn "Legacy $legacy_helper_dir exists with unrelated files; leaving it untouched."; fi
   fi
@@ -349,9 +353,13 @@ EOF2
   fi
 
   if [[ $PROFILE != minimal ]]; then run_install_child env PROFILE="$PROFILE" bash "$SOURCE/scripts/build-zsh-plugins.sh"; fi
-  if [[ -r "$STATE/theme" && -x "$HOME/.local/bin/terminal-theme" ]]; then
+  if [[ -x "$HOME/.local/bin/velm-theme" ]]; then
     saved_theme=$(tr -d '[:space:]' < "$STATE/theme" 2>/dev/null || true)
-    if [[ -n $saved_theme ]]; then "$HOME/.local/bin/terminal-theme" "$saved_theme" --quiet || true; fi
+    if [[ -n $saved_theme ]]; then
+      "$HOME/.local/bin/velm-theme" "$saved_theme" --quiet || true
+    elif [[ $PROFILE != minimal && -d "$HOME/.config/velm/themes" ]]; then
+      "$HOME/.local/bin/velm-theme" obsidian-slate --quiet || true
+    fi
   fi
 
   # Early development builds managed Deja. When upgrading through a full installer run,
@@ -372,12 +380,12 @@ fi
 
 if [[ $DRY_RUN == 0 ]]; then
   install_stage Verify
-  [[ -x "$HOME/.local/bin/terminal" ]] || die 'Managed terminal command was not installed.'
-  [[ -x "$HOME/.local/bin/terminal-doctor" ]] || die 'Managed terminal-doctor was not installed.'
-  PATH="$LOCAL_BIN:$PATH" "$HOME/.local/bin/terminal-doctor" --quick --quiet
+  [[ -x "$HOME/.local/bin/velm" ]] || die 'Managed velm command was not installed.'
+  [[ -x "$HOME/.local/bin/velm-doctor" ]] || die 'Managed velm-doctor was not installed.'
+  PATH="$LOCAL_BIN:$PATH" "$HOME/.local/bin/velm-doctor" --quick --quiet
   if [[ $PROFILE != minimal ]]; then
-    [[ -x "$HOME/.local/bin/terminal-deps" ]] || die 'Managed terminal-deps was not installed.'
-    PATH="$LOCAL_BIN:$PATH" "$HOME/.local/bin/terminal-deps" status --quiet
+    [[ -x "$HOME/.local/bin/velm-deps" ]] || die 'Managed velm-deps was not installed.'
+    PATH="$LOCAL_BIN:$PATH" "$HOME/.local/bin/velm-deps" status --quiet
   fi
   : > "$BACKUP/.complete"
   prune_transaction_backups 3

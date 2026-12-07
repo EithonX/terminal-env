@@ -33,15 +33,15 @@ jobs:
             install.sh
             uninstall.sh
             tests/smoke.sh
-            dot_local/bin/executable_terminal
-            dot_local/bin/executable_terminal-backup
-            dot_local/bin/executable_terminal-context
-            dot_local/bin/executable_terminal-deps
-            dot_local/bin/executable_terminal-doctor
-            dot_local/bin/executable_terminal-rollback
-            dot_local/bin/executable_terminal-theme
-            dot_local/bin/executable_terminal-update
-            dot_local/lib/terminal-env/output.sh
+            dot_local/bin/executable_velm
+            dot_local/bin/executable_velm-backup
+            dot_local/bin/executable_velm-context
+            dot_local/bin/executable_velm-deps
+            dot_local/bin/executable_velm-doctor
+            dot_local/bin/executable_velm-rollback
+            dot_local/bin/executable_velm-theme
+            dot_local/bin/executable_velm-update
+            dot_local/lib/velm/output.sh
 
   unix:
     name: ${{ matrix.os }}
@@ -133,16 +133,16 @@ jobs:
           install_json=$(bash ./install.sh --profile server --no-shell-change --no-font --format json)
           printf '%s\n' "$install_json" | jq -e '.status == "installed" and .profile == "server"' >/dev/null
           export PATH="$HOME/.local/bin:$PATH"
-          terminal doctor --quick --format json | jq -e '.summary.failure == 0' >/dev/null
-          terminal deps status --format json | jq -e '.summary.mismatch == 0 and .summary.pending == false' >/dev/null
-          terminal theme alabaster-slate --format json | jq -e '.status == "applied" and .theme == "alabaster-slate"' >/dev/null
-          terminal doctor --quick --format json | jq -e '.checks[] | select(.id == "active_theme" and .value == "alabaster-slate")' >/dev/null
-          terminal theme obsidian-slate --format json | jq -e '.status == "applied" and .theme == "obsidian-slate"' >/dev/null
-          terminal keys --format json | jq -e '.keys | length >= 15' >/dev/null
-          terminal context --cwd "$PWD" --format json | jq -e '.schema_version == 1' >/dev/null
-          terminal backup --format json | jq -e '.status == "created" and .bytes > 0' >/dev/null
-          TERM=xterm-256color script -qec 'zsh -ic "print -r -- \$TERMINAL_ENV_PROFILE"' /dev/null | grep -q 'server'
-          "$HOME/.local/share/terminal-env/source/uninstall.sh" --yes --format json | jq -e '.status == "uninstalled" and .restored == true' >/dev/null
+          velm doctor --quick --format json | jq -e '.summary.failure == 0' >/dev/null
+          velm deps status --format json | jq -e '.summary.mismatch == 0 and .summary.pending == false' >/dev/null
+          velm theme alabaster-slate --format json | jq -e '.status == "applied" and .theme == "alabaster-slate"' >/dev/null
+          velm doctor --quick --format json | jq -e '.checks[] | select(.id == "active_theme" and .value == "alabaster-slate")' >/dev/null
+          velm theme obsidian-slate --format json | jq -e '.status == "applied" and .theme == "obsidian-slate"' >/dev/null
+          velm keys --format json | jq -e '.keys | length >= 15' >/dev/null
+          velm context --cwd "$PWD" --format json | jq -e '.schema_version == 1' >/dev/null
+          velm backup --format json | jq -e '.status == "created" and .bytes > 0' >/dev/null
+          TERM=xterm-256color script -qec 'zsh -ic "print -r -- \$VELM_PROFILE"' /dev/null | grep -q 'server'
+          "$HOME/.local/share/velm/source/uninstall.sh" --yes --format json | jq -e '.status == "uninstalled" and .restored == true' >/dev/null
 
   live-integration-windows:
     name: live-integration / windows / minimal
@@ -160,18 +160,18 @@ jobs:
           $installJson = (& .\install.ps1 -Profile minimal -NoFont -NoTerminalConfig -Format json) -join "`n"
           $installObj = $installJson | ConvertFrom-Json
           if ($installObj.status -ne 'installed' -or $installObj.profile -ne 'minimal') { throw "Unexpected install result: $installJson" }
-          $terminal = Join-Path $HOME '.config\terminal-env\powershell\terminal.ps1'
-          $docObj = ((& $terminal doctor --quick --format json) -join "`n") | ConvertFrom-Json
+          $velmCli = Join-Path $HOME '.config\velm\powershell\velm.ps1'
+          $docObj = ((& $velm doctor --quick --format json) -join "`n") | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $docObj.summary.failure -ne 0) { throw 'Live Windows doctor failed' }
-          $themeObj = ((& $terminal theme alabaster-slate --format json) -join "`n") | ConvertFrom-Json
+          $themeObj = ((& $velm theme alabaster-slate --format json) -join "`n") | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $themeObj.status -ne 'applied') { throw 'Live Windows theme switch failed' }
-          $keysObj = ((& $terminal keys --format json) -join "`n") | ConvertFrom-Json
+          $keysObj = ((& $velm keys --format json) -join "`n") | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $keysObj.keys.Count -lt 8) { throw 'Live Windows keys failed' }
-          $bakObj = ((& $terminal backup --format json) -join "`n") | ConvertFrom-Json
+          $bakObj = ((& $velm backup --format json) -join "`n") | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $bakObj.status -ne 'created') { throw 'Live Windows backup failed' }
-          $profileScript = Join-Path $HOME '.config\terminal-env\powershell\profile.ps1'
-          & pwsh -NoLogo -NoProfile -Command ". '$profileScript'; if (`$env:TERMINAL_ENV_THEME -ne 'alabaster-slate') { throw 'Profile did not load active theme' }"
+          $profileScript = Join-Path $HOME '.config\velm\powershell\profile.ps1'
+          & pwsh -NoLogo -NoProfile -Command ". '$profileScript'; if (`$env:VELM_THEME -ne 'alabaster-slate') { throw 'Profile did not load active theme' }"
           if ($LASTEXITCODE -ne 0) { throw 'Live Windows profile load failed' }
-          $uninst = Join-Path $HOME '.local\share\terminal-env\source\uninstall.ps1'
+          $uninst = Join-Path $HOME '.local\share\velm\source\uninstall.ps1'
           $unObj = ((& $uninst --yes --format json) -join "`n") | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $unObj.status -ne 'uninstalled' -or -not $unObj.restored) { throw 'Live Windows uninstall failed' }

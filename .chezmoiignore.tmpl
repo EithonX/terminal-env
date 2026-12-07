@@ -4,6 +4,7 @@ CONTRIBUTING.md
 SECURITY.md
 CHANGELOG.md
 LICENSE
+VERSION
 bootstrap.sh
 bootstrap.ps1
 install.sh
@@ -18,16 +19,16 @@ tests/**
 .gitignore
 .config/windows-terminal/**
 {{ if eq .chezmoi.os "windows" }}
-.local/bin/terminal
-.local/bin/terminal-*
-.local/lib/terminal-env/**
+.local/bin/velm
+.local/bin/velm-*
+.local/lib/velm/**
 .zshenv
 .config/zsh/**
 .config/ghostty/**
 .config/tmux/**
 .config/btop/**
 {{ else }}
-.config/terminal-env/powershell/**
+.config/velm/powershell/**
 {{ if eq .profile "server" }}
 .config/ghostty/**
 {{ end }}

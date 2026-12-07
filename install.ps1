@@ -79,7 +79,7 @@ if ($PSVersionTable.PSVersion.Major -lt 7) {
                 }elseif($Format -eq 'plain'){
                     Write-Output "install`tdry-run`tbootstrap`t$Profile`tPowerShell 7"
                 }else{
-                    Write-Output 'Terminal Environment · install'
+                    Write-Output 'velm · install'
                     Write-Output ''
                     Write-Output 'Preflight'
                     Write-Output '  PowerShell 7      required'
@@ -105,52 +105,54 @@ if ($PSVersionTable.PSVersion.Major -lt 7) {
 if ($Profile -eq 'auto') { $Profile='workstation' }
 if($Profile -eq 'workstation' -and -not $NoTerminalConfig -and [Environment]::OSVersion.Version.Build -lt 19041){ throw 'Windows Terminal requires Windows 10 version 2004 (build 19041) or newer.' }
 $osArch=[Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
-if($osArch -eq 'arm64' -and [Environment]::OSVersion.Version.Build -lt 22000){ throw 'Windows 10 on Arm cannot run the x64 portable dependencies required by Terminal Environment. Windows 11 or newer is required on Arm64.' }
+if($osArch -eq 'arm64' -and [Environment]::OSVersion.Version.Build -lt 22000){ throw 'Windows 10 on Arm cannot run the x64 portable dependencies required by velm. Windows 11 or newer is required on Arm64.' }
 if($osArch -notin @('x64','arm64')){ throw "Unsupported Windows architecture: $osArch" }
-$State = Join-Path $HOME '.local\state\terminal-env'
-$Source = Join-Path $HOME '.local\share\terminal-env\source'
+$State = Join-Path $HOME '.local\state\velm'
+$Source = Join-Path $HOME '.local\share\velm\source'
 $Bin = Join-Path $HOME '.local\bin'
 $Transactions = Join-Path $State 'backups\transactions'
 $Backup = Join-Path $Transactions ('install-' + (Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ'))
 $PreviousLastBackup = if(Test-Path (Join-Path $State 'last-install-backup')){([string](Get-Content -LiteralPath (Join-Path $State 'last-install-backup') -Raw)).Trim()}else{''}
 $PreviousNoFont = if(Test-Path (Join-Path $State 'no-font')){([string](Get-Content -LiteralPath (Join-Path $State 'no-font') -Raw)).Trim()}else{''}
 $PreviousNoTerminalConfig = if(Test-Path (Join-Path $State 'no-terminal-config')){([string](Get-Content -LiteralPath (Join-Path $State 'no-terminal-config') -Raw)).Trim()}else{''}
-$Config = Join-Path $HOME '.config\terminal-env\chezmoi.toml'
+$PreviousSchema = if(Test-Path (Join-Path $State 'schema-version')){([string](Get-Content -LiteralPath (Join-Path $State 'schema-version') -Raw)).Trim()}else{''}
+$SchemaVersion = '9'
+$Config = Join-Path $HOME '.config\velm\chezmoi.toml'
 $SameSource = ([IO.Path]::GetFullPath($Root).TrimEnd('\') -eq [IO.Path]::GetFullPath($Source).TrimEnd('\'))
 $InstallActive = $false
-$UiPath=Join-Path $Root 'dot_config\terminal-env\powershell\output.ps1'
-if(-not(Test-Path -LiteralPath $UiPath -PathType Leaf)){throw "Terminal Environment output library is missing: $UiPath"}
+$UiPath=Join-Path $Root 'dot_config\velm\powershell\output.ps1'
+if(-not(Test-Path -LiteralPath $UiPath -PathType Leaf)){throw "velm output library is missing: $UiPath"}
 . $UiPath
-Initialize-TerminalEnvUI -Format $Format -ColorMode $Color
+Initialize-VelmUI -Format $Format -ColorMode $Color
 $script:InstallVerbose=$PSBoundParameters.ContainsKey('Verbose')
 if(-not $script:InstallVerbose){$ProgressPreference='SilentlyContinue'}
 
 function Write-InstallProgress([string]$Text) {
     if($Quiet -or -not $script:InstallVerbose){return}
-    [Console]::Error.WriteLine((Get-TerminalEnvSafeText $Text))
+    [Console]::Error.WriteLine((Get-VelmSafeText $Text))
 }
 function Info([string]$s) { Write-InstallProgress $s }
-function Warn([string]$s) { [Console]::Error.WriteLine("Warning: $(Get-TerminalEnvSafeText $s)") }
+function Warn([string]$s) { [Console]::Error.WriteLine("Warning: $(Get-VelmSafeText $s)") }
 function Write-InstallStage([string]$Name) {
-    if(-not $Quiet -and $Format -eq 'human'){Write-TerminalEnvSection $Name}
+    if(-not $Quiet -and $Format -eq 'human'){Write-VelmSection $Name}
 }
 function Write-InstallResult([string]$Status) {
     if($Quiet){return}
-    $nextAction=if($Profile -eq 'workstation' -and -not $NoTerminalConfig){'Open a new Windows Terminal tab using the Terminal profile.'}else{'Open a new PowerShell 7 session.'}
-    $backupValue=if($Status -eq 'installed'){Get-TerminalEnvSafeText $Backup}else{$null}
+    $nextAction=if($Profile -eq 'workstation' -and -not $NoTerminalConfig){'Open a new Windows Terminal tab using the velm profile.'}else{'Open a new PowerShell 7 session.'}
+    $backupValue=if($Status -eq 'installed'){Get-VelmSafeText $Backup}else{$null}
     if($Format -eq 'json'){
         [pscustomobject]@{
-            command='install';status=$Status;profile=Get-TerminalEnvSafeText $Profile;platform='Windows';arch=Get-TerminalEnvSafeText $osArch
+            command='install';status=$Status;profile=Get-VelmSafeText $Profile;platform='Windows';arch=Get-VelmSafeText $osArch
             dry_run=[bool]$DryRun;transaction_backup=$backupValue;next_action=$nextAction
         } | ConvertTo-Json -Compress
     }elseif($Format -eq 'plain'){
-        Write-Output "install`t$Status`t$(Get-TerminalEnvSafeText $Profile)`tWindows`t$(Get-TerminalEnvSafeText $osArch)`t$backupValue"
+        Write-Output "install`t$Status`t$(Get-VelmSafeText $Profile)`tWindows`t$(Get-VelmSafeText $osArch)`t$backupValue"
     }elseif($Status -eq 'dry-run'){
-        Write-TerminalEnvOutcome accent 'Dry run complete · no files were changed'
+        Write-VelmOutcome accent 'Dry run complete · no files were changed'
     }else{
-        Write-TerminalEnvOutcome success "Installed · $Profile"
-        Write-TerminalEnvMeta "Transaction backup: $Backup"
-        Write-TerminalEnvMeta $nextAction
+        Write-VelmOutcome success "Installed · $Profile"
+        Write-VelmMeta "Transaction backup: $Backup"
+        Write-VelmMeta $nextAction
     }
 }
 function Ensure-Directory([string]$p) { if (-not $DryRun) { New-Item -ItemType Directory -Force -Path $p | Out-Null } }
@@ -203,7 +205,7 @@ function Stop-ManagedOhMyPosh([switch]$Quiet) {
         }
     }
     if ($failed.Count) {
-        throw "Could not stop managed Oh My Posh renderer process(es): $($failed -join ', '). Close Terminal Environment tabs and retry."
+        throw "Could not stop managed Oh My Posh renderer process(es): $($failed -join ', '). Close velm tabs and retry."
     }
     if ($matched -and -not $Quiet) { Info "Stopped $matched managed Oh My Posh renderer process(es) for upgrade." }
 }
@@ -252,7 +254,7 @@ function Install-ManagedFonts {
         $legacyRegBackup=@{}
         $regNames=@{}
         foreach($style in 'Regular','Bold','Italic','BoldItalic'){
-            $name="Terminal Environment Monaspice Neon $style (TrueType)"
+            $name="velm Monaspice Neon $style (TrueType)"
             try { $regNames[$name]=Get-ItemPropertyValue -LiteralPath $reg -Name $name -ErrorAction Stop } catch { $regNames[$name]=$null }
         }
         Set-Content -LiteralPath $regBackup -Value ($regNames | ConvertTo-Json) -Encoding utf8NoBOM
@@ -270,17 +272,17 @@ function Install-ManagedFonts {
             }
             if(-not $dest){
                 $ext=[IO.Path]::GetExtension($leaf); $base=[IO.Path]::GetFileNameWithoutExtension($leaf)
-                $dest=Join-Path $fontDir "$base.terminal-env-$safeVersion$ext"; $owned=$true
+                $dest=Join-Path $fontDir "$base.velm-$safeVersion$ext"; $owned=$true
                 if(Test-Path -LiteralPath $dest -PathType Leaf){
                     $destHash=$null; try{$destHash=(Get-FileHash -Algorithm SHA256 -LiteralPath $dest).Hash}catch{}
-                    if($destHash -ne $srcHash){ $dest=Join-Path $fontDir "$base.terminal-env-$safeVersion-$($srcHash.Substring(0,12).ToLowerInvariant())$ext" }
+                    if($destHash -ne $srcHash){ $dest=Join-Path $fontDir "$base.velm-$safeVersion-$($srcHash.Substring(0,12).ToLowerInvariant())$ext" }
                 }
                 if(-not(Test-Path -LiteralPath $dest -PathType Leaf)){
                     Copy-Item -LiteralPath $src -Destination $dest
                     $newFiles += $dest
                 }
             }
-            $regName="Terminal Environment Monaspice Neon $style (TrueType)"
+            $regName="velm Monaspice Neon $style (TrueType)"
             New-ItemProperty -LiteralPath $reg -Name $regName -Value $dest -PropertyType String -Force | Out-Null
             $records += [pscustomobject]@{ style=$style; path=$dest; sha256=$srcHash; owned=$owned }
         }
@@ -290,7 +292,7 @@ function Install-ManagedFonts {
 
         $current=@($records | ForEach-Object { [IO.Path]::GetFullPath($_.path) })
         $stale=@()
-        foreach($file in @(Get-ChildItem -LiteralPath $fontDir -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^MonaspiceNeNerdFont-.*\.terminal-env-.*\.(otf|ttf)$' })){
+        foreach($file in @(Get-ChildItem -LiteralPath $fontDir -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^MonaspiceNeNerdFont-.*\.velm-.*\.(otf|ttf)$' })){
             if($current -contains [IO.Path]::GetFullPath($file.FullName)){ continue }
             New-Item -ItemType Directory -Force $oldFontBackup | Out-Null
             Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $oldFontBackup $file.Name) -Force
@@ -300,7 +302,7 @@ function Install-ManagedFonts {
         # filename and registered it as '<BaseName> (TrueType)'. That exact
         # registry/path fingerprint is sufficient to clean its surplus faces
         # without touching unrelated user fonts. Reused RIBBI files stay put.
-        foreach($file in @(Get-ChildItem -LiteralPath $fontDir -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^MonaspiceNeNerdFont.*\.(otf|ttf)$' -and $_.Name -notmatch '\.terminal-env-' })){
+        foreach($file in @(Get-ChildItem -LiteralPath $fontDir -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^MonaspiceNeNerdFont.*\.(otf|ttf)$' -and $_.Name -notmatch '\.velm-' })){
             $full=[IO.Path]::GetFullPath($file.FullName)
             if($current -contains $full){ continue }
             $legacyReg=$file.BaseName+' (TrueType)'; $legacyValue=$null
@@ -338,7 +340,7 @@ function Install-Winget([string]$Id,[string]$Command,[switch]$Required) {
     if($installExit -ne 0){ if($Required){ throw "Failed to install $Id" } else { Warn "Optional package failed: $Id" } }
 }
 function Get-PinnedAssetSha256([string]$AssetName) {
-    $manifest = if($env:TERMINAL_ENV_CHECKSUMS){ $env:TERMINAL_ENV_CHECKSUMS } else { Join-Path $Root 'checksums.env' }
+    $manifest = if($env:VELM_CHECKSUMS){ $env:VELM_CHECKSUMS } else { Join-Path $Root 'checksums.env' }
     if(-not(Test-Path -LiteralPath $manifest -PathType Leaf)){ return $null }
     foreach($rawLine in Get-Content -LiteralPath $manifest){
         $line = $rawLine.Trim()
@@ -449,11 +451,11 @@ function Set-WindowsTerminalDefaultProfile([string]$Raw,[string]$Guid) {
     return $updated
 }
 function Get-GitHubAsset([string]$Repo,[string]$Tag,[string]$Name,[string]$Out) {
-    $downloadHeaders=@{ 'User-Agent'='terminal-env-installer' }
+    $downloadHeaders=@{ 'User-Agent'='velm-installer' }
     $url="https://github.com/$Repo/releases/download/$Tag/$Name"
     $digest=Get-PinnedAssetSha256 $Name
     if(-not $digest){
-        $apiHeaders=@{ 'User-Agent'='terminal-env-installer'; 'Accept'='application/vnd.github+json' }
+        $apiHeaders=@{ 'User-Agent'='velm-installer'; 'Accept'='application/vnd.github+json' }
         $token=if($env:GITHUB_TOKEN){$env:GITHUB_TOKEN}elseif($env:GH_TOKEN){$env:GH_TOKEN}else{$null}
         if($token){$apiHeaders.Authorization="Bearer $token"}
         try {
@@ -467,8 +469,8 @@ function Get-GitHubAsset([string]$Repo,[string]$Tag,[string]$Name,[string]$Out) 
             Warn "GitHub release metadata unavailable for $Name; using the deterministic HTTPS release URL."
         }
     }
-    if($env:TERMINAL_ENV_REQUIRE_CHECKSUM -eq '1' -and -not $digest){
-        throw "No SHA-256 digest available for $Name and TERMINAL_ENV_REQUIRE_CHECKSUM=1 is set."
+    if($env:VELM_REQUIRE_CHECKSUM -eq '1' -and -not $digest){
+        throw "No SHA-256 digest available for $Name and VELM_REQUIRE_CHECKSUM=1 is set."
     }
     Info "Downloading $Name"
     Invoke-WebRequest -Headers $downloadHeaders -Uri $url -OutFile $Out
@@ -487,7 +489,7 @@ function Install-Portable([string]$Repo,[string]$Tag,[string]$Asset,[string]$Bin
     }
     if($DryRun){ Info "Would install $Name $Tag"; return }
     if($Binary -eq 'oh-my-posh'){ Stop-ManagedOhMyPosh }
-    $tmp=Join-Path ([IO.Path]::GetTempPath()) ("terminal-env-"+[guid]::NewGuid())
+    $tmp=Join-Path ([IO.Path]::GetTempPath()) ("velm-"+[guid]::NewGuid())
     New-Item -ItemType Directory -Path $tmp | Out-Null
     try {
         $archive=Join-Path $tmp $Asset; Get-GitHubAsset $Repo $Tag $Asset $archive
@@ -517,7 +519,7 @@ function Restore-Transaction {
     Warn 'Installation failed; restoring managed files from the transaction snapshot.'
     try { Stop-ManagedOhMyPosh -Quiet } catch { Warn $_.Exception.Message }
     $targets=@(
-      (Join-Path $HOME '.config\terminal-env'),(Join-Path $HOME '.config\oh-my-posh'),(Join-Path $HOME '.config\atuin'),(Join-Path $HOME '.config\lazygit'),(Join-Path $HOME '.config\yazi'),(Join-Path $State 'fonts'),
+      (Join-Path $HOME '.config\velm'),(Join-Path $HOME '.config\oh-my-posh'),(Join-Path $HOME '.config\atuin'),(Join-Path $HOME '.config\lazygit'),(Join-Path $HOME '.config\yazi'),(Join-Path $State 'fonts'),
       (Join-Path $Bin 'oh-my-posh.exe'),(Join-Path $Bin 'atuin.exe'),(Join-Path $Bin 'fzf.exe'),(Join-Path $Bin 'zoxide.exe'),(Join-Path $Bin 'chezmoi.exe')
     )
     if(-not $SameSource){ $targets += $Source }
@@ -527,14 +529,14 @@ function Restore-Transaction {
     if(Test-Path $ppState){ $pp=(Get-Content $ppState -Raw).Trim(); if(Test-Path $oldpp){Copy-Item -Force $oldpp $pp}elseif((Test-Path $ppExisted)-and((Get-Content $ppExisted -Raw).Trim()-eq '0')){Remove-Item -Force $pp -ErrorAction SilentlyContinue} }
     $wtState=Join-Path $State 'windows-terminal-settings-path'; $oldwt=Join-Path $Backup 'external\WindowsTerminal-settings.json'
     if((Test-Path $wtState)-and(Test-Path $oldwt)){ Copy-Item -Force $oldwt ((Get-Content $wtState -Raw).Trim()) }
-    $frag=Join-Path $env:LOCALAPPDATA 'Microsoft\Windows Terminal\Fragments\terminal-env'; $oldfrag=Join-Path $Backup 'external\WindowsTerminal-fragment'
+    $frag=Join-Path $env:LOCALAPPDATA 'Microsoft\Windows Terminal\Fragments\velm'; $oldfrag=Join-Path $Backup 'external\WindowsTerminal-fragment'
     Remove-Item -Recurse -Force $frag -ErrorAction SilentlyContinue; if(Test-Path $oldfrag){ Copy-Item -Recurse -Force $oldfrag $frag }
     $fontReg=Join-Path $Backup 'external\font-registry.json'
     $fontKey='HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Fonts'
     if(Test-Path -LiteralPath $fontReg){
         $saved=Get-Content -LiteralPath $fontReg -Raw | ConvertFrom-Json
         foreach($style in 'Regular','Bold','Italic','BoldItalic'){
-            $name="Terminal Environment Monaspice Neon $style (TrueType)"
+            $name="velm Monaspice Neon $style (TrueType)"
             Remove-ItemProperty -LiteralPath $fontKey -Name $name -Force -ErrorAction SilentlyContinue
             $prop=$saved.PSObject.Properties[$name]
             if($prop -and $null -ne $prop.Value){ New-ItemProperty -LiteralPath $fontKey -Name $name -Value $prop.Value -PropertyType String -Force | Out-Null }
@@ -559,31 +561,33 @@ function Restore-Transaction {
     else { Remove-Item -LiteralPath (Join-Path $State 'no-font') -Force -ErrorAction SilentlyContinue }
     if($PreviousNoTerminalConfig){ Set-Content -LiteralPath (Join-Path $State 'no-terminal-config') -Value $PreviousNoTerminalConfig -NoNewline -Encoding utf8NoBOM }
     else { Remove-Item -LiteralPath (Join-Path $State 'no-terminal-config') -Force -ErrorAction SilentlyContinue }
+    if($PreviousSchema){ Set-Content -LiteralPath (Join-Path $State 'schema-version') -Value $PreviousSchema -NoNewline -Encoding utf8NoBOM }
+    else { Remove-Item -LiteralPath (Join-Path $State 'schema-version') -Force -ErrorAction SilentlyContinue }
     Cleanup-FailedTransaction $Backup
 }
 
 if(-not $Quiet -and $Format -eq 'human'){
-    Write-TerminalEnvTitle install
-    Write-TerminalEnvMeta "$Profile · Windows $([Environment]::OSVersion.Version) · $osArch"
+    Write-VelmTitle install
+    Write-VelmMeta "$Profile · Windows $([Environment]::OSVersion.Version) · $osArch"
     Write-InstallStage Preflight
 }
-if((Test-Path -LiteralPath $Source) -and -not $SameSource -and -not $Force -and -not(Test-Path -LiteralPath (Join-Path $Source '.terminal-env-source'))){
-    throw "$Source exists and is not managed by Terminal Environment. Use -Force only if you intend to replace it."
+if((Test-Path -LiteralPath $Source) -and -not $SameSource -and -not $Force -and -not(Test-Path -LiteralPath (Join-Path $Source '.velm-source'))){
+    throw "$Source exists and is not managed by velm. Use -Force only if you intend to replace it."
 }
 if(-not $Quiet -and $Format -eq 'human'){
-    Write-TerminalEnvRow Platform "Windows · $osArch"
-    Write-TerminalEnvRow Profile $Profile
+    Write-VelmRow Platform "Windows · $osArch"
+    Write-VelmRow Profile $Profile
     Write-InstallStage Plan
-    Write-TerminalEnvRow Mode $(if($DryRun){'dry run'}else{'transactional apply'})
-    Write-TerminalEnvRow 'Terminal profile' $(if($Profile -eq 'workstation' -and -not $NoTerminalConfig){'managed Windows Terminal fragment'}else{'unchanged'})
-    Write-TerminalEnvRow Fonts $(if($Profile -eq 'workstation' -and -not $NoFont){'Monaspice Neon NF · 4 faces'}else{'skipped'})
+    Write-VelmRow Mode $(if($DryRun){'dry run'}else{'transactional apply'})
+    Write-VelmRow 'Terminal profile' $(if($Profile -eq 'workstation' -and -not $NoTerminalConfig){'managed Windows Terminal fragment'}else{'unchanged'})
+    Write-VelmRow Fonts $(if($Profile -eq 'workstation' -and -not $NoFont){'Monaspice Neon NF · 4 faces'}else{'skipped'})
 }
 
 try {
     if(-not $DryRun){Write-InstallStage Apply}
     Ensure-Directory $State; Ensure-Directory $Backup; Ensure-Directory $Bin; Ensure-Directory (Split-Path $Config)
     if(-not $DryRun){
-        Backup-Path (Join-Path $HOME '.config\terminal-env')
+        Backup-Path (Join-Path $HOME '.config\velm')
         Backup-Path (Join-Path $HOME '.config\oh-my-posh')
         Backup-Path (Join-Path $HOME '.config\atuin')
         Backup-Path (Join-Path $HOME '.config\lazygit')
@@ -604,6 +608,7 @@ try {
         Set-Content -LiteralPath (Join-Path $State 'profile') -Value $Profile -NoNewline -Encoding utf8NoBOM
         Set-Content -LiteralPath (Join-Path $State 'no-font') -Value $(if($NoFont){'1'}else{'0'}) -NoNewline -Encoding utf8NoBOM
         Set-Content -LiteralPath (Join-Path $State 'no-terminal-config') -Value $(if($NoTerminalConfig){'1'}else{'0'}) -NoNewline -Encoding utf8NoBOM
+        Set-Content -LiteralPath (Join-Path $State 'schema-version') -Value $SchemaVersion -NoNewline -Encoding utf8NoBOM
         Set-Content -LiteralPath (Join-Path $State 'last-install-backup') -Value $Backup -NoNewline -Encoding utf8NoBOM
         if(-not(Test-Path (Join-Path $State 'original-backup'))){ Set-Content -LiteralPath (Join-Path $State 'original-backup') -Value $Backup -NoNewline -Encoding utf8NoBOM }
         $InstallActive = $true
@@ -632,12 +637,12 @@ try {
 
     # Deploy a dedicated chezmoi source so existing dotfile managers are untouched.
     if(-not $DryRun){
-        if((Test-Path $Source) -and -not $Force -and -not (Test-Path (Join-Path $Source '.terminal-env-source'))){ throw "$Source exists and is not managed by Terminal Environment. Use -Force only if you intend to replace it." }
+        if((Test-Path $Source) -and -not $Force -and -not (Test-Path (Join-Path $Source '.velm-source'))){ throw "$Source exists and is not managed by velm. Use -Force only if you intend to replace it." }
         if(-not $SameSource){
         $new="$Source.new.$PID"; Remove-Item -Recurse -Force $new -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force -Path $new | Out-Null
         Get-ChildItem -Force $Root | Where-Object Name -ne '.git' | Copy-Item -Destination $new -Recurse -Force
         if(Test-Path (Join-Path $Root '.git')){ Copy-Item -Recurse -Force (Join-Path $Root '.git') (Join-Path $new '.git') }
-        New-Item -ItemType File -Force (Join-Path $new '.terminal-env-source') | Out-Null
+        New-Item -ItemType File -Force (Join-Path $new '.velm-source') | Out-Null
         Remove-Item -Recurse -Force $Source -ErrorAction SilentlyContinue; Move-Item $new $Source
         }
         Set-Content -LiteralPath $Config -Value "[data]`nprofile = `"$Profile`"`n" -Encoding utf8NoBOM -NoNewline
@@ -665,9 +670,9 @@ try {
             if(Test-Path $profilePath){ Copy-Item -Force $profilePath (Join-Path $Backup 'external\PowerShell-profile.ps1'); Set-Content -LiteralPath (Join-Path $Backup 'external\PowerShell-profile-existed') -Value '1' -NoNewline -Encoding utf8NoBOM } else { Set-Content -LiteralPath (Join-Path $Backup 'external\PowerShell-profile-existed') -Value '0' -NoNewline -Encoding utf8NoBOM }
             Set-Content -LiteralPath (Join-Path $State 'powershell-profile-path') -Value $profilePath -NoNewline -Encoding utf8NoBOM
             $text=if(Test-Path $profilePath){ Get-Content $profilePath -Raw }else{''}
-            $begin='# BEGIN TERMINAL-ENV'; $end='# END TERMINAL-ENV'
-            $block = "`r`n$begin`r`n`$managed = Join-Path `$HOME '.config\terminal-env\powershell\profile.ps1'`r`nif (Test-Path `$managed) { . `$managed }`r`n$end`r`n"
-            $pattern='(?s)\r?\n?# BEGIN TERMINAL-ENV.*?# END TERMINAL-ENV\r?\n?'
+            $begin='# BEGIN VELM'; $end='# END VELM'
+            $block = "`r`n$begin`r`n`$managed = Join-Path `$HOME '.config\velm\powershell\profile.ps1'`r`nif (Test-Path `$managed) { . `$managed }`r`n$end`r`n"
+            $pattern='(?s)\r?\n?# BEGIN VELM.*?# END VELM\r?\n?'
             $text=[regex]::Replace($text,$pattern,'').TrimEnd()+$block
             Set-Content -LiteralPath $profilePath -Value $text -Encoding utf8NoBOM -NoNewline
         }
@@ -675,12 +680,14 @@ try {
 
     # Windows Terminal fragment is additive; preserve any pre-existing fragment at our namespace.
     if($Profile -eq 'workstation' -and -not $NoTerminalConfig -and -not $DryRun){
-        $fragDir=Join-Path $env:LOCALAPPDATA 'Microsoft\Windows Terminal\Fragments\terminal-env'
+        $fragDir=Join-Path $env:LOCALAPPDATA 'Microsoft\Windows Terminal\Fragments\velm'
         New-Item -ItemType Directory -Force (Join-Path $Backup 'external') | Out-Null
         if(Test-Path $fragDir){ Copy-Item -Recurse -Force $fragDir (Join-Path $Backup 'external\WindowsTerminal-fragment'); Set-Content -LiteralPath (Join-Path $Backup 'external\WindowsTerminal-fragment-existed') -Value '1' -NoNewline -Encoding utf8NoBOM }
         else { Set-Content -LiteralPath (Join-Path $Backup 'external\WindowsTerminal-fragment-existed') -Value '0' -NoNewline -Encoding utf8NoBOM }
         New-Item -ItemType Directory -Force $fragDir | Out-Null
-        Copy-Item -Force (Join-Path $Source 'dot_config\windows-terminal\terminal-env.json') (Join-Path $fragDir 'terminal-env.json')
+        Copy-Item -Force (Join-Path $Source 'dot_config\windows-terminal\velm.json') (Join-Path $fragDir 'velm.json')
+        $wtIcon=Join-Path $Source 'dot_config\windows-terminal\velm.png'
+        if(Test-Path -LiteralPath $wtIcon -PathType Leaf){ Copy-Item -Force $wtIcon (Join-Path $fragDir 'velm.png') }
         $settingsCandidates=@(
           (Join-Path $env:LOCALAPPDATA 'Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json'),
           (Join-Path $env:LOCALAPPDATA 'Microsoft\Windows Terminal\settings.json')
@@ -695,10 +702,13 @@ try {
             Set-Content -LiteralPath $settings -Value $raw -Encoding utf8NoBOM -NoNewline
         }
     }
-    if(-not $DryRun -and (Test-Path -LiteralPath (Join-Path $State 'theme') -PathType Leaf)){
-        $savedTheme=([string](Get-Content -LiteralPath (Join-Path $State 'theme') -Raw -ErrorAction SilentlyContinue)).Trim()
-        $themeScript=Join-Path $HOME '.config\terminal-env\powershell\theme.ps1'
-        if($savedTheme -and (Test-Path -LiteralPath $themeScript -PathType Leaf)){ try { & $themeScript $savedTheme '--quiet' } catch {} }
+    if(-not $DryRun){
+        $themeScript=Join-Path $HOME '.config\velm\powershell\theme.ps1'
+        if(Test-Path -LiteralPath $themeScript -PathType Leaf){
+            $savedTheme=if(Test-Path -LiteralPath (Join-Path $State 'theme') -PathType Leaf){([string](Get-Content -LiteralPath (Join-Path $State 'theme') -Raw -ErrorAction SilentlyContinue)).Trim()}else{''}
+            if($savedTheme){ try { & $themeScript $savedTheme '--quiet' } catch {} }
+            elseif($Profile -ne 'minimal'){ try { & $themeScript 'obsidian-slate' '--quiet' } catch {} }
+        }
     }
 
     if($DryRun){
@@ -706,21 +716,21 @@ try {
         Write-InstallResult 'dry-run'
     } else {
         Write-InstallStage Verify
-        $terminalPath=Join-Path $HOME '.config\terminal-env\powershell\terminal.ps1'
-        if(-not(Test-Path -LiteralPath $terminalPath -PathType Leaf)){throw 'Managed terminal command was not installed.'}
-        $doctorPath=Join-Path $HOME '.config\terminal-env\powershell\doctor.ps1'
-        if(-not(Test-Path -LiteralPath $doctorPath -PathType Leaf)){throw 'Managed terminal-doctor was not installed.'}
+        $terminalPath=Join-Path $HOME '.config\velm\powershell\velm.ps1'
+        if(-not(Test-Path -LiteralPath $terminalPath -PathType Leaf)){throw 'Managed velm command was not installed.'}
+        $doctorPath=Join-Path $HOME '.config\velm\powershell\doctor.ps1'
+        if(-not(Test-Path -LiteralPath $doctorPath -PathType Leaf)){throw 'Managed velm-doctor was not installed.'}
         $global:LASTEXITCODE=0
         & $doctorPath '--quick' '--quiet'
         $doctorOk=$?
-        if(-not $doctorOk -or $LASTEXITCODE -ne 0){throw 'terminal-doctor verification failed.'}
+        if(-not $doctorOk -or $LASTEXITCODE -ne 0){throw 'velm-doctor verification failed.'}
         if($Profile -ne 'minimal'){
-            $depsPath=Join-Path $HOME '.config\terminal-env\powershell\deps.ps1'
-            if(-not(Test-Path -LiteralPath $depsPath -PathType Leaf)){throw 'Managed terminal-deps was not installed.'}
+            $depsPath=Join-Path $HOME '.config\velm\powershell\deps.ps1'
+            if(-not(Test-Path -LiteralPath $depsPath -PathType Leaf)){throw 'Managed velm-deps was not installed.'}
             $global:LASTEXITCODE=0
             & $depsPath 'status' '--quiet'
             $depsOk=$?
-            if(-not $depsOk -or $LASTEXITCODE -ne 0){throw 'terminal-deps verification failed.'}
+            if(-not $depsOk -or $LASTEXITCODE -ne 0){throw 'velm-deps verification failed.'}
         }
         New-Item -ItemType File -Force -Path (Join-Path $Backup '.complete') | Out-Null
         Prune-TransactionBackups 3

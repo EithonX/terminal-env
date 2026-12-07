@@ -1,4 +1,4 @@
-# Terminal Environment
+# velm
 
 A managed terminal environment for Windows, macOS, and Linux.
 
@@ -13,7 +13,7 @@ The bootstrap acquires only the prerequisites needed to fetch the repository, th
 Open PowerShell and run:
 
 ```powershell
-irm https://raw.githubusercontent.com/EithonX/terminal-env/master/bootstrap.ps1 | iex
+irm https://raw.githubusercontent.com/EithonX/velm/master/bootstrap.ps1 | iex
 ```
 
 Windows 10 workstation installs require version 2004 (build 19041) or newer because of Windows Terminal. Windows 11 Arm64 is supported through x64 application emulation. The bootstrap can repair WinGet when necessary, installs Git only when missing, then the main installer provisions PowerShell 7, Windows Terminal, pinned tools, fonts, configuration, backups, and recovery state. It does not permanently change execution policy.
@@ -23,7 +23,7 @@ VS Code renders its integrated terminal separately from Windows Terminal. If pro
 ### macOS
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/EithonX/terminal-env/master/bootstrap.sh | bash
+curl -fsSL https://raw.githubusercontent.com/EithonX/velm/master/bootstrap.sh | bash
 ```
 
 If Homebrew is missing, the bootstrap obtains it through Homebrew's official installer, then installs Git when needed and continues with the normal workstation installation.
@@ -31,12 +31,12 @@ If Homebrew is missing, the bootstrap obtains it through Homebrew's official ins
 ### Linux (Ubuntu/Debian, Fedora/RHEL, Arch, openSUSE)
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/EithonX/terminal-env/master/bootstrap.sh | bash
+curl -fsSL https://raw.githubusercontent.com/EithonX/velm/master/bootstrap.sh | bash
 ```
 
 SSH/headless Linux selects the `server` profile automatically. Desktop Linux selects `workstation`. Do **not** run the bootstrap or installer with `sudo`; they request elevation only for system packages.
 
-Set `TERMINAL_ENV_PROFILE`, `TERMINAL_ENV_BRANCH`, or `TERMINAL_ENV_REPO` before the bootstrap when you need a non-default profile, branch, fork, or mirror. The local bootstrap scripts also accept normal installer options.
+Set `VELM_PROFILE`, `VELM_BRANCH`, `VELM_TAG`, or `VELM_REPO` before the bootstrap when you need a non-default profile, branch, fork, or mirror. The local bootstrap scripts also accept normal installer options.
 
 ### Inspect first
 
@@ -50,7 +50,7 @@ Unix installs support `--format human|plain|json`, `--color auto|always|never`, 
 
 - **Windows:** PowerShell 7 + PSReadLine + Atuin + Windows Terminal.
 - **Linux/macOS:** Zsh + smart history/completion suggestions + Atuin + fzf-tab.
-- **Everywhere:** Oh My Posh, fzf, zoxide, 4 curated dark/light themes (`terminal theme`), themed workstation TUIs (`lazygit`, `yazi` with `yy`, `btop`), optional `mise` activation, diagnostics, rollback, and Git-backed updates.
+- **Everywhere:** Oh My Posh, fzf, zoxide, 4 curated dark/light themes (`velm theme`), themed workstation TUIs (`lazygit`, `yazi` with `yy`, `btop`), optional `mise` activation, diagnostics, rollback, and Git-backed updates.
 - Core commands stay core commands. `ls` is still `ls`; `rm` is still `rm`.
 - Shell startup does not pull Git, install packages, or phone home.
 - Optional pieces fail open. A missing prompt or fuzzy finder should never brick your shell.
@@ -60,18 +60,18 @@ PowerShell reuses PSReadLine when it is already loaded. Oh My Posh keeps a fresh
 ## Everyday commands
 
 ```sh
-terminal doctor
-terminal update --check
-terminal deps status
-terminal context
-terminal backup
-terminal rollback --dry-run
-terminal theme list
-terminal theme alabaster-slate
-terminal keys
+velm doctor
+velm update --check
+velm deps status
+velm context
+velm backup
+velm rollback --dry-run
+velm theme list
+velm theme alabaster-slate
+velm keys
 ```
 
-`terminal --help` is the primary command surface. The existing `terminal-doctor`, `terminal-update`, `terminal-deps`, `terminal-context`, `terminal-backup`, and `terminal-rollback` names remain compatibility shims. `terminal deps check` is an alias of `terminal deps status`. `terminal version` reports the installed source revision when the managed source is Git-backed rather than inventing a separate release version.
+`velm --help` is the primary command surface. The existing `velm-doctor`, `velm-update`, `velm-deps`, `velm-context`, `velm-backup`, and `velm-rollback` names remain compatibility shims. `velm deps check` is an alias of `velm deps status`. `velm version` reports the installed source revision when the managed source is Git-backed rather than inventing a separate release version.
 
 ## Daily keys
 
@@ -92,17 +92,17 @@ Zsh inline suggestions use both command history and the real Zsh completion syst
 Repository changes and dependency changes are deliberately separate:
 
 ```sh
-terminal update --check
-terminal update
-terminal deps status
-terminal deps sync
+velm update --check
+velm update
+velm deps status
+velm deps sync
 ```
 
 The same long options work on Unix and PowerShell. Native PowerShell forms such as `-Check` remain accepted.
 
-`terminal update` fast-forwards the installed Git source and applies config only. It refuses non-fast-forward source movement and local modifications, and restores the previously applied revision/configuration if validation or apply fails. `terminal update --format plain|json` keeps result data separate from Git/validation progress. `terminal deps sync` reconciles third-party tools to the versions pinned in `versions.env`.
+`velm update` fast-forwards the installed Git source and applies config only. It refuses non-fast-forward source movement and local modifications, and restores the previously applied revision/configuration if validation or apply fails. `velm update --format plain|json` keeps result data separate from Git/validation progress. `velm deps sync` reconciles third-party tools to the versions pinned in `versions.env`.
 
-`terminal deps status` is exception-oriented like doctor: a healthy environment collapses to one line, while mismatches expand into `Attention`. Use `--verbose`, `--format plain`, or `--format json` when you need the complete dependency comparison.
+`velm deps status` is exception-oriented like doctor: a healthy environment collapses to one line, while mismatches expand into `Attention`. Use `--verbose`, `--format plain`, or `--format json` when you need the complete dependency comparison.
 
 ## Project context
 
@@ -111,21 +111,21 @@ Runtime information appears in the prompt only when the project provides authori
 Inspect the resolved values and their sources with:
 
 ```sh
-terminal context
-terminal context --format json
+velm context
+velm context --format json
 ```
 
 Node, Python, Go, and Rust context distinguish project selectors and compatibility constraints from the executable that is active on `PATH`. Prompt resolution is local-only and does not download or install toolchains.
 
 ## Diagnostics
 
-`terminal doctor` is exception-oriented by default: a healthy run collapses to a short summary, while warnings and failures expand into an `Attention` section. Use `--verbose` when you want every successful check.
+`velm doctor` is exception-oriented by default: a healthy run collapses to a short summary, while warnings and failures expand into an `Attention` section. Use `--verbose` when you want every successful check.
 
 ```sh
-terminal doctor
-terminal doctor --verbose
-terminal doctor --format plain
-terminal doctor --format json
+velm doctor
+velm doctor --verbose
+velm doctor --format plain
+velm doctor --format json
 ```
 
 Human output uses color only on an interactive terminal by default and respects `NO_COLOR` and `TERM=dumb`. `--color auto|always|never` makes the choice explicit. Plain and JSON output never contain ANSI styling.
@@ -133,30 +133,30 @@ Human output uses color only on an interactive terminal by default and respects 
 ## Backups and recovery
 
 ```sh
-terminal backup
-terminal backup --with-history
-terminal rollback --dry-run
-terminal rollback
+velm backup
+velm backup --with-history
+velm rollback --dry-run
+velm rollback
 ```
 
-`terminal backup` keeps its original script-friendly contract: without `--format`, stdout is only the created archive path. Use `--format human|plain|json` for an explicit presentation contract. Manual backups are stored separately from installer transaction snapshots and are never auto-pruned.
+`velm backup` keeps its original script-friendly contract: without `--format`, stdout is only the created archive path. Use `--format human|plain|json` for an explicit presentation contract. Manual backups are stored separately from installer transaction snapshots and are never auto-pruned.
 
-Rollback shows the current and target revisions before mutation and asks for confirmation. Noninteractive rollback requires `--yes`; `--dry-run` only shows the plan. A failed rollback attempts to restore the revision/configuration that was active before the command started. If the target changes `versions.env`, the source rollback completes but marks dependencies for a separate `terminal deps sync`.
+Rollback shows the current and target revisions before mutation and asks for confirmation. Noninteractive rollback requires `--yes`; `--dry-run` only shows the plan. A failed rollback attempts to restore the revision/configuration that was active before the command started. If the target changes `versions.env`, the source rollback completes but marks dependencies for a separate `velm deps sync`.
 
-Uninstall is intentionally kept outside the everyday `terminal` command tree. Run it from the managed source so the recovery script remains available even if managed shell commands are damaged.
+Uninstall is intentionally kept outside the everyday `velm` command tree. Run it from the managed source so the recovery script remains available even if managed shell commands are damaged.
 
 macOS / Linux:
 
 ```sh
-~/.local/share/terminal-env/source/uninstall.sh --dry-run
-~/.local/share/terminal-env/source/uninstall.sh
+~/.local/share/velm/source/uninstall.sh --dry-run
+~/.local/share/velm/source/uninstall.sh
 ```
 
 Windows:
 
 ```powershell
-pwsh -File "$HOME\.local\share\terminal-env\source\uninstall.ps1" --dry-run
-pwsh -File "$HOME\.local\share\terminal-env\source\uninstall.ps1"
+pwsh -File "$HOME\.local\share\velm\source\uninstall.ps1" --dry-run
+pwsh -File "$HOME\.local\share\velm\source\uninstall.ps1"
 ```
 
 Uninstall shows its plan before mutation and requires confirmation. Redirected/noninteractive use requires `--yes`. The original pre-install snapshot is restored by default; if that restore point is missing or intentionally unwanted, `--no-restore` is an explicit destructive override. System packages and history databases are preserved.
@@ -173,7 +173,7 @@ Uninstall shows its plan before mutation and requires confirmation. Redirected/n
 - **macOS:** Homebrew; Ghostty is installed as a cask.
 - **Linux:** `apt`, `dnf`, `pacman`, and `zypper`. Optional tools and Ghostty are installed when provided by the distro; the shell works in any terminal.
 
-Run `terminal doctor` after installation if anything looks wrong.
+Run `velm doctor` after installation if anything looks wrong.
 
 ## Documentation
 

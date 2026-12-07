@@ -4,17 +4,17 @@
 
 Atuin's secret filter is enabled and additional credential-shaped patterns are excluded. Zsh history honors leading-space exclusion. No heuristic catches every secret: prefer stdin, environment files with proper permissions, or a secret manager over putting credentials directly in command arguments.
 
-`terminal context --format json` and `--format plain` include authoritative provenance such as local source and executable paths. Review machine output before posting it publicly if local usernames, project paths, or host-specific details are sensitive.
+`velm context --format json` and `--format plain` include authoritative provenance such as local source and executable paths. Review machine output before posting it publicly if local usernames, project paths, or host-specific details are sensitive.
 
 ## Downloads
 
-Pinned portable tools come from deterministic upstream GitHub release URLs over TLS. Versions are pinned in `versions.env`, and optional offline SHA-256 digests can be pinned in `checksums.env` (generated via `scripts/lock-checksums.sh`). When `checksums.env` contains an asset's digest, verification runs locally without hitting the GitHub API. Otherwise, the installer attempts to retrieve GitHub's published asset digest and verifies SHA-256 when release metadata is available (`GITHUB_TOKEN` or `GH_TOKEN` can be supplied for authenticated metadata requests). Set `TERMINAL_ENV_REQUIRE_CHECKSUM=1` to fail closed if no SHA-256 digest is available. Zsh plugins are pinned to release refs/commits in `versions.env`.
+Pinned portable tools come from deterministic upstream GitHub release URLs over TLS. Versions are pinned in `versions.env`, and optional offline SHA-256 digests can be pinned in `checksums.env` (generated via `scripts/lock-checksums.sh`). When `checksums.env` contains an asset's digest, verification runs locally without hitting the GitHub API. Otherwise, the installer attempts to retrieve GitHub's published asset digest and verifies SHA-256 when release metadata is available (`GITHUB_TOKEN` or `GH_TOKEN` can be supplied for authenticated metadata requests). Set `VELM_REQUIRE_CHECKSUM=1` to fail closed if no SHA-256 digest is available. Zsh plugins are pinned to release refs/commits in `versions.env`.
 
 ## Network bootstrap
 
 The convenience install commands execute `bootstrap.ps1` or `bootstrap.sh` from this repository's `master` branch over HTTPS. The bootstrap is deliberately small: it acquires Git when necessary, clones the repository, verifies that the requested ref is an updateable branch, and delegates to the normal transactional installer. It does not permanently lower PowerShell execution policy.
 
-Executing a mutable branch bootstrap means trusting the current repository contents. `TERMINAL_ENV_REPO` intentionally permits a fork or mirror and transfers the same trust to that repository. Users who need review-before-execution should inspect the bootstrap or clone the repository before running the installer.
+Executing a mutable branch bootstrap means trusting the current repository contents. `VELM_REPO` intentionally permits a fork or mirror and transfers the same trust to that repository. Users who need review-before-execution should inspect the bootstrap or clone the repository before running the installer.
 
 ## Paste behavior
 

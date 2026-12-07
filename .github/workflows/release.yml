@@ -48,8 +48,9 @@ jobs:
           set -Eeuo pipefail
           tag="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
           mkdir -p dist
-          git archive --format=tar.gz --prefix="terminal-env-${tag}/" -o "dist/terminal-env-${tag}.tar.gz" HEAD
-          git archive --format=zip --prefix="terminal-env-${tag}/" -o "dist/terminal-env-${tag}.zip" HEAD
+          git archive --format=tar.gz --prefix="velm-${tag}/" -o "dist/velm-${tag}.tar.gz" HEAD
+          git archive --format=zip --prefix="velm-${tag}/" -o "dist/velm-${tag}.zip" HEAD
+          cp VERSION dist/VERSION
           cp versions.env dist/versions.env
           if [[ -f checksums.env ]]; then cp checksums.env dist/checksums.env; fi
           (cd dist && sha256sum ./* > SHA256SUMS.txt)
@@ -69,4 +70,4 @@ jobs:
           tag="${GITHUB_REF_NAME}"
           prerelease_flag=()
           if [[ $tag == *-* ]]; then prerelease_flag=(--prerelease); fi
-          gh release create "$tag" dist/*             --title "Terminal Environment $tag"             --generate-notes             "${prerelease_flag[@]}"
+          gh release create "$tag" dist/*             --title "velm $tag"             --generate-notes             "${prerelease_flag[@]}"

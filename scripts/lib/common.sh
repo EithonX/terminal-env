@@ -18,8 +18,8 @@ terminal_common_color_init(){
     c_reset='' c_dim='' c_ok='' c_warn='' c_err='' c_info=''
   fi
 }
-terminal_common_color_init "${TERMINAL_ENV_COLOR:-auto}"
-progress_quiet(){ [[ ${TERMINAL_ENV_QUIET_PROGRESS:-0} == 1 ]]; }
+terminal_common_color_init "${VELM_COLOR:-auto}"
+progress_quiet(){ [[ ${VELM_QUIET_PROGRESS:-0} == 1 ]]; }
 say(){ progress_quiet && return 0; printf '%b%s%b\n' "$c_info" "$*" "$c_reset"; }
 ok(){ progress_quiet && return 0; printf '%b%s%b\n' "$c_ok" "$*" "$c_reset"; }
 warn(){ printf '%b%s%b\n' "$c_warn" "$*" "$c_reset" >&2; }
@@ -39,7 +39,7 @@ binary_matches_version(){
   [[ -n $actual && $actual == "$want" ]]
 }
 pinned_asset_sha256(){
-  local asset=$1 manifest=${TERMINAL_ENV_CHECKSUMS:-} common_root=''
+  local asset=$1 manifest=${VELM_CHECKSUMS:-} common_root=''
   if [[ -z $manifest ]]; then
     common_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." 2>/dev/null && pwd || true)
     [[ -n $common_root ]] && manifest="$common_root/checksums.env"
@@ -86,9 +86,9 @@ restore_backup_tree(){
 api_asset(){
   local repo=$1 tag=$2 asset=$3 json url digest token=${GITHUB_TOKEN:-${GH_TOKEN:-}}
   if [[ -n $token ]]; then
-    json=$(retry curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -H 'Accept: application/vnd.github+json' -H 'User-Agent: terminal-env-installer' -H "Authorization: Bearer $token" "https://api.github.com/repos/$repo/releases/tags/$tag") || return 1
+    json=$(retry curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -H 'Accept: application/vnd.github+json' -H 'User-Agent: velm-installer' -H "Authorization: Bearer $token" "https://api.github.com/repos/$repo/releases/tags/$tag") || return 1
   else
-    json=$(retry curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -H 'Accept: application/vnd.github+json' -H 'User-Agent: terminal-env-installer' "https://api.github.com/repos/$repo/releases/tags/$tag") || return 1
+    json=$(retry curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -H 'Accept: application/vnd.github+json' -H 'User-Agent: velm-installer' "https://api.github.com/repos/$repo/releases/tags/$tag") || return 1
   fi
   url=$(jq -r --arg a "$asset" '.assets[] | select(.name==$a) | .browser_download_url' <<<"$json" | head -n1)
   digest=$(jq -r --arg a "$asset" '.assets[] | select(.name==$a) | (.digest // "")' <<<"$json" | head -n1)
@@ -106,11 +106,11 @@ download_release_asset(){
     info=$(api_asset "$repo" "$tag" "$asset" 2>/dev/null || true)
     if [[ -n $info ]]; then IFS=$'\t' read -r url digest <<<"$info"; fi
   fi
-  if [[ ${TERMINAL_ENV_REQUIRE_CHECKSUM:-0} == 1 && $digest != sha256:* ]]; then
-    die "No SHA-256 digest available for $asset and TERMINAL_ENV_REQUIRE_CHECKSUM=1 is set."
+  if [[ ${VELM_REQUIRE_CHECKSUM:-0} == 1 && $digest != sha256:* ]]; then
+    die "No SHA-256 digest available for $asset and VELM_REQUIRE_CHECKSUM=1 is set."
   fi
   say "Downloading $asset"
-  retry curl --proto '=https' --tlsv1.2 -fL --retry 3 -H 'User-Agent: terminal-env-installer' -o "$out" "$url" || die "Download failed: $asset"
+  retry curl --proto '=https' --tlsv1.2 -fL --retry 3 -H 'User-Agent: velm-installer' -o "$out" "$url" || die "Download failed: $asset"
   if [[ $digest == sha256:* ]]; then
     actual=$(sha256_file "$out") || die "No SHA-256 implementation available"
     actual=$(printf '%s' "$actual" | LC_ALL=C tr 'A-F' 'a-f')
@@ -142,7 +142,7 @@ install_archive_binary(){
   )
 }
 
-terminal_state_dir(){ printf '%s\n' "${TERMINAL_ENV_STATE:-$HOME/.local/state/terminal-env}"; }
+terminal_state_dir(){ printf '%s\n' "${VELM_STATE:-$HOME/.local/state/velm}"; }
 transaction_backup_root(){ printf '%s/backups/transactions\n' "$(terminal_state_dir)"; }
 manual_backup_root(){ printf '%s/backups/manual\n' "$(terminal_state_dir)"; }
 path_size_bytes(){

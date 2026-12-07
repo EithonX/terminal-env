@@ -1,0 +1,95 @@
+#compdef velm
+
+_velm_themes() {
+  local -a themes
+  local dir f
+  for dir in "${XDG_CONFIG_HOME:-$HOME/.config}/velm/themes" "${XDG_CONFIG_HOME:-$HOME/.config}/velm/local-themes"; do
+    [[ -d $dir ]] || continue
+    for f in "$dir"/*.json(N); do
+      themes+=("${f:t:r}")
+    done
+  done
+  themes=(${(ou)themes})
+  _describe -t themes 'theme' themes
+}
+
+_velm() {
+  local curcontext="$curcontext" state line
+  local -a commands
+  commands=(
+    'doctor:Check the environment'
+    'update:Update managed configuration'
+    'deps:Inspect or synchronize dependencies'
+    'context:Explain project context and toolchains'
+    'theme:Inspect or switch the active color theme'
+    'keys:Show daily keybindings and shortcuts'
+    'backup:Create a manual backup'
+    'rollback:Restore a previous managed revision'
+    'version:Show installed version and source identity'
+  )
+
+  _arguments -C \
+    '(-h --help)'{-h,--help}'[Show help]' \
+    '(-V --version)'{-V,--version}'[Show compact version]' \
+    '1:command:->cmd' \
+    '*::arg:->args'
+
+  case "$state" in
+    cmd)
+      _describe -t commands 'velm command' commands
+      ;;
+    args)
+      case "${line[1]}" in
+        theme)
+          if (( CURRENT == 2 )); then
+            local -a actions=('status:Show active theme' 'list:List available themes' 'set:Apply a theme')
+            _describe -t actions 'theme action' actions
+            _velm_themes
+          elif (( CURRENT == 3 )) && [[ ${line[2]} == set ]]; then
+            _velm_themes
+          else
+            _arguments \
+              '--format[Output format]:format:(human plain json)' \
+              '--color[Color mode]:mode:(auto always never)' \
+              '--quiet[Suppress output]' \
+              '(-h --help)'{-h,--help}'[Show help]'
+          fi
+          ;;
+        deps)
+          if (( CURRENT == 2 )); then
+            local -a deps_actions=('status:Compare dependencies with versions.env' 'sync:Reconcile pinned dependencies' 'check:Alias for status')
+            _describe -t actions 'deps action' deps_actions
+          else
+            _arguments \
+              '--dry-run[Preview sync without changing dependencies]' \
+              '--verbose[Show matching dependencies]' \
+              '--format[Output format]:format:(human plain json)' \
+              '--color[Color mode]:mode:(auto always never)' \
+              '--quiet[Suppress output]' \
+              '(-h --help)'{-h,--help}'[Show help]'
+          fi
+          ;;
+        doctor)
+          _arguments '--quick[Skip slower checks]' '--verbose[Show all passing checks]' '--format[Output format]:format:(human plain json)' '--color[Color mode]:mode:(auto always never)' '--quiet[Suppress output]' '(-h --help)'{-h,--help}'[Show help]'
+          ;;
+        update)
+          _arguments '--check[Check for updates without applying]' '--remote[Git remote]:remote:' '--branch[Git branch]:branch:' '--format[Output format]:format:(human plain json)' '--color[Color mode]:mode:(auto always never)' '--quiet[Suppress output]' '(-h --help)'{-h,--help}'[Show help]'
+          ;;
+        rollback)
+          _arguments '--yes[Skip confirmation]' '--dry-run[Show rollback plan]' '--format[Output format]:format:(human plain json)' '--color[Color mode]:mode:(auto always never)' '--quiet[Suppress output]' '(-h --help)'{-h,--help}'[Show help]'
+          ;;
+        backup)
+          _arguments '--with-history[Include shell history]' '--format[Output format]:format:(human plain json)' '--color[Color mode]:mode:(auto always never)' '--quiet[Suppress output]' '(-h --help)'{-h,--help}'[Show help]'
+          ;;
+        context)
+          _arguments '--cwd[Target directory]:directory:_directories' '--format[Output format]:format:(human plain json)' '(-h --help)'{-h,--help}'[Show help]'
+          ;;
+        keys|version)
+          _arguments '--format[Output format]:format:(human plain json)' '--color[Color mode]:mode:(auto always never)' '--quiet[Suppress output]' '(-h --help)'{-h,--help}'[Show help]'
+          ;;
+      esac
+      ;;
+  esac
+}
+
+_velm "$@"
