@@ -38,6 +38,13 @@ if [[ -r "$XDG_CACHE_HOME/terminal-env/zsh/zoxide.zsh" ]]; then
 elif (( $+commands[zoxide] )); then
   eval "$(zoxide init zsh --cmd z)"
 fi
+if [[ ${TERMINAL_ENV_MISE_ACTIVATE:-1} != 0 ]]; then
+  if [[ -r "$XDG_CACHE_HOME/terminal-env/zsh/mise.zsh" ]]; then
+    source "$XDG_CACHE_HOME/terminal-env/zsh/mise.zsh"
+  elif (( $+commands[mise] )); then
+    eval "$(mise activate zsh 2>/dev/null)" || true
+  fi
+fi
 export BAT_THEME=ansi
 export BAT_STYLE=numbers,changes,header
 [[ -z ${LESS:-} ]] && export LESS='-R -F -X'
@@ -64,6 +71,21 @@ if [[ ${TERM:-} != dumb && -z ${NO_COLOR:-} ]]; then
 fi
 
 mkcd() { [[ $# == 1 ]] || { print -u2 'usage: mkcd <directory>'; return 2; }; mkdir -p -- "$1" && cd -- "$1"; }
+if (( $+commands[lazygit] )) && [[ -z ${LG_CONFIG_FILE:-} && -r "${XDG_CONFIG_HOME:-$HOME/.config}/lazygit/config.yml" ]]; then
+  export LG_CONFIG_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/lazygit/config.yml"
+fi
+if (( $+commands[yazi] )); then
+  [[ -z ${YAZI_CONFIG_HOME:-} ]] && export YAZI_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}/yazi"
+  yy() {
+    local tmp cwd
+    tmp="$(mktemp -t "yazi-cwd.XXXXXX")" || return 1
+    command yazi "$@" --cwd-file="$tmp"
+    if cwd="$(command cat -- "$tmp" 2>/dev/null)" && [[ -n $cwd && $cwd != "$PWD" ]]; then
+      builtin cd -- "$cwd"
+    fi
+    rm -f -- "$tmp"
+  }
+fi
 alias ..='cd ..'
 alias ...='cd ../..'
 alias ....='cd ../../..'

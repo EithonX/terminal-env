@@ -50,7 +50,7 @@ Unix installs support `--format human|plain|json`, `--color auto|always|never`, 
 
 - **Windows:** PowerShell 7 + PSReadLine + Atuin + Windows Terminal.
 - **Linux/macOS:** Zsh + smart history/completion suggestions + Atuin + fzf-tab.
-- **Everywhere:** Oh My Posh, fzf, zoxide, a restrained theme, diagnostics, rollback, and Git-backed updates.
+- **Everywhere:** Oh My Posh, fzf, zoxide, 4 curated dark/light themes (`terminal theme`), themed workstation TUIs (`lazygit`, `yazi` with `yy`, `btop`), optional `mise` activation, diagnostics, rollback, and Git-backed updates.
 - Core commands stay core commands. `ls` is still `ls`; `rm` is still `rm`.
 - Shell startup does not pull Git, install packages, or phone home.
 - Optional pieces fail open. A missing prompt or fuzzy finder should never brick your shell.

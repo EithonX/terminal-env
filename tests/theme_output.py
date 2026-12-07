@@ -37,6 +37,9 @@ with tempfile.TemporaryDirectory(prefix='terminal-env-theme-') as td:
     (cfg / 'vivid/themes').mkdir(parents=True)
     (cfg / 'ghostty').mkdir(parents=True)
     (cfg / 'tmux').mkdir(parents=True)
+    (cfg / 'lazygit').mkdir(parents=True)
+    (cfg / 'yazi').mkdir(parents=True)
+    (cfg / 'btop/themes').mkdir(parents=True)
     shutil.copy2(ROOT / 'dot_config/ghostty/config.tmpl', cfg / 'ghostty/config')
     shutil.copy2(ROOT / 'dot_config/tmux/tmux.conf', cfg / 'tmux/tmux.conf')
 
@@ -60,7 +63,7 @@ with tempfile.TemporaryDirectory(prefix='terminal-env-theme-') as td:
     assert app_payload['status'] == 'applied'
     assert app_payload['theme'] == 'alabaster-slate'
     assert app_payload['appearance'] == 'light'
-    assert set(app_payload['surfaces']) >= {'theme.json', 'zsh', 'atuin', 'vivid', 'ghostty', 'tmux'}
+    assert set(app_payload['surfaces']) >= {'theme.json', 'zsh', 'atuin', 'vivid', 'ghostty', 'tmux', 'lazygit', 'yazi', 'btop'}
 
     assert (home / '.local/state/terminal-env/theme').read_text().strip() == 'alabaster-slate'
     tokens = json.loads((cfg / 'terminal-env/theme.json').read_text())
@@ -84,6 +87,13 @@ with tempfile.TemporaryDirectory(prefix='terminal-env-theme-') as td:
     tmux_cfg = (cfg / 'tmux/tmux.conf').read_text()
     assert 'bg=#f6f8fa,fg=#6e7d8c' in tmux_cfg
     assert 'base-index 1' in tmux_cfg
+
+    lg_cfg = (cfg / 'lazygit/config.yml').read_text()
+    assert '"#1A6FA0"' in lg_cfg and 'border: single' in lg_cfg
+    yazi_theme = (cfg / 'yazi/theme.toml').read_text()
+    assert 'fg = "#1A6FA0"' in yazi_theme
+    btop_theme = (cfg / 'btop/themes/terminal-env.theme').read_text()
+    assert 'theme[main_bg]="#F6F8FA"' in btop_theme
 
     human_list = run_theme(home, 'list', '--color=never')
     assert human_list.returncode == 0 and 'active · light' in human_list.stdout

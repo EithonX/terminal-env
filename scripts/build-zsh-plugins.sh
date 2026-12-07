@@ -63,6 +63,11 @@ EOF2
   else
     rm -f -- "$GEN_DIR/atuin.zsh.tmp"
   fi
+  if command -v mise >/dev/null 2>&1 && mise activate zsh > "$GEN_DIR/mise.zsh.tmp" 2>/dev/null; then
+    mv "$GEN_DIR/mise.zsh.tmp" "$GEN_DIR/mise.zsh"
+  else
+    rm -f -- "$GEN_DIR/mise.zsh.tmp" "$GEN_DIR/mise.zsh"
+  fi
   if command -v vivid >/dev/null 2>&1; then
     if vivid generate terminal-env > "$HOME/.cache/terminal-env/ls-colors.tmp" 2>/dev/null; then
       mv "$HOME/.cache/terminal-env/ls-colors.tmp" "$HOME/.cache/terminal-env/ls-colors"

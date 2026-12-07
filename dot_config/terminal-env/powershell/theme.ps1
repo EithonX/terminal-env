@@ -218,6 +218,139 @@ if($env:LOCALAPPDATA){
     }
 }
 
+# 4. lazygit config (adds delta pager only when delta is available)
+$lgDir=Join-Path $configRoot 'lazygit'
+if(Test-Path -LiteralPath $lgDir -PathType Container){
+    $lgPager=''
+    if(Get-Command delta -ErrorAction SilentlyContinue){
+        $deltaMode=if([string]$t.appearance -eq 'light'){'--light'}else{'--dark'}
+        $lgPager="git:`n  pagers:`n    - colorArg: always`n      pager: delta $deltaMode --paging=never --line-numbers --syntax-theme=ansi --plus-style='syntax $(([string]$t.diff_plus_bg).ToLowerInvariant())' --plus-emph-style='syntax $(([string]$t.diff_plus_emph).ToLowerInvariant())' --minus-style='syntax $(([string]$t.diff_minus_bg).ToLowerInvariant())' --minus-emph-style='syntax $(([string]$t.diff_minus_emph).ToLowerInvariant())' --file-style='$(([string]$t.text).ToLowerInvariant()) bold' --file-decoration-style='$(([string]$t.line).ToLowerInvariant()) ul' --hunk-header-style='file line-number syntax' --hunk-header-decoration-style='$(([string]$t.line).ToLowerInvariant()) ul' --line-numbers-left-style='$(([string]$t.muted).ToLowerInvariant())' --line-numbers-right-style='$(([string]$t.muted).ToLowerInvariant())' --line-numbers-minus-style='$(([string]$t.danger).ToLowerInvariant())' --line-numbers-plus-style='$(([string]$t.success).ToLowerInvariant())' --line-numbers-zero-style='$(([string]$t.muted).ToLowerInvariant())'`n"
+    }
+    $lgYml=@"
+gui:
+  nerdFontsVersion: "3"
+  showFileTree: true
+  showRandomTip: false
+  showCommandLog: false
+  border: single
+  theme:
+    activeBorderColor:
+      - "$($t.accent)"
+      - bold
+    inactiveBorderColor:
+      - "$($t.line)"
+    searchingActiveBorderColor:
+      - "$($t.warning)"
+      - bold
+    optionsTextColor:
+      - "$($t.accent)"
+    selectedLineBgColor:
+      - "$($t.surface_active)"
+    inactiveViewSelectedLineBgColor:
+      - "$($t.surface)"
+    cherryPickedCommitBgColor:
+      - "$($t.surface_active)"
+    cherryPickedCommitFgColor:
+      - "$($t.accent)"
+    markedBaseCommitBgColor:
+      - "$($t.surface_active)"
+    markedBaseCommitFgColor:
+      - "$($t.warning)"
+    unstagedChangesColor:
+      - "$($t.danger)"
+    defaultFgColor:
+      - "$($t.text)"
+
+"@
+    Write-AtomicFile (Join-Path $lgDir 'config.yml') ($lgYml.Replace("`r`n","`n") + $lgPager)
+    $updatedSurfaces.Add('lazygit')
+}
+
+# 5. yazi theme
+$yaziDir=Join-Path $configRoot 'yazi'
+if(Test-Path -LiteralPath $yaziDir -PathType Container){
+    $yaziToml=@"
+[mgr]
+cwd = { fg = "$($t.accent)", bold = true }
+hovered = { fg = "$($t.text)", bg = "$($t.surface_active)", bold = true }
+preview_hovered = { underline = true }
+find_keyword = { fg = "$($t.warning)", bold = true, underline = true }
+find_position = { fg = "$($t.soft)", bg = "reset" }
+marker_copied = { fg = "$($t.success)", bg = "$($t.success)" }
+marker_cut = { fg = "$($t.danger)", bg = "$($t.danger)" }
+marker_marked = { fg = "$($t.accent)", bg = "$($t.accent)" }
+marker_selected = { fg = "$($t.warning)", bg = "$($t.warning)" }
+border_symbol = "│"
+border_style = { fg = "$($t.line)" }
+
+[tabs]
+active = { fg = "$($t.bg)", bg = "$($t.accent)", bold = true }
+inactive = { fg = "$($t.soft)", bg = "$($t.surface)" }
+
+[mode]
+normal_main = { fg = "$($t.bg)", bg = "$($t.accent)", bold = true }
+normal_alt = { fg = "$($t.text)", bg = "$($t.surface)" }
+select_main = { fg = "$($t.bg)", bg = "$($t.warning)", bold = true }
+select_alt = { fg = "$($t.text)", bg = "$($t.surface)" }
+unset_main = { fg = "$($t.bg)", bg = "$($t.danger)", bold = true }
+unset_alt = { fg = "$($t.text)", bg = "$($t.surface)" }
+
+[status]
+overall = { fg = "$($t.soft)", bg = "$($t.surface)" }
+sep_left = { open = "", close = "" }
+sep_right = { open = "", close = "" }
+progress_label = { fg = "$($t.text)", bold = true }
+progress_normal = { fg = "$($t.accent)", bg = "$($t.surface_active)" }
+progress_error = { fg = "$($t.danger)", bg = "$($t.surface_active)" }
+perm_type = { fg = "$($t.accent)" }
+perm_read = { fg = "$($t.soft)" }
+perm_write = { fg = "$($t.warning)" }
+perm_exec = { fg = "$($t.success)" }
+perm_sep = { fg = "$($t.muted)" }
+
+[input]
+border = { fg = "$($t.accent)" }
+title = { fg = "$($t.text)" }
+value = { fg = "$($t.text)" }
+selected = { bg = "$($t.surface_active)" }
+
+[pick]
+border = { fg = "$($t.accent)" }
+active = { fg = "$($t.accent)", bold = true }
+inactive = { fg = "$($t.soft)" }
+
+[confirm]
+border = { fg = "$($t.warning)" }
+title = { fg = "$($t.text)", bold = true }
+content = { fg = "$($t.soft)" }
+btn_yes = { fg = "$($t.bg)", bg = "$($t.accent)", bold = true }
+btn_no = { fg = "$($t.text)", bg = "$($t.surface_active)" }
+
+[which]
+mask = { bg = "$($t.bg)" }
+cand = { fg = "$($t.accent)" }
+rest = { fg = "$($t.muted)" }
+desc = { fg = "$($t.soft)" }
+separator = " · "
+separator_style = { fg = "$($t.line)" }
+
+[notify]
+title_info = { fg = "$($t.accent)" }
+title_warn = { fg = "$($t.warning)" }
+title_error = { fg = "$($t.danger)" }
+
+[help]
+on = { fg = "$($t.accent)" }
+run = { fg = "$($t.soft)" }
+desc = { fg = "$($t.text)" }
+hovered = { fg = "$($t.text)", bg = "$($t.surface_active)", bold = true }
+footer = { fg = "$($t.muted)", bg = "$($t.surface)" }
+
+"@
+    Write-AtomicFile (Join-Path $yaziDir 'theme.toml') ($yaziToml.Replace("`r`n","`n"))
+    $updatedSurfaces.Add('yazi')
+}
+
 # Persist state and apply live to the current PowerShell session
 New-Item -ItemType Directory -Force -Path $state | Out-Null
 Write-AtomicFile (Join-Path $state 'theme') "$Target"

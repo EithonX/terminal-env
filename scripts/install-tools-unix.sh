@@ -19,7 +19,7 @@ install_system_packages(){
     run "${sudo_cmd[@]}" apt-get update
     local required=(zsh git curl ca-certificates gnupg jq unzip xz-utils tar)
     local optional=()
-    [[ $PROFILE != minimal ]] && optional+=(ripgrep bat fd-find eza git-delta vivid)
+    [[ $PROFILE != minimal ]] && optional+=(ripgrep bat fd-find eza git-delta vivid btop)
     [[ $PROFILE == server ]] && optional+=(tmux)
     [[ $PROFILE == workstation ]] && optional+=(ghostty)
     if [[ $DRY_RUN == 1 ]]; then
@@ -45,7 +45,10 @@ install_system_packages(){
     [[ $PROFILE != minimal ]] && pkgs+=(ripgrep bat fd eza git-delta vivid)
     [[ $PROFILE == server ]] && pkgs+=(tmux)
     run brew install "${pkgs[@]}"
-    if [[ $PROFILE == workstation ]]; then run brew install --cask ghostty || warn "Ghostty installation failed; shell setup can still be used in another terminal."; fi
+    if [[ $PROFILE == workstation ]]; then
+      run brew install lazygit yazi btop || warn "Optional workstation TUIs (lazygit/yazi/btop) could not be installed; shell setup works without them."
+      run brew install --cask ghostty || warn "Ghostty installation failed; shell setup can still be used in another terminal."
+    fi
   fi
 }
 

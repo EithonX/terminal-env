@@ -1,0 +1,75 @@
+[mgr]
+cwd = { fg = "#7CC4E4", bold = true }
+hovered = { fg = "#E6EBF0", bg = "#1B232D", bold = true }
+preview_hovered = { underline = true }
+find_keyword = { fg = "#D6A85F", bold = true, underline = true }
+find_position = { fg = "#A2ACB7", bg = "reset" }
+marker_copied = { fg = "#8BB594", bg = "#8BB594" }
+marker_cut = { fg = "#E07880", bg = "#E07880" }
+marker_marked = { fg = "#7CC4E4", bg = "#7CC4E4" }
+marker_selected = { fg = "#D6A85F", bg = "#D6A85F" }
+border_symbol = "│"
+border_style = { fg = "#28323D" }
+
+[tabs]
+active = { fg = "#0A0E13", bg = "#7CC4E4", bold = true }
+inactive = { fg = "#A2ACB7", bg = "#151B22" }
+
+[mode]
+normal_main = { fg = "#0A0E13", bg = "#7CC4E4", bold = true }
+normal_alt = { fg = "#E6EBF0", bg = "#151B22" }
+select_main = { fg = "#0A0E13", bg = "#D6A85F", bold = true }
+select_alt = { fg = "#E6EBF0", bg = "#151B22" }
+unset_main = { fg = "#0A0E13", bg = "#E07880", bold = true }
+unset_alt = { fg = "#E6EBF0", bg = "#151B22" }
+
+[status]
+overall = { fg = "#A2ACB7", bg = "#151B22" }
+sep_left = { open = "", close = "" }
+sep_right = { open = "", close = "" }
+progress_label = { fg = "#E6EBF0", bold = true }
+progress_normal = { fg = "#7CC4E4", bg = "#1B232D" }
+progress_error = { fg = "#E07880", bg = "#1B232D" }
+perm_type = { fg = "#7CC4E4" }
+perm_read = { fg = "#A2ACB7" }
+perm_write = { fg = "#D6A85F" }
+perm_exec = { fg = "#8BB594" }
+perm_sep = { fg = "#707C88" }
+
+[input]
+border = { fg = "#7CC4E4" }
+title = { fg = "#E6EBF0" }
+value = { fg = "#E6EBF0" }
+selected = { bg = "#1B232D" }
+
+[pick]
+border = { fg = "#7CC4E4" }
+active = { fg = "#7CC4E4", bold = true }
+inactive = { fg = "#A2ACB7" }
+
+[confirm]
+border = { fg = "#D6A85F" }
+title = { fg = "#E6EBF0", bold = true }
+content = { fg = "#A2ACB7" }
+btn_yes = { fg = "#0A0E13", bg = "#7CC4E4", bold = true }
+btn_no = { fg = "#E6EBF0", bg = "#1B232D" }
+
+[which]
+mask = { bg = "#0A0E13" }
+cand = { fg = "#7CC4E4" }
+rest = { fg = "#707C88" }
+desc = { fg = "#A2ACB7" }
+separator = " · "
+separator_style = { fg = "#28323D" }
+
+[notify]
+title_info = { fg = "#7CC4E4" }
+title_warn = { fg = "#D6A85F" }
+title_error = { fg = "#E07880" }
+
+[help]
+on = { fg = "#7CC4E4" }
+run = { fg = "#A2ACB7" }
+desc = { fg = "#E6EBF0" }
+hovered = { fg = "#E6EBF0", bg = "#1B232D", bold = true }
+footer = { fg = "#707C88", bg = "#151B22" }

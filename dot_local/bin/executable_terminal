@@ -157,6 +157,9 @@ USAGE
     $'Terminal & tmux\tPrefix + h/j/k/l\tMove across tmux panes (Shift+H/J/K/L resizes)'
     $'Terminal & tmux\tPrefix + f\tFuzzy tmux session switcher popup'
     $'Terminal & tmux\tPrefix + r\tReload tmux configuration'
+    $'Workbench\tyy\tOpen Yazi file manager and cd on exit'
+    $'Workbench\tlazygit\tOpen themed Git TUI'
+    $'Workbench\tbtop\tOpen themed system monitor'
   )
 
   local entry section key desc last_section='' comma=''

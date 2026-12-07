@@ -517,7 +517,7 @@ function Restore-Transaction {
     Warn 'Installation failed; restoring managed files from the transaction snapshot.'
     try { Stop-ManagedOhMyPosh -Quiet } catch { Warn $_.Exception.Message }
     $targets=@(
-      (Join-Path $HOME '.config\terminal-env'),(Join-Path $HOME '.config\oh-my-posh'),(Join-Path $HOME '.config\atuin'),(Join-Path $State 'fonts'),
+      (Join-Path $HOME '.config\terminal-env'),(Join-Path $HOME '.config\oh-my-posh'),(Join-Path $HOME '.config\atuin'),(Join-Path $HOME '.config\lazygit'),(Join-Path $HOME '.config\yazi'),(Join-Path $State 'fonts'),
       (Join-Path $Bin 'oh-my-posh.exe'),(Join-Path $Bin 'atuin.exe'),(Join-Path $Bin 'fzf.exe'),(Join-Path $Bin 'zoxide.exe'),(Join-Path $Bin 'chezmoi.exe')
     )
     if(-not $SameSource){ $targets += $Source }
@@ -586,6 +586,8 @@ try {
         Backup-Path (Join-Path $HOME '.config\terminal-env')
         Backup-Path (Join-Path $HOME '.config\oh-my-posh')
         Backup-Path (Join-Path $HOME '.config\atuin')
+        Backup-Path (Join-Path $HOME '.config\lazygit')
+        Backup-Path (Join-Path $HOME '.config\yazi')
         Backup-Path (Join-Path $State 'fonts')
         foreach($b in 'oh-my-posh.exe','atuin.exe','fzf.exe','zoxide.exe','chezmoi.exe'){ Backup-Path (Join-Path $Bin $b) }
         if(-not $SameSource){ Backup-Path $Source }
@@ -613,6 +615,9 @@ try {
     if($Profile -eq 'workstation' -and -not $NoTerminalConfig){ Install-Winget Microsoft.WindowsTerminal 'wt.exe' -Required }
     if($Profile -ne 'minimal'){
         foreach($pkg in @(@('eza-community.eza','eza.exe'),@('sharkdp.bat','bat.exe'),@('BurntSushi.ripgrep.MSVC','rg.exe'),@('sharkdp.fd','fd.exe'),@('dandavison.delta','delta.exe'))){ Install-Winget $pkg[0] $pkg[1] }
+        if($Profile -eq 'workstation'){
+            foreach($pkg in @(@('JesseDuffield.lazygit','lazygit.exe'),@('sxyazi.yazi','yazi.exe'))){ Install-Winget $pkg[0] $pkg[1] }
+        }
     }
 
     Ensure-Directory $Bin

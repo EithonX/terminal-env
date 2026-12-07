@@ -192,4 +192,13 @@ for tf in theme_files:
     if tf.stem == "obsidian-slate":
         assert {k: tdata[k] for k in EXPECTED} == EXPECTED
 
+yazi_cfg = read_toml("dot_config/yazi/yazi.toml")
+assert yazi_cfg.get("mgr", {}).get("sort_dir_first") is True, "Yazi should sort directories first"
+yazi_theme = read_toml("dot_config/yazi/theme.toml")
+assert yazi_theme.get("mgr", {}).get("cwd", {}).get("fg") == EXPECTED["accent"] if isinstance(yazi_theme.get("mgr", {}).get("cwd"), dict) else EXPECTED["accent"] in str(yazi_theme.get("mgr", {}).get("cwd", ""))
+lg_text = (ROOT / "dot_config/lazygit/config.yml").read_text(encoding="utf-8")
+assert EXPECTED["accent"] in lg_text and "border: single" in lg_text, "lazygit theme drifted from Obsidian Slate"
+btop_text = (ROOT / "dot_config/btop/themes/terminal-env.theme").read_text(encoding="utf-8")
+assert f'theme[main_bg]="{EXPECTED["bg"]}"' in btop_text and f'theme[hi_fg]="{EXPECTED["accent"]}"' in btop_text
+
 print("visual foundation: PASS")

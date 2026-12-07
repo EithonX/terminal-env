@@ -171,6 +171,8 @@ try {
     New-Item -ItemType Directory -Force -Path (Join-Path $themeTestHome '.config\terminal-env') | Out-Null
     Copy-Item -LiteralPath (Join-Path $root 'dot_config\terminal-env\themes') -Destination (Join-Path $themeTestHome '.config\terminal-env\themes') -Recurse -Force
     New-Item -ItemType Directory -Force -Path (Join-Path $themeTestHome '.config\atuin\themes') | Out-Null
+    New-Item -ItemType Directory -Force -Path (Join-Path $themeTestHome '.config\lazygit') | Out-Null
+    New-Item -ItemType Directory -Force -Path (Join-Path $themeTestHome '.config\yazi') | Out-Null
     $wtFragDir = Join-Path $themeTestHome 'Microsoft\Windows Terminal\Fragments\terminal-env'
     New-Item -ItemType Directory -Force -Path $wtFragDir | Out-Null
     Copy-Item -LiteralPath (Join-Path $root 'dot_config\windows-terminal\terminal-env.json') -Destination (Join-Path $wtFragDir 'terminal-env.json') -Force
@@ -186,6 +188,8 @@ try {
         if ($LASTEXITCODE -ne 0 -or $setPayload.status -ne 'applied' -or $setPayload.appearance -ne 'light') { throw 'PowerShell theme apply contract failed' }
         $wtUpdated = Get-Content -LiteralPath (Join-Path $wtFragDir 'terminal-env.json') -Raw | ConvertFrom-Json
         if ($wtUpdated.schemes[0].background -ne '#F6F8FA') { throw 'Windows Terminal fragment did not update to alabaster-slate' }
+        if ((Get-Content -LiteralPath (Join-Path $themeTestHome '.config\lazygit\config.yml') -Raw) -notmatch '#1A6FA0') { throw 'lazygit config did not update to alabaster-slate' }
+        if ((Get-Content -LiteralPath (Join-Path $themeTestHome '.config\yazi\theme.toml') -Raw) -notmatch '#1A6FA0') { throw 'yazi theme did not update to alabaster-slate' }
     } finally {
         $env:HOME = $savedThemeHome; $env:USERPROFILE = $savedThemeUserProfile; $env:LOCALAPPDATA = $savedThemeLocal
     }

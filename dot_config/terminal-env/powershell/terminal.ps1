@@ -142,7 +142,9 @@ Options:
         [pscustomobject]@{ section='History & Search'; binding='Alt+C'; action='Fuzzy directory jump with eza tree preview' },
         [pscustomobject]@{ section='Navigation'; binding='z <query>'; action='Frecency directory jump via zoxide' },
         [pscustomobject]@{ section='Navigation'; binding='l / la / ll / lt'; action='Styled eza listings (native ls/dir stay unchanged)' },
-        [pscustomobject]@{ section='Navigation'; binding='.. / ... / ....'; action='Quick parent directory traversal' }
+        [pscustomobject]@{ section='Navigation'; binding='.. / ... / ....'; action='Quick parent directory traversal' },
+        [pscustomobject]@{ section='Workbench'; binding='yy'; action='Open Yazi file manager and cd on exit' },
+        [pscustomobject]@{ section='Workbench'; binding='lazygit'; action='Open themed Git TUI' }
     )
     if($format -eq 'json'){
         [pscustomobject]@{ command='keys'; keys=$entries } | ConvertTo-Json -Depth 4 -Compress

@@ -151,7 +151,7 @@ if (( ! yes )); then
 fi
 
 managed=(
-  .zshenv .config/zsh .config/oh-my-posh .config/atuin .config/ghostty .config/tmux .config/terminal-env .config/vivid/themes/terminal-env.yml
+  .zshenv .config/zsh .config/oh-my-posh .config/atuin .config/ghostty .config/tmux .config/lazygit .config/yazi .config/btop .config/terminal-env .config/vivid/themes/terminal-env.yml
   .local/bin/terminal .local/bin/terminal-doctor .local/bin/terminal-update .local/bin/terminal-rollback .local/bin/terminal-backup .local/bin/terminal-deps .local/bin/terminal-context .local/bin/terminal-theme .local/lib/terminal-env
   .local/bin/oh-my-posh .local/bin/atuin .local/bin/fzf .local/bin/zoxide .local/bin/chezmoi
   .local/share/terminal-env/source .local/share/terminal-env/zsh-plugins .cache/terminal-env

@@ -45,7 +45,7 @@ $stamp=(Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ')
 $out=Join-Path $root ("manual-$stamp.zip")
 if(Test-Path -LiteralPath $out){$out=Join-Path $root ("manual-$stamp-$PID.zip")}
 $items=@()
-foreach($r in '.config\oh-my-posh','.config\atuin','.config\terminal-env'){
+foreach($r in '.config\oh-my-posh','.config\atuin','.config\lazygit','.config\yazi','.config\terminal-env'){
     $p=Join-Path $HOME $r
     if(Test-Path -LiteralPath $p){$items+=$p}
 }

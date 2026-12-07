@@ -184,6 +184,15 @@ if ($cachedInit) {
         elseif ($cachedInit.Code) { Invoke-Expression $cachedInit.Code }
     } catch {}
 }
+if ($env:TERMINAL_ENV_MISE_ACTIVATE -ne '0') {
+    $cachedInit = Get-TerminalEnvCachedInitScript -Name 'mise' -InitArgs @('activate','pwsh')
+    if ($cachedInit) {
+        try {
+            if ($cachedInit.Path) { . $cachedInit.Path }
+            elseif ($cachedInit.Code) { Invoke-Expression $cachedInit.Code }
+        } catch {}
+    }
+}
 Remove-Variable cachedInit -ErrorAction SilentlyContinue
 
 # FZF, EZA, and delta colors are configured dynamically by Invoke-TerminalEnvApplySessionTheme above.
@@ -230,6 +239,28 @@ function .. { Set-Location '..' }
 function ... { Set-Location '..\..' }
 function .... { Set-Location '..\..\..' }
 function mkcd([Parameter(Mandatory=$true)][string]$Path) { New-Item -ItemType Directory -Force -Path $Path | Out-Null; Set-Location $Path }
+if ((Get-Command lazygit -ErrorAction SilentlyContinue) -and -not $env:LG_CONFIG_FILE) {
+    $lgCfg = Join-Path $HOME '.config\lazygit\config.yml'
+    if (Test-Path -LiteralPath $lgCfg -PathType Leaf) { $env:LG_CONFIG_FILE = $lgCfg }
+    Remove-Variable lgCfg -ErrorAction SilentlyContinue
+}
+if (Get-Command yazi -ErrorAction SilentlyContinue) {
+    if (-not $env:YAZI_CONFIG_HOME) { $env:YAZI_CONFIG_HOME = Join-Path $HOME '.config\yazi' }
+    function yy {
+        $tmp = [IO.Path]::GetTempFileName()
+        try {
+            & yazi @args --cwd-file="$tmp"
+            if (Test-Path -LiteralPath $tmp -PathType Leaf) {
+                $cwd = ([string](Get-Content -LiteralPath $tmp -Raw -ErrorAction SilentlyContinue)).Trim()
+                if ($cwd -and $cwd -ne (Get-Location).Path -and (Test-Path -LiteralPath $cwd -PathType Container)) {
+                    Set-Location -LiteralPath $cwd
+                }
+            }
+        } finally {
+            Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
 function terminal-doctor { & (Join-Path $HOME '.config\terminal-env\powershell\doctor.ps1') @args }
 function terminal-update { & (Join-Path $HOME '.config\terminal-env\powershell\update.ps1') @args }
 function terminal-rollback { & (Join-Path $HOME '.config\terminal-env\powershell\rollback.ps1') @args }
