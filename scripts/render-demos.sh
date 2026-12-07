@@ -144,6 +144,7 @@ git -C "$api" add .
 git -C "$api" commit -qm 'seed demo project'
 printf '// local change\n' >> "$api/src/server.ts"
 
+host_bin="$HOME/.local/bin"
 for name in "${targets[@]}"; do
   say "Recording docs/media/${name}.gif"
   (
@@ -154,7 +155,7 @@ for name in "${targets[@]}"; do
     XDG_DATA_HOME="$demo_home/.local/share" \
     XDG_STATE_HOME="$demo_home/.local/state" \
     ZDOTDIR="$demo_home/.config/zsh" \
-    PATH="$demo_home/.local/bin:$HOME/.local/bin:$PATH" \
+    PATH="$demo_home/.local/bin:$host_bin:$PATH" \
     VELM_GHOSTTY_LIVE_RELOAD=0 \
     vhs "docs/media/${name}.tape"
   )
