@@ -4,7 +4,7 @@
   "final_space": true,
   "streaming": 100,
   "shell_integration": true,
-  "console_title_template": "{{ if .SSHSession }}{{ .HostName }} · {{ end }}{{ .Folder }}{{ if .Root }} · {{ if eq .OS \"windows\" }}admin{{ else }}root{{ end }}{{ end }}",
+  "console_title_template": "{{ if or .Env.SSH_CONNECTION .Env.SSH_TTY }}{{ .HostName }} · {{ end }}{{ .Folder }}{{ if .Root }} · {{ if eq .OS \"windows\" }}admin{{ else }}root{{ end }}{{ end }}",
   "palette": {
     "bg": "#0A0E13",
     "surface": "#151B22",

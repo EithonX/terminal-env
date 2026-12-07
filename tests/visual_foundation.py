@@ -92,6 +92,11 @@ if plain_palette != {key: "transparent" for key in EXPECTED}:
     fail("Oh My Posh NO_COLOR palette does not preserve prompt structure without chromatic roles")
 if ".Env.NO_COLOR" not in omp.get("palettes", {}).get("template", ""):
     fail("Oh My Posh palette selection does not honor NO_COLOR")
+title_tpl = omp.get("console_title_template", "")
+if ".SSHSession" in title_tpl:
+    fail("console_title_template must not reference segment-only .SSHSession (emits empty OSC 0)")
+if ".Env.SSH_CONNECTION" not in title_tpl or ".Folder" not in title_tpl:
+    fail("console_title_template must use global .Env.SSH_CONNECTION and .Folder fields")
 if "transient_prompt" in omp:
     fail("persistent prompt contract regressed to a transient prompt")
 segments = [segment for block in omp.get("blocks", []) if block.get("type") == "prompt" for segment in block.get("segments", [])]
