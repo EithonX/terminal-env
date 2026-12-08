@@ -19,13 +19,14 @@ use velm_core::ssh::{connect_ssh, discover_hosts, render_ssh_list, render_ssh_sy
 use velm_core::status::{collect_status, render_status};
 use velm_core::tasks::{discover_tasks, execute_task, render_task_dry_run, render_task_list, resolve_task};
 use velm_core::theme::{
-    self, apply_theme, atomic_write, audit_theme, list_catalog, load_manifest, render_applied,
-    render_audits, render_list, render_status as render_theme_status, resolve_auto_theme_name,
-    resolve_theme_file,
+    self, active_prompt_layout, apply_theme, atomic_write, audit_theme, list_catalog,
+    load_manifest, render_applied, render_audits, render_list,
+    render_status as render_theme_status, resolve_auto_theme_name, resolve_theme_file,
+    set_prompt_layout, PromptLayout,
 };
 use velm_core::ui::{ColorMode, OutputFormat};
 use velm_core::version::{collect_version, format_compact, render_version};
-use velm_tui::{run_ui, UiAction, UiTab};
+use velm_tui::{run_ui, terminal_width, UiAction, UiTab};
 use velm_core::ws::{
     discover_workspaces, open_workspace, pin_workspace, render_workspace_list,
     render_workspace_open, render_workspace_pin, render_workspace_trust, render_workspace_unpin,
@@ -86,6 +87,9 @@ fn exit_code_from_i32(code: i32) -> ExitCode {
 }
 
 fn run() -> CmdResult {
+    if let Some(cols) = terminal_width() {
+        velm_core::ui::set_detected_width(cols);
+    }
     let mut raw_args: Vec<String> = env::args().skip(1).collect();
     if raw_args.is_empty() {
         println!("{ROOT_HELP}");
@@ -467,7 +471,6 @@ Options:\n  --yes                    Skip interactive confirmation.\n  \
 }
 
 fn cmd_run(args: Vec<String>) -> CmdResult {
-    // Split on `--` so extra arguments pass cleanly to the underlying task.
     let mut pre_args: Vec<String> = Vec::new();
     let mut extra_args: Vec<String> = Vec::new();
     let mut seen_sep = false;
@@ -693,13 +696,14 @@ fn cmd_theme(args: Vec<String>) -> CmdResult {
         match arg {
             Short('h') | Long("help") => {
                 println!(
-                    "Usage: velm theme [status|list|set <name>|<name>|pick|auto|check [name|path]] [options]\n\
+                    "Usage: velm theme [status|list|set <name>|<name>|pick|auto|layout [compact|two-line]|check [name|path]] [options]\n\
        velm-theme [status|list|set <name>|<name>|auto|check [name|path]] [options]\n\n\
 Actions:\n  status                   Show the active theme and palette summary.\n  \
 list                     List all installed and user-local themes.\n  \
 <name>, set <name>       Apply a theme across managed terminal surfaces.\n  \
 pick                     Open the interactive live Theme Studio.\n  \
 auto                     Match the current OS light/dark appearance.\n  \
+layout [compact|two-line] Show or switch Oh My Posh prompt density.\n  \
 check [name|path]        Audit themes for WCAG contrast, OKLCH hue separation, and ANSI poles.\n\n\
 Options:\n  --format human|plain|json\n  --color auto|always|never\n  \
 --quiet                  Print no result output.\n  -h, --help               Show this help."
@@ -752,6 +756,36 @@ Options:\n  --format human|plain|json\n  --color auto|always|never\n  \
                 return Err(usage_err(format!("Unexpected argument: {}", positionals[1])));
             }
             run_ui_tab(UiTab::Themes, None)
+        }
+        Some("layout") => {
+            if positionals.len() > 2 {
+                return Err(usage_err(format!("Unexpected argument: {}", positionals[2])));
+            }
+            let current = if let Some(target_layout) = positionals.get(1) {
+                let parsed = PromptLayout::parse(target_layout).map_err(usage_err)?;
+                set_prompt_layout(&paths, parsed).map_err(|e| (1, e))?;
+                parsed
+            } else {
+                active_prompt_layout(&paths)
+            };
+            if !quiet {
+                let mut stdout = io::stdout().lock();
+                match format {
+                    OutputFormat::Json => {
+                        println!(
+                            "{{\"command\":\"theme\",\"action\":\"layout\",\"layout\":\"{}\"}}",
+                            current.as_str()
+                        );
+                    }
+                    OutputFormat::Plain => println!("theme\tlayout\t{}", current.as_str()),
+                    OutputFormat::Human => {
+                        let r = velm_core::ui::Renderer::new(OutputFormat::Human, color, &paths);
+                        let _ = r.title(&mut stdout, "theme layout");
+                        let _ = r.row(&mut stdout, "Prompt", current.as_str(), velm_core::ui::Tone::Accent);
+                    }
+                }
+            }
+            Ok(ExitCode::SUCCESS)
         }
         Some("auto") => {
             if positionals.len() > 1 {

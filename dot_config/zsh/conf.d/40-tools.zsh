@@ -30,6 +30,14 @@ _velm_apply_shell_theme() {
     export GIT_PAGER="$VELM_MANAGED_GIT_PAGER"
   fi
 
+  if [[ -n ${VELM_BAT_THEME:-} ]]; then
+    export BAT_THEME="$VELM_BAT_THEME"
+  elif [[ -r "${XDG_CONFIG_HOME:-$HOME/.config}/velm/generated/bat-theme" ]]; then
+    export BAT_THEME="$(<"${XDG_CONFIG_HOME:-$HOME/.config}/velm/generated/bat-theme")"
+  else
+    export BAT_THEME=ansi
+  fi
+
   if (( $+commands[eza] )); then
     export EZA_ICONS_AUTO=1
     export EZA_COLORS="${VELM_EZA_COLORS:-di=1;38;2;124;196;228:ln=38;2;162;172;183:ex=1;38;2;230;235;240:da=38;2;112;124;136:sn=38;2;112;124;136:uu=38;2;214;168;95:gu=38;2;214;168;95:ur=38;2;162;172;183:uw=38;2;214;168;95:ux=1;38;2;230;235;240:gr=38;2;112;124;136:gw=38;2;214;168;95:gx=1;38;2;230;235;240:tr=38;2;230;235;240:tw=38;2;214;168;95:tx=1;38;2;230;235;240:fi=38;2;230;235;240}"
@@ -89,7 +97,13 @@ if [[ ${VELM_MISE_ACTIVATE:-1} != 0 ]]; then
   fi
 fi
 
-export BAT_THEME=ansi
+if [[ -n ${VELM_BAT_THEME:-} ]]; then
+  export BAT_THEME="$VELM_BAT_THEME"
+elif [[ -r "${XDG_CONFIG_HOME:-$HOME/.config}/velm/generated/bat-theme" ]]; then
+  export BAT_THEME="$(<"${XDG_CONFIG_HOME:-$HOME/.config}/velm/generated/bat-theme")"
+else
+  export BAT_THEME=ansi
+fi
 export BAT_STYLE=numbers,changes,header
 [[ -z ${LESS:-} ]] && export LESS='-R -F -X'
 if [[ ${TERM:-} != dumb && -z ${NO_COLOR:-} && -z ${MANPAGER:-} ]] && (( $+commands[bat] )); then

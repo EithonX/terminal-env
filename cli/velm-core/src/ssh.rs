@@ -100,7 +100,6 @@ fn expand_include_pattern(ssh_dir: &Path, pattern: &str, home: &Path) -> Vec<Pat
         };
     }
 
-    // Support standard `~/.ssh/config.d/*.conf` single-level glob includes.
     let Some(parent) = expanded.parent() else {
         return Vec::new();
     };
@@ -319,7 +318,6 @@ pub fn discover_hosts(paths: &VelmPaths) -> SshListReport {
         parse_ssh_file(&config_file, &ssh_dir, &paths.home, &mut visited, &mut blocks, 0);
     }
 
-    // Collect concrete aliases in declaration order
     let mut concrete: BTreeMap<String, String> = BTreeMap::new();
     let mut order: Vec<String> = Vec::new();
     for (blk, src) in &blocks {
@@ -334,7 +332,6 @@ pub fn discover_hosts(paths: &VelmPaths) -> SshListReport {
         }
     }
 
-    // Resolve first-match-wins OpenSSH semantics across all blocks (including wildcards)
     let mut hosts = Vec::new();
     for alias in order {
         let mut hostname = None;
@@ -412,7 +409,6 @@ impl OscSessionGuard {
                 if let Some(cur_acc) = accent {
                     enter_seq.push_str(&format!("\x1b]12;{cur_acc}\x07"));
                 }
-                // Build exact restoration sequence from active velm theme manifest.
                 let active = active_theme_name(paths);
                 if let Some((file, _)) = resolve_theme_file(paths, &active) {
                     if let Ok(m) = load_manifest(&file) {
@@ -582,7 +578,6 @@ pub fn sync_remote(
         return Err(format!("Active theme name is invalid for remote sync: {active_theme}"));
     }
 
-    // Push non-secret preference files over SSH stdin cleanly (no scp/rsync dependency).
     for (rel, local_path) in &payload {
         if rel.contains("..") || rel.chars().any(char::is_control) {
             return Err(format!("Refusing to sync unsafe relative path: {rel}"));
@@ -617,7 +612,6 @@ pub fn sync_remote(
         }
     }
 
-    // Apply active theme remotely when velm is installed on the target host.
     let theme_cmd = format!(
         "if [ -x \"$HOME/.local/bin/velm\" ]; then \"$HOME/.local/bin/velm\" theme '{active_theme}' --quiet; fi"
     );

@@ -32,7 +32,6 @@ pub fn contrast_ratio(a: &str, b: &str) -> Option<f64> {
     Some((hi + 0.05) / (lo + 0.05))
 }
 
-/// Returns `(L, C, H_degrees)` in OKLCH space.
 pub fn oklch(hex: &str) -> Option<(f64, f64, f64)> {
     let (r, g, b) = hex_to_linear_rgb(hex)?;
     let l = 0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b;

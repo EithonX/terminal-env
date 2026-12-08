@@ -79,7 +79,6 @@ pub fn sha256_hex(data: &[u8]) -> String {
     out
 }
 
-/// Simple wildcard matcher supporting `*` and `?` (ASCII case-insensitive when requested).
 pub fn glob_match(pattern: &str, text: &str, case_insensitive: bool) -> bool {
     let p: Vec<char> = if case_insensitive {
         pattern.to_ascii_lowercase().chars().collect()

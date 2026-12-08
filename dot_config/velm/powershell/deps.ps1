@@ -92,6 +92,21 @@ if($Action -eq 'status'){
             else{Add-Dependency $spec[0] mismatch Tools $spec[2] $actual $want "installed $actual · pinned $want"}
         }
 
+        $wantVelm = [string]$versions['VELM_BIN_VERSION']
+        if(-not [string]::IsNullOrWhiteSpace($wantVelm)){
+            $nativeExe = Join-Path $HOME '.local\bin\velm.exe'
+            $actualVelm = 'missing'
+            if(Test-Path -LiteralPath $nativeExe -PathType Leaf){
+                try{
+                    $line = [string](& $nativeExe --version 2>$null | Select-Object -First 1)
+                    $m = [regex]::Match($line,'[vV]?\d+(?:\.\d+)+(?:[.-][0-9A-Za-z]+)*')
+                    $actualVelm = if($m.Success){$m.Value}else{Get-VelmSafeText $line}
+                }catch{$actualVelm = 'missing'}
+            }
+            if($actualVelm -ne 'missing' -and (Version-Equal $actualVelm $wantVelm)){Add-Dependency velm_bin match Tools 'velm binary' $actualVelm $wantVelm}
+            else{Add-Dependency velm_bin mismatch Tools 'velm binary' $actualVelm $wantVelm "installed $actualVelm · pinned $wantVelm"}
+        }
+
         if($managedProfile -eq 'workstation' -and -not $noFont){
             $fontVersion=if(Test-Path -LiteralPath (Join-Path $state 'fonts\version')){(Get-Content -LiteralPath (Join-Path $state 'fonts\version') -Raw).Trim()}else{'missing'}
             $fontManifest=Join-Path $state 'fonts\current.json'

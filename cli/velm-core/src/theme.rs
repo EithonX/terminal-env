@@ -16,6 +16,158 @@ use crate::ui::{clean_text, parse_hex_rgb, ColorMode, OutputFormat, Renderer, To
 
 const WT_PROFILE_GUID: &str = "{f4fcbca4-728d-4e4d-a520-45a0e623d5ff}";
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PromptLayout {
+    Compact,
+    TwoLine,
+}
+
+impl PromptLayout {
+    pub fn parse(value: &str) -> Result<Self, String> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "compact" | "single" | "one-line" => Ok(Self::Compact),
+            "two-line" | "twoline" | "spacious" => Ok(Self::TwoLine),
+            other => Err(format!(
+                "Invalid prompt layout: {other} (expected compact|two-line)"
+            )),
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Compact => "compact",
+            Self::TwoLine => "two-line",
+        }
+    }
+}
+
+pub fn active_prompt_layout(paths: &VelmPaths) -> PromptLayout {
+    read_trimmed_file(&paths.velm_state().join("prompt-layout"))
+        .and_then(|v| PromptLayout::parse(&v).ok())
+        .unwrap_or(PromptLayout::Compact)
+}
+
+fn apply_omp_layout(doc: &mut serde_json::Value, layout: PromptLayout) {
+    let Some(blocks) = doc.get_mut("blocks").and_then(|v| v.as_array_mut()) else {
+        return;
+    };
+    let mut all_segments: Vec<serde_json::Value> = Vec::new();
+    for blk in blocks.iter() {
+        if blk.get("type").and_then(|v| v.as_str()) == Some("prompt") {
+            if let Some(segs) = blk.get("segments").and_then(|v| v.as_array()) {
+                all_segments.extend(segs.iter().cloned());
+            }
+        }
+    }
+    if all_segments.is_empty() {
+        return;
+    }
+
+    let status_idx = all_segments
+        .iter()
+        .position(|s| s.get("type").and_then(|v| v.as_str()) == Some("status"));
+
+    match layout {
+        PromptLayout::Compact => {
+            if let Some(idx) = status_idx {
+                let has_pipe = idx > 0
+                    && all_segments[idx - 1]
+                        .get("template")
+                        .and_then(|v| v.as_str())
+                        .is_some_and(|t| t.contains('│'));
+                if !has_pipe {
+                    all_segments.insert(
+                        idx,
+                        serde_json::json!({
+                            "type": "text",
+                            "style": "plain",
+                            "foreground": "p:muted",
+                            "template": " │ "
+                        }),
+                    );
+                }
+            }
+            *blocks = vec![serde_json::json!({
+                "type": "prompt",
+                "alignment": "left",
+                "segments": all_segments
+            })];
+        }
+        PromptLayout::TwoLine => {
+            let Some(idx) = status_idx else {
+                return;
+            };
+            let mut top: Vec<serde_json::Value> = all_segments[..idx].to_vec();
+            if top
+                .last()
+                .and_then(|s| s.get("template"))
+                .and_then(|v| v.as_str())
+                .is_some_and(|t| t.contains('│'))
+            {
+                top.pop();
+            }
+            let bottom: Vec<serde_json::Value> = all_segments[idx..].to_vec();
+            *blocks = vec![
+                serde_json::json!({
+                    "type": "prompt",
+                    "alignment": "left",
+                    "segments": top
+                }),
+                serde_json::json!({
+                    "type": "prompt",
+                    "alignment": "left",
+                    "newline": true,
+                    "segments": bottom
+                }),
+            ];
+        }
+    }
+}
+
+pub fn set_prompt_layout(paths: &VelmPaths, layout: PromptLayout) -> Result<(), String> {
+    atomic_write(
+        &paths.velm_state().join("prompt-layout"),
+        &format!("{}\n", layout.as_str()),
+    )
+    .map_err(|e| e.to_string())?;
+    let omp_cfg = paths.config_root.join("oh-my-posh").join("velm.omp.json");
+    if omp_cfg.is_file() {
+        let raw = fs::read_to_string(&omp_cfg).map_err(|e| e.to_string())?;
+        let mut doc: serde_json::Value =
+            serde_json::from_str(&raw).map_err(|e| format!("Invalid velm.omp.json: {e}"))?;
+        apply_omp_layout(&mut doc, layout);
+        let rendered = serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?;
+        atomic_write(&omp_cfg, &format!("{rendered}\n")).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+fn bat_config_dir(paths: &VelmPaths) -> PathBuf {
+    if let Some(dir) = env::var_os("BAT_CONFIG_DIR").filter(|v| !v.is_empty()) {
+        return PathBuf::from(dir);
+    }
+    #[cfg(windows)]
+    if let Some(appdata) = env::var_os("APPDATA").filter(|v| !v.is_empty()) {
+        return PathBuf::from(appdata).join("bat");
+    }
+    paths.config_root.join("bat")
+}
+
+fn sync_bat_tmtheme(paths: &VelmPaths, tmtheme: &str) -> bool {
+    let Some(bat_bin) = find_on_path("bat") else {
+        return false;
+    };
+    let theme_dest = bat_config_dir(paths).join("themes").join("velm.tmTheme");
+    if atomic_write(&theme_dest, tmtheme).is_err() {
+        return false;
+    }
+    Command::new(bat_bin)
+        .args(["cache", "--build"])
+        .output()
+        .is_ok_and(|o| o.status.success())
+}
+
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct ThemeManifest {
     pub name: String,
@@ -313,7 +465,6 @@ pub fn audit_theme(manifest: &ThemeManifest) -> ThemeAudit {
             }
         }
 
-        // Semantic hue separation in OKLCH
         let chromatic = [
             ("accent", manifest.accent.as_str()),
             ("warning", manifest.warning.as_str()),
@@ -337,7 +488,6 @@ pub fn audit_theme(manifest: &ThemeManifest) -> ThemeAudit {
             }
         }
 
-        // ANSI chromatic & pole checks when ANSI slots are defined
         let ansi = manifest.ansi_slots();
         let has_any_ansi = ansi.iter().any(Option::is_some);
         if has_any_ansi {
@@ -570,8 +720,6 @@ fn hex_rgb_semi(hex: &str) -> String {
     format!("{r};{g};{b}")
 }
 
-/// Generate a restrained, semantic `LS_COLORS` string directly in Rust so Unix
-/// shells get crisp file-tier coloring even when `vivid` is absent.
 pub fn generate_ls_colors(t: &ThemeManifest) -> String {
     let fg_text = format!("38;2;{}", hex_rgb_semi(&t.text));
     let fg_soft = format!("38;2;{}", hex_rgb_semi(&t.soft));
@@ -632,7 +780,6 @@ pub fn generate_ls_colors(t: &ThemeManifest) -> String {
     pairs.join(":")
 }
 
-/// Generate a cohesive TextMate `.tmTheme` XML palette for `bat` and `delta`.
 pub fn generate_tmtheme(t: &ThemeManifest) -> String {
     let name = clean_text(&t.label);
     let bg = &t.bg;
@@ -791,7 +938,6 @@ pub fn apply_theme(
 
     let mut updated_surfaces: Vec<String> = Vec::new();
 
-    // 1. theme.json (semantic tokens)
     let semantic_json = serde_json::json!({
         "bg": t.bg,
         "surface": t.surface,
@@ -813,13 +959,15 @@ pub fn apply_theme(
         .map_err(|e| e.to_string())?;
     updated_surfaces.push("theme.json".to_string());
 
-    // 2. Oh My Posh (real JSON parse + palette replacement)
     let omp_cfg = config_root.join("oh-my-posh").join("velm.omp.json");
     if omp_cfg.is_file() {
         if let Ok(raw) = fs::read_to_string(&omp_cfg) {
             if let Ok(mut doc) = serde_json::from_str::<serde_json::Value>(&raw) {
                 if let Some(obj) = doc.as_object_mut() {
                     obj.insert("palette".to_string(), semantic_json);
+                    if state.join("prompt-layout").is_file() {
+                        apply_omp_layout(&mut doc, active_prompt_layout(paths));
+                    }
                     if let Ok(rendered) = serde_json::to_string_pretty(&doc) {
                         if atomic_write(&omp_cfg, &format!("{rendered}\n")).is_ok() {
                             updated_surfaces.push("oh-my-posh".to_string());
@@ -830,7 +978,6 @@ pub fn apply_theme(
         }
     }
 
-    // 3. Generated Zsh theme tokens + native LS_COLORS + TextMate .tmTheme
     let rgb_accent = hex_rgb_semi(&t.accent);
     let rgb_soft = hex_rgb_semi(&t.soft);
     let rgb_text = hex_rgb_semi(&t.text);
@@ -848,14 +995,26 @@ pub fn apply_theme(
     let eza_colors = format!(
         "di=1;38;2;{rgb_accent}:ln=38;2;{rgb_accent}:ex=1;38;2;{rgb_success}:da=38;2;{rgb_muted}:sn=38;2;{rgb_muted}:uu=38;2;{rgb_warning}:gu=38;2;{rgb_warning}:ur=38;2;{rgb_soft}:uw=38;2;{rgb_warning}:ux=1;38;2;{rgb_success}:gr=38;2;{rgb_muted}:gw=38;2;{rgb_warning}:gx=1;38;2;{rgb_success}:tr=38;2;{rgb_text}:tw=38;2;{rgb_warning}:tx=1;38;2;{rgb_success}:fi=38;2;{rgb_text}"
     );
+    let tmtheme = generate_tmtheme(&t);
+    let _ = atomic_write(&generated_dir.join("velm.tmTheme"), &tmtheme);
+    let bat_ready = sync_bat_tmtheme(paths, &tmtheme);
+    let syntax_theme = if bat_ready { "velm" } else { "ansi" };
+    if bat_ready {
+        let _ = atomic_write(&generated_dir.join("bat-theme"), "velm\n");
+        updated_surfaces.push("bat".to_string());
+    } else {
+        let _ = fs::remove_file(generated_dir.join("bat-theme"));
+    }
+
     let delta_pager = format!(
-        "delta {delta_mode} --line-numbers --navigate --syntax-theme=ansi --plus-style='syntax {dp_l}' --plus-emph-style='syntax {dpe_l}' --minus-style='syntax {dm_l}' --minus-emph-style='syntax {dme_l}' --file-style='{text_l} bold' --file-decoration-style='{line_l} ul' --hunk-header-style='file line-number syntax' --hunk-header-decoration-style='{line_l} ul' --line-numbers-left-style='{muted_l}' --line-numbers-right-style='{muted_l}' --line-numbers-minus-style='{danger_l}' --line-numbers-plus-style='{success_l}' --line-numbers-zero-style='{muted_l}'"
+        "delta {delta_mode} --line-numbers --navigate --syntax-theme={syntax_theme} --plus-style='syntax {dp_l}' --plus-emph-style='syntax {dpe_l}' --minus-style='syntax {dm_l}' --minus-emph-style='syntax {dme_l}' --file-style='{text_l} bold' --file-decoration-style='{line_l} ul' --hunk-header-style='file line-number syntax' --hunk-header-decoration-style='{line_l} ul' --line-numbers-left-style='{muted_l}' --line-numbers-right-style='{muted_l}' --line-numbers-minus-style='{danger_l}' --line-numbers-plus-style='{success_l}' --line-numbers-zero-style='{muted_l}'"
     );
 
     let theme_zsh = format!(
         "# Generated by velm theme ({name}). Do not edit directly.\n\
 export VELM_THEME='{name}'\n\
 export VELM_APPEARANCE='{}'\n\
+export VELM_BAT_THEME='{syntax_theme}'\n\
 export VELM_COLOR_BG='{bg_l}'\n\
 export VELM_COLOR_SURFACE='{surface_l}'\n\
 export VELM_COLOR_SURFACE_ACTIVE='{sa_l}'\n\
@@ -875,11 +1034,8 @@ export VELM_DELTA_PAGER=\"{delta_pager}\"\n",
     atomic_write(&generated_dir.join("theme.zsh"), &theme_zsh).map_err(|e| e.to_string())?;
     let ls_colors = generate_ls_colors(&t);
     let _ = atomic_write(&generated_dir.join("ls-colors"), &format!("{ls_colors}\n"));
-    let tmtheme = generate_tmtheme(&t);
-    let _ = atomic_write(&generated_dir.join("velm.tmTheme"), &tmtheme);
     updated_surfaces.push("zsh".to_string());
 
-    // 4. Atuin
     let atuin_dir = config_root.join("atuin");
     if atuin_dir.is_dir() {
         let atuin_toml = format!(
@@ -898,7 +1054,6 @@ SyntaxVariable = \"{}\"\nSyntaxOperator = \"{}\"\nSyntaxComment = \"{}\"\n",
         updated_surfaces.push("atuin".to_string());
     }
 
-    // 5. Vivid (kept compatible when installed)
     let vivid_dir = config_root.join("vivid");
     let vivid_file = vivid_dir.join("themes").join("velm.yml");
     if vivid_dir.is_dir() || vivid_file.is_file() {
@@ -930,7 +1085,6 @@ archives: {{ foreground: purple }}\nexecutable: {{ foreground: success, font-sty
         updated_surfaces.push("vivid".to_string());
     }
 
-    // 6. Ghostty (generated include file; static config stays untouched)
     let ghostty_cfg = config_root.join("ghostty").join("config");
     if ghostty_cfg.is_file() {
         let mut pal_lines = String::new();
@@ -959,7 +1113,6 @@ window-theme = {}\nsplit-divider-color = {line_l}\n{pal_lines}",
         updated_surfaces.push("ghostty".to_string());
     }
 
-    // 7. tmux (generated include file; zero-fork #{E:USER})
     let tmux_cfg = config_root.join("tmux").join("tmux.conf");
     if tmux_cfg.is_file() {
         let tmux_theme_path = generated_dir.join("tmux.theme");
@@ -967,18 +1120,13 @@ window-theme = {}\nsplit-divider-color = {line_l}\n{pal_lines}",
             "# Generated by velm theme ({name}). Do not edit directly.\n\
 set -g status-style \"bg={bg_l},fg={muted_l}\"\n\
 set -g status-left \"#[fg={soft_l}] #S #[fg={line_l}]│#[default]\"\n\
-set -g status-right \"#[fg={muted_l}]#{{?#{{!=:#{{E:USER}},}},#{{E:USER}}@,#H}}  %H:%M #[default]\"\n\
+set -g status-right \"#[fg={muted_l}]#{{?#{{!=:#{{E:USER}},}},#{{E:USER}}@,}}#H  %H:%M #[default]\"\n\
 set -g window-status-format \"#[fg={muted_l}] #I #W  \"\n\
 set -g window-status-current-format \"#[fg={text_l}] #I #W #[fg={accent_l}]• #[default]\"\n\
 set -g pane-border-style \"fg={line_l}\"\n\
 set -g pane-active-border-style \"fg={accent_l}\"\n\
 set -g mode-style \"bg={sa_l},fg={text_l}\"\n\
 set -g message-style \"bg={surface_l},fg={accent_l}\"\n"
-        );
-        // Keep exact zero-fork user@host format
-        let tmux_theme = tmux_theme.replace(
-            "#{?#{!=:#{E:USER},},#{E:USER}@,#H}",
-            "#{?#{!=:#{E:USER},},#{E:USER}@,}#H",
         );
         atomic_write(&tmux_theme_path, &tmux_theme).map_err(|e| e.to_string())?;
         #[cfg(unix)]
@@ -994,7 +1142,6 @@ set -g message-style \"bg={surface_l},fg={accent_l}\"\n"
         updated_surfaces.push("tmux".to_string());
     }
 
-    // 8. Windows Terminal fragment (if LOCALAPPDATA fragment exists)
     if let Some(local_app_data) = env::var_os("LOCALAPPDATA") {
         let frag = PathBuf::from(local_app_data)
             .join("Microsoft")
@@ -1048,12 +1195,11 @@ set -g message-style \"bg={surface_l},fg={accent_l}\"\n"
         }
     }
 
-    // 9. Lazygit
     let lg_dir = config_root.join("lazygit");
     if lg_dir.is_dir() {
         let lg_pager = if find_on_path("delta").is_some() {
             format!(
-                "git:\n  pagers:\n    - colorArg: always\n      pager: delta {delta_mode} --paging=never --line-numbers --syntax-theme=ansi --plus-style='syntax {dp_l}' --plus-emph-style='syntax {dpe_l}' --minus-style='syntax {dm_l}' --minus-emph-style='syntax {dme_l}' --file-style='{text_l} bold' --file-decoration-style='{line_l} ul' --hunk-header-style='file line-number syntax' --hunk-header-decoration-style='{line_l} ul' --line-numbers-left-style='{muted_l}' --line-numbers-right-style='{muted_l}' --line-numbers-minus-style='{danger_l}' --line-numbers-plus-style='{success_l}' --line-numbers-zero-style='{muted_l}'\n"
+                "git:\n  pagers:\n    - colorArg: always\n      pager: delta {delta_mode} --paging=never --line-numbers --syntax-theme={syntax_theme} --plus-style='syntax {dp_l}' --plus-emph-style='syntax {dpe_l}' --minus-style='syntax {dm_l}' --minus-emph-style='syntax {dme_l}' --file-style='{text_l} bold' --file-decoration-style='{line_l} ul' --hunk-header-style='file line-number syntax' --hunk-header-decoration-style='{line_l} ul' --line-numbers-left-style='{muted_l}' --line-numbers-right-style='{muted_l}' --line-numbers-minus-style='{danger_l}' --line-numbers-plus-style='{success_l}' --line-numbers-zero-style='{muted_l}'\n"
             )
         } else {
             String::new()
@@ -1067,7 +1213,6 @@ set -g message-style \"bg={surface_l},fg={accent_l}\"\n"
         updated_surfaces.push("lazygit".to_string());
     }
 
-    // 10. Yazi
     let yazi_dir = config_root.join("yazi");
     if yazi_dir.is_dir() {
         let yazi_toml = format!(
@@ -1097,7 +1242,6 @@ set -g message-style \"bg={surface_l},fg={accent_l}\"\n"
         updated_surfaces.push("yazi".to_string());
     }
 
-    // 11. btop
     let btop_dir = config_root.join("btop");
     if btop_dir.is_dir() {
         let btop_theme = format!(
@@ -1127,7 +1271,6 @@ theme[process_start]=\"{}\"\ntheme[process_mid]=\"{}\"\ntheme[process_end]=\"{}\
         updated_surfaces.push("btop".to_string());
     }
 
-    // Persist active theme state
     atomic_write(&state.join("theme"), &format!("{name}\n")).map_err(|e| e.to_string())?;
     let _ = directive::emit_reload_theme();
 
@@ -1501,5 +1644,23 @@ mod tests {
         let tm = generate_tmtheme(&m);
         assert!(tm.contains("<plist version=\"1.0\">"));
         assert!(tm.contains(&m.accent));
+    }
+
+    #[test]
+    fn prompt_layout_toggles_between_compact_and_two_line() {
+        let omp_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("dot_config")
+            .join("oh-my-posh")
+            .join("velm.omp.json");
+        let raw = fs::read_to_string(&omp_path).unwrap();
+        let mut doc: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        apply_omp_layout(&mut doc, PromptLayout::TwoLine);
+        assert_eq!(doc["blocks"].as_array().unwrap().len(), 2);
+        assert_eq!(doc["blocks"][1]["newline"], true);
+
+        apply_omp_layout(&mut doc, PromptLayout::Compact);
+        assert_eq!(doc["blocks"].as_array().unwrap().len(), 1);
     }
 }

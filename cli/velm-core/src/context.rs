@@ -159,7 +159,6 @@ pub fn resolve_context(cwd_input: &Path, prompt_only: bool) -> Result<ContextRep
 
     let dirs = search_dirs(&cwd_path, &root_path);
 
-    // Collect declarative metadata from files (fast, local I/O only).
     let (node_selectors, node_constraint) = collect_node(&dirs);
     let (mut py_selectors, py_constraint) = collect_python_files(&dirs);
     let (go_selectors, go_constraint) = collect_go(&dirs);
@@ -171,7 +170,6 @@ pub fn resolve_context(cwd_input: &Path, prompt_only: bool) -> Result<ContextRep
     let need_go = !go_selectors.is_empty() || go_constraint.is_some();
     let need_rust = !rust_selectors.is_empty() || rust_constraint.is_some();
 
-    // Probe relevant active runtimes concurrently with strict offline guards.
     let (node_probe, py_probe, go_probe, rust_probe) = thread::scope(|scope| {
         let h_node = scope.spawn(move || {
             if need_node {
@@ -210,7 +208,6 @@ pub fn resolve_context(cwd_input: &Path, prompt_only: bool) -> Result<ContextRep
         )
     });
 
-    // Attach active virtualenv/conda as explicit Python selector when PATH matches.
     let py_active = match py_probe {
         Some((path, version, in_env)) => {
             if in_env {
@@ -228,7 +225,6 @@ pub fn resolve_context(cwd_input: &Path, prompt_only: bool) -> Result<ContextRep
         None => None,
     };
 
-    // Keep deterministic declaration order for prompt parts (node, python, go, rust).
     let mut toolchains = BTreeMap::new();
     let mut prompt_parts = Vec::new();
     let mut prompt_state = "normal";
@@ -626,6 +622,9 @@ fn offline_command(bin: &Path) -> Command {
 fn probe_node() -> Option<(String, String)> {
     let bin = find_on_path("node")?;
     let out = offline_command(&bin).arg("--version").output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
     let line = String::from_utf8_lossy(&out.stdout)
         .lines()
         .next()
@@ -663,6 +662,9 @@ fn probe_python(
         let Ok(out) = offline_command(&candidate).arg("--version").output() else {
             continue;
         };
+        if !out.status.success() {
+            continue;
+        }
         let stdout_line = String::from_utf8_lossy(&out.stdout)
             .lines()
             .next()
@@ -698,6 +700,9 @@ fn probe_go() -> Option<(String, String)> {
         .arg("version")
         .output()
         .ok()?;
+    if !out.status.success() {
+        return None;
+    }
     let line = String::from_utf8_lossy(&out.stdout)
         .lines()
         .next()
@@ -721,6 +726,9 @@ fn probe_rust() -> Option<(String, String)> {
         .arg("--version")
         .output()
         .ok()?;
+    if !out.status.success() {
+        return None;
+    }
     let line = String::from_utf8_lossy(&out.stdout)
         .lines()
         .next()

@@ -782,13 +782,30 @@ function Update-VelmProjectContext {
     $ttl = 60
     if ($env:VELM_CONTEXT_TTL -match '^\d+$') { $ttl = [int]$env:VELM_CONTEXT_TTL }
     if ($script:VelmContextCacheKey -ne $key -or ($now - $script:VelmContextCacheAt) -ge $ttl) {
-        try {
-            $context = Resolve-VelmContext -Cwd (Get-Location).Path -PromptOnly
-            $script:VelmContextCacheText = $context.prompt.text
-            $script:VelmContextCacheState = $context.prompt.state
-        } catch {
-            $script:VelmContextCacheText = ''
-            $script:VelmContextCacheState = 'normal'
+        $resolvedNative = $false
+        if ($env:VELM_BACKEND -ne 'script') {
+            $nativeBin = if ($env:VELM_BIN) { $env:VELM_BIN } else { Join-Path $HOME '.local\bin\velm.exe' }
+            if ($nativeBin -and (Test-Path -LiteralPath $nativeBin -PathType Leaf)) {
+                try {
+                    $rec = (& $nativeBin context --cwd $cwd --prompt-record 2>$null | Select-Object -First 1)
+                    if ($LASTEXITCODE -eq 0 -and $null -ne $rec) {
+                        $parts = ([string]$rec) -split "`t", 2
+                        $script:VelmContextCacheState = if ($parts[0]) { $parts[0] } else { 'normal' }
+                        $script:VelmContextCacheText = if ($parts.Count -gt 1) { $parts[1] } else { '' }
+                        $resolvedNative = $true
+                    }
+                } catch {}
+            }
+        }
+        if (-not $resolvedNative) {
+            try {
+                $context = Resolve-VelmContext -Cwd $cwd -PromptOnly
+                $script:VelmContextCacheText = $context.prompt.text
+                $script:VelmContextCacheState = $context.prompt.state
+            } catch {
+                $script:VelmContextCacheText = ''
+                $script:VelmContextCacheState = 'normal'
+            }
         }
         $script:VelmContextCacheKey = $key
         $script:VelmContextCacheAt = $now

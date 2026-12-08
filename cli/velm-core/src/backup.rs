@@ -40,7 +40,6 @@ pub struct BackupReport {
 }
 
 /// Howard Hinnant civil-from-days UTC timestamp formatter (`YYYYMMDDTHHMMSSZ`),
-/// avoiding external datetime crates.
 pub fn utc_stamp(secs_since_epoch: u64) -> String {
     let days = (secs_since_epoch / 86_400) as i64;
     let rem = secs_since_epoch % 86_400;

@@ -206,7 +206,6 @@ pub fn run_doctor(paths: &VelmPaths, quick: bool) -> DoctorReport {
 
     let mut checks: Vec<CheckItem> = Vec::new();
 
-    // 1. Restore point & backups
     if state.join("original-backup").is_file() {
         checks.push(make_check(
             "restore_point",
@@ -252,7 +251,6 @@ pub fn run_doctor(paths: &VelmPaths, quick: bool) -> DoctorReport {
         false,
     ));
 
-    // 2. Managed fonts
     #[cfg(not(windows))]
     {
         let font_manifest = state.join("fonts").join("current");
@@ -353,7 +351,6 @@ pub fn run_doctor(paths: &VelmPaths, quick: bool) -> DoctorReport {
     }
     let _ = (no_font, no_terminal_config);
 
-    // 3. Parallel tool probes + Atuin DB + Oh My Posh theme validation
     #[cfg(not(windows))]
     let tool_specs: Vec<(&str, &str, &str, &str, bool)> = vec![
         ("zsh", "zsh", "Zsh", "Shell", false),
@@ -495,7 +492,6 @@ pub fn run_doctor(paths: &VelmPaths, quick: bool) -> DoctorReport {
         checks.push(c);
     }
 
-    // 4. Platform configuration checks
     #[cfg(not(windows))]
     {
         let plugin_root = paths.data_root.join("velm").join("zsh-plugins");
@@ -762,7 +758,6 @@ pub fn run_doctor(paths: &VelmPaths, quick: bool) -> DoctorReport {
         }
     }
 
-    // Active theme check
     if let Some(active_theme) = read_trimmed_file(&state.join("theme")) {
         let found = paths
             .velm_local_themes()
@@ -801,7 +796,6 @@ pub fn run_doctor(paths: &VelmPaths, quick: bool) -> DoctorReport {
         }
     }
 
-    // Git source & deps manifest
     if source.join(".git").exists() {
         checks.push(make_check(
             "git_source",
@@ -845,7 +839,6 @@ pub fn run_doctor(paths: &VelmPaths, quick: bool) -> DoctorReport {
         ));
     }
 
-    // Optional source smoke test when not --quick
     if !quick {
         #[cfg(not(windows))]
         let smoke = source.join("tests").join("smoke.sh");

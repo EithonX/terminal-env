@@ -7,8 +7,13 @@ use ratatui::backend::CrosstermBackend;
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
 use ratatui::crossterm::execute;
 use ratatui::crossterm::terminal::{
-    disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen,
+    disable_raw_mode, enable_raw_mode, size as terminal_size, EnterAlternateScreen,
+    LeaveAlternateScreen,
 };
+
+pub fn terminal_width() -> Option<usize> {
+    terminal_size().ok().map(|(cols, _)| usize::from(cols)).filter(|&c| c > 0)
+}
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
@@ -23,8 +28,8 @@ use velm_core::ssh::{discover_hosts, SshHost};
 use velm_core::status::{collect_status, StatusReport};
 use velm_core::tasks::{discover_tasks, TaskEntry};
 use velm_core::theme::{
-    active_theme_name, apply_theme, audit_theme, list_catalog, load_manifest, resolve_theme_file,
-    ThemeManifest,
+    active_theme_name, apply_theme, audit_theme, list_catalog, load_manifest,
+    resolve_auto_theme_name, resolve_theme_file, ThemeManifest,
 };
 use velm_core::ui::{parse_hex_rgb, Palette};
 use velm_core::ws::{discover_workspaces_fast, WorkspaceEntry};
@@ -429,6 +434,28 @@ impl AppState {
         }
     }
 
+    fn move_top(&mut self) {
+        self.selected = 0;
+    }
+
+    fn move_bottom(&mut self) {
+        let len = self.current_len();
+        if len > 0 {
+            self.selected = len - 1;
+        }
+    }
+
+    fn move_page_down(&mut self) {
+        let len = self.current_len();
+        if len > 0 {
+            self.selected = (self.selected + 10).min(len - 1);
+        }
+    }
+
+    fn move_page_up(&mut self) {
+        self.selected = self.selected.saturating_sub(10);
+    }
+
     fn switch_tab(&mut self, next_tab: UiTab) {
         if self.tab == next_tab {
             return;
@@ -600,9 +627,48 @@ pub fn run_ui(paths: &VelmPaths, cwd: &Path, initial_tab: UiTab) -> Result<UiAct
         }
 
         match key.code {
-            KeyCode::Char('q') | KeyCode::Esc => {
+            KeyCode::Char('q') => {
                 app.revert_osc();
                 break UiAction::None;
+            }
+            KeyCode::Esc => {
+                if !app.filter.is_empty() {
+                    app.filter.clear();
+                    app.clamp_selection();
+                    app.sync_theme_preview();
+                } else {
+                    app.revert_osc();
+                    break UiAction::None;
+                }
+            }
+            KeyCode::Home | KeyCode::Char('g') => {
+                app.move_top();
+                app.sync_theme_preview();
+            }
+            KeyCode::End | KeyCode::Char('G') => {
+                app.move_bottom();
+                app.sync_theme_preview();
+            }
+            KeyCode::PageDown => {
+                app.move_page_down();
+                app.sync_theme_preview();
+            }
+            KeyCode::PageUp => {
+                app.move_page_up();
+                app.sync_theme_preview();
+            }
+            KeyCode::Char('a') if app.tab == UiTab::Themes => {
+                let (auto_name, os_app) = resolve_auto_theme_name(&app.paths);
+                app.filter.clear();
+                if let Some(pos) = app
+                    .themes_slice()
+                    .iter()
+                    .position(|t| t.name == auto_name)
+                {
+                    app.selected = pos;
+                    app.sync_theme_preview();
+                    app.notice = Some(format!("OS appearance: {os_app} ({auto_name}) — Enter to apply"));
+                }
             }
             KeyCode::Char('/') if app.tab != UiTab::System => {
                 app.filtering = true;
@@ -714,6 +780,16 @@ fn draw_ui(frame: &mut Frame<'_>, app: &AppState) {
     let bg_block = Block::default().style(Style::default().bg(c.bg).fg(c.text));
     frame.render_widget(bg_block, area);
 
+    if area.width < 40 || area.height < 10 {
+        let msg = Paragraph::new(Line::from(Span::styled(
+            "velm ui · resize terminal (>= 40x10) or press q",
+            Style::default().fg(c.muted),
+        )))
+        .wrap(Wrap { trim: true });
+        frame.render_widget(msg, area);
+        return;
+    }
+
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
@@ -779,7 +855,7 @@ fn draw_footer(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
             UiTab::Workspaces => " ↑↓ select · Enter switch · / filter · r refresh · 1-5 tabs · q quit",
             UiTab::Tasks => " ↑↓ select · Enter run task · / filter · r refresh · 1-5 tabs · q quit",
             UiTab::Ssh => " ↑↓ select · Enter connect · / filter · r refresh · 1-5 tabs · q quit",
-            UiTab::Themes => " ↑↓ live preview · Enter apply · Esc revert & quit",
+            UiTab::Themes => " ↑↓ live preview · a match OS · Enter apply · Esc revert & quit",
             UiTab::System => " r refresh · 1-5 tabs · Tab next · q quit",
         };
         Line::from(Span::styled(hint, Style::default().fg(c.muted)))

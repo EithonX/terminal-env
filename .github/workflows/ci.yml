@@ -256,55 +256,81 @@ jobs:
 
   live-integration-unix:
     name: live-integration / ubuntu / server
-    needs: [shellcheck, ubuntu]
+    needs: [shellcheck, ubuntu, rust-check]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v7
-      - name: Live install, interactive Zsh smoke, theme switch, backup, and uninstall
+      - name: Download native preview binary (linux-amd64)
+        uses: actions/download-artifact@v7
+        with:
+          name: velm-preview-linux-amd64
+          path: dist-preview
+      - name: Live install with native Rust binary, Zsh smoke, workbench commands, and uninstall
         shell: bash
         run: |
           set -Eeuo pipefail
-          install_json=$(bash ./install.sh --profile server --no-shell-change --no-font --format json)
+          chmod 0755 dist-preview/velm-linux-amd64
+          install_json=$(VELM_LOCAL_BIN="$PWD/dist-preview/velm-linux-amd64" bash ./install.sh --profile server --no-shell-change --no-font --format json)
           printf '%s\n' "$install_json" | jq -e '.status == "installed" and .profile == "server"' >/dev/null
+          test -x "$HOME/.local/libexec/velm/velm"
           export PATH="$HOME/.local/bin:$PATH"
           velm status --format json | jq -e '.command == "status"' >/dev/null
           velm doctor --quick --format json | jq -e '.summary.failure == 0' >/dev/null
           velm deps status --format json | jq -e '.summary.mismatch == 0 and .summary.pending == false' >/dev/null
+          velm diff --stat --format json | jq -e '.summary.modified == 0 and .summary.missing == 0' >/dev/null
           velm theme alabaster-slate --format json | jq -e '.status == "applied" and .theme == "alabaster-slate"' >/dev/null
+          velm theme layout two-line --format json | jq -e '.layout == "two-line"' >/dev/null
+          velm theme layout compact --format json | jq -e '.layout == "compact"' >/dev/null
           velm doctor --quick --format json | jq -e '.checks[] | select(.id == "active_theme" and .value == "alabaster-slate")' >/dev/null
           velm theme obsidian-slate --format json | jq -e '.status == "applied" and .theme == "obsidian-slate"' >/dev/null
+          velm run --list --cwd "$PWD/cli" --format json | jq -e '.tasks | length >= 4' >/dev/null
+          velm ws list --format json | jq -e '.command == "ws"' >/dev/null
+          velm ssh sync prod-test --dry-run --format json | jq -e '.status == "dry-run"' >/dev/null
           velm keys --format json | jq -e '.keys | length >= 15' >/dev/null
           velm context --cwd "$PWD" --format json | jq -e '.schema_version == 1' >/dev/null
           velm backup --format json | jq -e '.status == "created" and .bytes > 0' >/dev/null
           TERM=xterm-256color script -qec 'zsh -ic "print -r -- \$VELM_PROFILE"' /dev/null | grep -q 'server'
           "$HOME/.local/share/velm/source/uninstall.sh" --yes --format json | jq -e '.status == "uninstalled" and .restored == true' >/dev/null
+          test ! -e "$HOME/.local/libexec/velm/velm"
 
   live-integration-windows:
     name: live-integration / windows / minimal
-    needs: [windows]
+    needs: [windows, rust-windows]
     runs-on: windows-latest
     timeout-minutes: 15
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v7
-      - name: Live install, profile load, theme switch, backup, and uninstall
+      - name: Download native preview binary (windows-amd64)
+        uses: actions/download-artifact@v7
+        with:
+          name: velm-preview-windows-amd64
+          path: dist-preview
+      - name: Live install with native velm.exe, profile load, workbench commands, and uninstall
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          $env:VELM_LOCAL_BIN = Join-Path $PWD 'dist-preview\velm-windows-amd64.exe'
           $installJson = (& .\install.ps1 -Profile minimal -NoFont -NoTerminalConfig -Format json) -join "`n"
           $installObj = $installJson | ConvertFrom-Json
           if ($installObj.status -ne 'installed' -or $installObj.profile -ne 'minimal') { throw "Unexpected install result: $installJson" }
+          $nativeExe = Join-Path $HOME '.local\bin\velm.exe'
+          if (-not (Test-Path -LiteralPath $nativeExe -PathType Leaf)) { throw 'Native velm.exe was not provisioned' }
           $velmCli = Join-Path $HOME '.config\velm\powershell\velm.ps1'
           $statusObj = ((& $velmCli status --format json) -join "`n") | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $statusObj.command -ne 'status') { throw 'Live Windows status failed' }
           $docObj = ((& $velmCli doctor --quick --format json) -join "`n") | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $docObj.summary.failure -ne 0) { throw 'Live Windows doctor failed' }
+          $diffObj = ((& $velmCli diff --stat --format json) -join "`n") | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $diffObj.summary.modified -ne 0) { throw 'Live Windows diff failed' }
           $themeObj = ((& $velmCli theme alabaster-slate --format json) -join "`n") | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $themeObj.status -ne 'applied') { throw 'Live Windows theme switch failed' }
+          $runObj = ((& $velmCli run --list --cwd (Join-Path $PWD 'cli') --format json) -join "`n") | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $runObj.tasks.Count -lt 4) { throw 'Live Windows run --list failed' }
           $keysObj = ((& $velmCli keys --format json) -join "`n") | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $keysObj.keys.Count -lt 8) { throw 'Live Windows keys failed' }
           $bakObj = ((& $velmCli backup --format json) -join "`n") | ConvertFrom-Json
@@ -315,3 +341,4 @@ jobs:
           $uninst = Join-Path $HOME '.local\share\velm\source\uninstall.ps1'
           $unObj = ((& $uninst --yes --format json) -join "`n") | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $unObj.status -ne 'uninstalled' -or -not $unObj.restored) { throw 'Live Windows uninstall failed' }
+          if (Test-Path -LiteralPath $nativeExe) { throw 'Native velm.exe was not cleaned on uninstall' }

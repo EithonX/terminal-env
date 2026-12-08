@@ -119,8 +119,14 @@ function global:Invoke-VelmApplySessionTheme {
         if ($plain) {
             $global:VelmManagedGitPager = 'delta --color-only --no-gitconfig'
         } else {
+            $batThemeMarker = Join-Path $HOME '.config\velm\generated\bat-theme'
+            $syntaxTheme = if (Test-Path -LiteralPath $batThemeMarker -PathType Leaf) {
+                $v = ([string](Get-Content -LiteralPath $batThemeMarker -Raw -ErrorAction SilentlyContinue)).Trim()
+                if ($v) { $v } else { 'ansi' }
+            } else { 'ansi' }
+            $env:BAT_THEME = $syntaxTheme
             $deltaMode = if ($t.appearance -eq 'light') { '--light' } else { '--dark' }
-            $global:VelmManagedGitPager = "delta $deltaMode --line-numbers --navigate --syntax-theme=ansi --plus-style='syntax $($t.diff_plus_bg.ToLowerInvariant())' --plus-emph-style='syntax $($t.diff_plus_emph.ToLowerInvariant())' --minus-style='syntax $($t.diff_minus_bg.ToLowerInvariant())' --minus-emph-style='syntax $($t.diff_minus_emph.ToLowerInvariant())' --file-style='$($t.text.ToLowerInvariant()) bold' --file-decoration-style='$($t.line.ToLowerInvariant()) ul' --hunk-header-style='file line-number syntax' --hunk-header-decoration-style='$($t.line.ToLowerInvariant()) ul' --line-numbers-left-style='$($t.muted.ToLowerInvariant())' --line-numbers-right-style='$($t.muted.ToLowerInvariant())' --line-numbers-minus-style='$($t.danger.ToLowerInvariant())' --line-numbers-plus-style='$($t.success.ToLowerInvariant())' --line-numbers-zero-style='$($t.muted.ToLowerInvariant())'"
+            $global:VelmManagedGitPager = "delta $deltaMode --line-numbers --navigate --syntax-theme=$syntaxTheme --plus-style='syntax $($t.diff_plus_bg.ToLowerInvariant())' --plus-emph-style='syntax $($t.diff_plus_emph.ToLowerInvariant())' --minus-style='syntax $($t.diff_minus_bg.ToLowerInvariant())' --minus-emph-style='syntax $($t.diff_minus_emph.ToLowerInvariant())' --file-style='$($t.text.ToLowerInvariant()) bold' --file-decoration-style='$($t.line.ToLowerInvariant()) ul' --hunk-header-style='file line-number syntax' --hunk-header-decoration-style='$($t.line.ToLowerInvariant()) ul' --line-numbers-left-style='$($t.muted.ToLowerInvariant())' --line-numbers-right-style='$($t.muted.ToLowerInvariant())' --line-numbers-minus-style='$($t.danger.ToLowerInvariant())' --line-numbers-plus-style='$($t.success.ToLowerInvariant())' --line-numbers-zero-style='$($t.muted.ToLowerInvariant())'"
         }
         $env:GIT_PAGER = $global:VelmManagedGitPager
     }
@@ -242,7 +248,9 @@ if ((Get-Command fzf -ErrorAction SilentlyContinue) -and (Get-Command fd -ErrorA
         }
     } } catch {}
 }
-$env:BAT_THEME = 'ansi'
+$velmBatMarker = Join-Path $HOME '.config\velm\generated\bat-theme'
+$env:BAT_THEME = if (Test-Path -LiteralPath $velmBatMarker -PathType Leaf) { $v = ([string](Get-Content -LiteralPath $velmBatMarker -Raw -ErrorAction SilentlyContinue)).Trim(); if ($v) { $v } else { 'ansi' } } else { 'ansi' }
+Remove-Variable velmBatMarker -ErrorAction SilentlyContinue
 $env:BAT_STYLE = 'numbers,changes,header'
 $env:EZA_ICONS_AUTO = '1'
 $velmEzaColor = if ($velmPlain) { 'never' } else { 'auto' }
@@ -329,7 +337,7 @@ try {
         if ($tokens.Count -le 2 -and ($tokens.Count -eq 1 -or $wordToComplete)) {
             $candidates = @('ui','status','doctor','update','deps','context','ws','ssh','run','diff','theme','keys','backup','rollback','version')
         } elseif ($sub -eq 'theme') {
-            $candidates = @('status','list','set','pick','auto','check')
+            $candidates = @('status','list','set','pick','auto','layout','check')
             foreach ($dir in @(
                 (Join-Path $HOME '.config\velm\themes'),
                 (Join-Path $HOME '.config\velm\local-themes')

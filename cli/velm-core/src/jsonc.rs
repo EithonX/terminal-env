@@ -1,7 +1,4 @@
 /// JSONC-preserving patcher for Windows Terminal `settings.json`.
-///
-/// Updates or inserts the top-level `"defaultProfile"` string property while
-/// leaving `//` and `/* */` comments, key ordering, and nested objects intact.
 pub fn set_default_profile(raw: &str, guid: &str) -> Result<String, String> {
     let bytes = raw.as_bytes();
     let len = bytes.len();
@@ -69,7 +66,6 @@ pub fn set_default_profile(raw: &str, guid: &str) -> Result<String, String> {
         return Err("Windows Terminal settings.json does not contain a root JSON object.".to_string());
     };
 
-    // Strip JSONC comments and trailing commas to verify the resulting document parses as valid JSON.
     let stripped = strip_jsonc_for_validation(&updated);
     serde_json::from_str::<serde_json::Value>(&stripped)
         .map_err(|e| format!("Patched Windows Terminal settings.json is not valid JSON: {e}"))?;
@@ -161,7 +157,6 @@ fn strip_jsonc_for_validation(input: &str) -> String {
                 continue;
             }
         }
-        // Handle trailing comma before `}` or `]`
         if bytes[i] == b',' {
             let next = skip_trivia(bytes, i + 1);
             if next < n && (bytes[next] == b'}' || bytes[next] == b']') {

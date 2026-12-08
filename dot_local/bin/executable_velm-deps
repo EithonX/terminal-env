@@ -149,6 +149,16 @@ collect_status(){
   check_tool fzf fzf fzf "$FZF_VERSION"
   check_tool zoxide zoxide zoxide "$ZOXIDE_VERSION"
   check_tool chezmoi chezmoi chezmoi "$CHEZMOI_VERSION"
+  if [[ -n ${VELM_BIN_VERSION:-} ]]; then
+    local native_velm="$HOME/.local/libexec/velm/velm"
+    actual=''
+    [[ -x $native_velm ]] && actual=$(tool_version "$native_velm")
+    if [[ -n $actual ]] && version_equal "$actual" "$VELM_BIN_VERSION"; then
+      add_dep velm_bin match Tools 'velm binary' "$actual" "$VELM_BIN_VERSION"
+    else
+      add_dep velm_bin mismatch Tools 'velm binary' "${actual:-missing}" "$VELM_BIN_VERSION" "installed ${actual:-missing} · pinned $VELM_BIN_VERSION"
+    fi
+  fi
   check_plugin_sha zsh_autosuggestions zsh-autosuggestions zsh-autosuggestions "$ZSH_AUTOSUGGESTIONS_SHA"
   check_plugin_sha zsh_completions zsh-completions zsh-completions "$ZSH_COMPLETIONS_SHA"
   check_plugin_sha fzf_tab fzf-tab fzf-tab "$FZF_TAB_SHA"

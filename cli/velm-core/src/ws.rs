@@ -173,7 +173,6 @@ pub fn trust_workspace(paths: &VelmPaths, dir: &Path) -> Result<(String, String)
     let manifest = canon.join(".velm.toml");
     let bytes = fs::read(&manifest)
         .map_err(|_| format!("No .velm.toml found in {}", canon.display()))?;
-    // Validate TOML syntax before trusting.
     let raw = String::from_utf8(bytes.clone())
         .map_err(|_| format!("{} is not valid UTF-8", manifest.display()))?;
     let _: WorkspaceManifest = toml::from_str(&raw)
@@ -270,8 +269,6 @@ pub fn discover_workspaces(paths: &VelmPaths) -> WorkspaceListReport {
     discover_workspaces_with_context(paths, true)
 }
 
-/// Fast discovery skipping runtime version probes (pure filesystem `.git/HEAD`
-/// + `.velm.toml` SHA-256) so interactive TUI startup stays <15ms.
 pub fn discover_workspaces_fast(paths: &VelmPaths) -> WorkspaceListReport {
     discover_workspaces_with_context(paths, false)
 }
@@ -326,43 +323,57 @@ fn discover_workspaces_with_context(paths: &VelmPaths, probe_context: bool) -> W
         }
     }
 
-    let trust_ref = &trust_store;
-    let mut entries: Vec<WorkspaceEntry> = thread::scope(|scope| {
-        let handles: Vec<_> = candidates
+    let inspect = |name: String, dir: PathBuf, pinned: bool| -> WorkspaceEntry {
+        let branch = discover_repo(&dir, true).and_then(|r| r.branch.or(r.commit));
+        let (ctx_text, ctx_state) = if probe_context {
+            match resolve_context(&dir, true) {
+                Ok(c) => (c.prompt.text, c.prompt.state),
+                Err(_) => (String::new(), "normal".to_string()),
+            }
+        } else {
+            (String::new(), "normal".to_string())
+        };
+        let path_str = dir.to_string_lossy().into_owned();
+        let m_hash = manifest_hash(&dir);
+        let has_manifest = m_hash.is_some();
+        let trusted = m_hash
+            .as_deref()
+            .is_some_and(|h| trust_store.entries.get(&path_str).is_some_and(|t| t == h));
+        WorkspaceEntry {
+            name: clean_text(&name),
+            path: path_str,
+            pinned,
+            branch: branch.map(|b| clean_text(&b)),
+            context: clean_text(&ctx_text),
+            context_state: ctx_state,
+            has_manifest,
+            trusted,
+        }
+    };
+
+    let mut entries: Vec<WorkspaceEntry> = if !probe_context || candidates.len() <= 2 {
+        candidates
             .into_iter()
-            .map(|(name, dir, pinned)| {
-                scope.spawn(move || {
-                    let branch = discover_repo(&dir, true)
-                        .and_then(|r| r.branch.or(r.commit));
-                    let (ctx_text, ctx_state) = if probe_context {
-                        match resolve_context(&dir, true) {
-                            Ok(c) => (c.prompt.text, c.prompt.state),
-                            Err(_) => (String::new(), "normal".to_string()),
-                        }
-                    } else {
-                        (String::new(), "normal".to_string())
-                    };
-                    let path_str = dir.to_string_lossy().into_owned();
-                    let m_hash = manifest_hash(&dir);
-                    let has_manifest = m_hash.is_some();
-                    let trusted = m_hash
-                        .as_deref()
-                        .is_some_and(|h| trust_ref.entries.get(&path_str).is_some_and(|t| t == h));
-                    WorkspaceEntry {
-                        name: clean_text(&name),
-                        path: path_str,
-                        pinned,
-                        branch: branch.map(|b| clean_text(&b)),
-                        context: clean_text(&ctx_text),
-                        context_state: ctx_state,
-                        has_manifest,
-                        trusted,
-                    }
-                })
-            })
-            .collect();
-        handles.into_iter().filter_map(|h| h.join().ok()).collect()
-    });
+            .map(|(n, d, p)| inspect(n, d, p))
+            .collect()
+    } else {
+        let mut out = Vec::with_capacity(candidates.len());
+        let inspect_ref = &inspect;
+        for chunk in candidates.chunks(8) {
+            let chunk_res: Vec<WorkspaceEntry> = thread::scope(|scope| {
+                let handles: Vec<_> = chunk
+                    .iter()
+                    .map(|(n, d, p)| {
+                        let (n, d, p) = (n.clone(), d.clone(), *p);
+                        scope.spawn(move || inspect_ref(n, d, p))
+                    })
+                    .collect();
+                handles.into_iter().filter_map(|h| h.join().ok()).collect()
+            });
+            out.extend(chunk_res);
+        }
+        out
+    };
 
     entries.sort_by(|a, b| {
         b.pinned
@@ -480,7 +491,6 @@ pub fn open_workspace(
         .and_then(|m| m.name.as_deref())
         .unwrap_or(&entry.name);
 
-    // Unix tmux orchestration when inside tmux or --tmux explicitly requested
     #[cfg(not(windows))]
     {
         let in_tmux = env::var_os("TMUX").is_some_and(|v| !v.is_empty());
@@ -551,7 +561,6 @@ pub fn open_workspace(
     #[cfg(windows)]
     let _ = prefer_tmux;
 
-    // Windows Terminal trusted multi-pane layout when running inside WT
     #[cfg(windows)]
     if let Some(m) = &manifest {
         if !m.layout.is_empty()
@@ -603,7 +612,6 @@ pub fn open_workspace(
     #[cfg(not(windows))]
     let _ = session_name;
 
-    // Default: emit safe shell directives so the parent shell changes directory cleanly.
     let emitted = directive::emit_cd(&dir).map_err(|e| e.to_string())?;
     if emitted {
         let _ = directive::emit_title(&entry.name);
@@ -737,7 +745,6 @@ pub fn render_workspace_open(
         }
     }
 }
-
 
 pub fn render_workspace_pin(
     pinned: &PinnedWorkspace,

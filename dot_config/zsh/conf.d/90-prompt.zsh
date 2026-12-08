@@ -49,9 +49,12 @@ function set_poshcontext() {
     if (( $+builtins[zstat] )); then ttl=60; else ttl=5; fi
   fi
   if [[ $key != $_VELM_CONTEXT_CACHE_KEY || $now -eq 0 || $(( now - _VELM_CONTEXT_CACHE_AT )) -ge $ttl ]]; then
+    local native_bin="${VELM_BIN:-$HOME/.local/libexec/velm/velm}"
     local resolver="$HOME/.local/bin/velm-context"
     local record state text
-    if [[ -x $resolver ]]; then
+    if [[ ${VELM_BACKEND:-auto} != script && -n $native_bin && -x $native_bin ]]; then
+      record="$("$native_bin" context --prompt-record 2>/dev/null)" || record=$'normal\t'
+    elif [[ -x $resolver ]]; then
       record="$("$resolver" --prompt-record 2>/dev/null)" || record=$'normal\t'
     else
       record=$'normal\t'

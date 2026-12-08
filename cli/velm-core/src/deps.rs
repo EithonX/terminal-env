@@ -277,6 +277,46 @@ pub fn collect_deps_status(paths: &VelmPaths) -> Result<DepsStatusReport, String
         });
 
         deps.extend(tool_items);
+
+        if let Some(want_velm) = versions.get("VELM_BIN_VERSION").filter(|v| !v.is_empty()) {
+            let native_path = if cfg!(windows) {
+                paths.home.join(".local").join("bin").join("velm.exe")
+            } else {
+                paths.home.join(".local").join("libexec").join("velm").join("velm")
+            };
+            let actual = if native_path.is_file() {
+                probe_tool_version(&native_path)
+            } else {
+                String::new()
+            };
+            if !actual.is_empty() && version_equal(&actual, want_velm) {
+                deps.push(DependencyItem {
+                    id: "velm_bin".to_string(),
+                    status: "match",
+                    category: "Tools",
+                    label: "velm binary".to_string(),
+                    installed: clean_text(&actual),
+                    pinned: clean_text(want_velm),
+                    detail: String::new(),
+                });
+            } else {
+                let inst = if actual.is_empty() {
+                    "missing".to_string()
+                } else {
+                    clean_text(&actual)
+                };
+                deps.push(DependencyItem {
+                    id: "velm_bin".to_string(),
+                    status: "mismatch",
+                    category: "Tools",
+                    label: "velm binary".to_string(),
+                    installed: inst.clone(),
+                    pinned: clean_text(want_velm),
+                    detail: format!("installed {inst} · pinned {}", clean_text(want_velm)),
+                });
+            }
+        }
+
         deps.extend(plugin_items);
 
         if profile == "workstation" && !no_font {

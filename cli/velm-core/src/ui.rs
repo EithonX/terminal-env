@@ -1,12 +1,21 @@
 use std::env;
 use std::fs;
 use std::io::{self, IsTerminal, Write};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde::Deserialize;
 
 use crate::paths::VelmPaths;
 
 pub const BRAND: &str = "velm";
+
+static DETECTED_WIDTH: AtomicUsize = AtomicUsize::new(0);
+
+pub fn set_detected_width(cols: usize) {
+    if cols > 0 {
+        DETECTED_WIDTH.store(cols, Ordering::Relaxed);
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OutputFormat {
@@ -171,7 +180,6 @@ pub fn parse_hex_rgb(hex: &str) -> Option<(u8, u8, u8)> {
     Some((r, g, b))
 }
 
-/// Strip ANSI CSI/OSC escape sequences and replace control characters with spaces.
 pub fn clean_text(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     let mut chars = input.chars().peekable();
@@ -209,7 +217,6 @@ pub fn clean_text(input: &str) -> String {
     out
 }
 
-/// Replace control characters with `?` for safe path/provenance output.
 pub fn display_safe(input: &str) -> String {
     input
         .chars()
@@ -248,6 +255,10 @@ impl Renderer {
             .ok()
             .and_then(|v| v.parse::<usize>().ok())
             .filter(|&w| w > 0)
+            .or_else(|| {
+                let detected = DETECTED_WIDTH.load(Ordering::Relaxed);
+                (detected > 0).then_some(detected)
+            })
             .unwrap_or(80);
         Self {
             use_ansi,

@@ -111,7 +111,6 @@ fn apply_managed_revision(
     let config = paths.velm_config().join("chezmoi.toml");
     let state = paths.velm_state();
 
-    // 1. Validate source smoke suite
     #[cfg(not(windows))]
     {
         let smoke = source.join("tests").join("smoke.sh");
@@ -127,7 +126,6 @@ fn apply_managed_revision(
         run_progress(&mut cmd, quiet)?;
     }
 
-    // 2. Apply via chezmoi
     let chezmoi_bin = {
         let local_exe = paths
             .home
@@ -148,7 +146,6 @@ fn apply_managed_revision(
         .args(["apply", "--force"]);
     run_progress(&mut chez, quiet)?;
 
-    // 3. Platform post-apply (Zsh plugin integration or Windows Terminal fragment)
     #[cfg(not(windows))]
     {
         let _ = no_terminal_config;
@@ -185,12 +182,10 @@ fn apply_managed_revision(
         }
     }
 
-    // 4. Re-apply persisted theme cleanly in-process
     if let Some(saved_theme) = read_trimmed_file(&state.join("theme")) {
         let _ = apply_theme(paths, &saved_theme, false);
     }
 
-    // 5. Quick doctor verification (respect PATH velm-doctor override if present)
     if let Some(doc_bin) = find_on_path("velm-doctor") {
         let ok = Command::new(doc_bin)
             .args(["--quick", "--quiet"])
@@ -411,7 +406,6 @@ pub fn run_update(
         return Ok(());
     }
 
-    // Fail-closed transactional apply
     let apply_res = (|| -> Result<(), String> {
         let mut merge_cmd = Command::new("git");
         merge_cmd

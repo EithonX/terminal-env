@@ -35,7 +35,6 @@ pub struct DiffReport {
 }
 
 /// Dynamic theme-mutated files are intentionally excluded from static drift checks
-/// so active `velm theme` switches never produce false positives.
 fn is_theme_mutated_surface(target_rel: &str) -> bool {
     matches!(
         target_rel,
@@ -108,31 +107,82 @@ fn normalize_newlines(s: &str) -> String {
     s.replace("\r\n", "\n")
 }
 
-fn compute_line_preview(expected: &str, actual: &str, max_lines: usize) -> (usize, usize, Vec<String>) {
-    let exp_lines: Vec<&str> = expected.lines().collect();
-    let act_lines: Vec<&str> = actual.lines().collect();
+fn compute_line_preview(
+    expected: &str,
+    actual: &str,
+    max_lines: usize,
+) -> (usize, usize, Vec<String>) {
+    let exp: Vec<&str> = expected.lines().collect();
+    let act: Vec<&str> = actual.lines().collect();
+
+    let mut prefix = 0usize;
+    while prefix < exp.len() && prefix < act.len() && exp[prefix] == act[prefix] {
+        prefix += 1;
+    }
+    let mut exp_end = exp.len();
+    let mut act_end = act.len();
+    while exp_end > prefix && act_end > prefix && exp[exp_end - 1] == act[act_end - 1] {
+        exp_end -= 1;
+        act_end -= 1;
+    }
+
+    let a = &exp[prefix..exp_end];
+    let b = &act[prefix..act_end];
+    let m = a.len();
+    let n = b.len();
+
+    // Fall back to direct span summary only if the changed middle window is huge.
+    if m.saturating_mul(n) > 400_000 {
+        let mut preview = Vec::new();
+        for (idx, line) in a.iter().enumerate() {
+            if preview.len() >= max_lines {
+                break;
+            }
+            preview.push(format!("- L{}: {}", prefix + idx + 1, clean_text(line)));
+        }
+        for (idx, line) in b.iter().enumerate() {
+            if preview.len() >= max_lines {
+                break;
+            }
+            preview.push(format!("+ L{}: {}", prefix + idx + 1, clean_text(line)));
+        }
+        return (n, m, preview);
+    }
+
+    let cols = n + 1;
+    let mut dp = vec![0u32; (m + 1) * cols];
+    for i in (0..m).rev() {
+        for j in (0..n).rev() {
+            dp[i * cols + j] = if a[i] == b[j] {
+                dp[(i + 1) * cols + (j + 1)] + 1
+            } else {
+                dp[(i + 1) * cols + j].max(dp[i * cols + (j + 1)])
+            };
+        }
+    }
+
+    let mut i = 0usize;
+    let mut j = 0usize;
     let mut added = 0usize;
     let mut removed = 0usize;
     let mut preview = Vec::new();
 
-    let max_len = exp_lines.len().max(act_lines.len());
-    for i in 0..max_len {
-        let e = exp_lines.get(i).copied();
-        let a = act_lines.get(i).copied();
-        if e == a {
-            continue;
-        }
-        if let Some(el) = e {
+    while i < m || j < n {
+        if i < m && j < n && a[i] == b[j] {
+            i += 1;
+            j += 1;
+        } else if i < m && (j == n || dp[(i + 1) * cols + j] >= dp[i * cols + (j + 1)]) {
             removed += 1;
             if preview.len() < max_lines {
-                preview.push(format!("- L{}: {}", i + 1, clean_text(el)));
+                preview.push(format!("- L{}: {}", prefix + i + 1, clean_text(a[i])));
             }
-        }
-        if let Some(al) = a {
+            i += 1;
+        } else {
             added += 1;
             if preview.len() < max_lines {
-                preview.push(format!("+ L{}: {}", i + 1, clean_text(al)));
+                preview.push(format!("+ L{}: {}", prefix + j + 1, clean_text(b[j])));
             }
+            j += 1;
         }
     }
     (added, removed, preview)
@@ -368,5 +418,23 @@ mod tests {
         assert!(is_theme_mutated_surface(".config/oh-my-posh/velm.omp.json"));
         assert!(is_theme_mutated_surface(".config/velm/generated/tmux.theme"));
         assert!(!is_theme_mutated_surface(".config/tmux/tmux.conf"));
+    }
+
+    #[test]
+    fn lcs_diff_tracks_single_line_insertion_accurately() {
+        let before = "a
+b
+c
+d
+";
+        let after = "header
+a
+b
+c
+d
+";
+        let (added, removed, preview) = compute_line_preview(before, after, 12);
+        assert_eq!((added, removed), (1, 0));
+        assert_eq!(preview, vec!["+ L1: header"]);
     }
 }
