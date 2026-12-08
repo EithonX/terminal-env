@@ -87,9 +87,7 @@ fn exit_code_from_i32(code: i32) -> ExitCode {
 }
 
 fn run() -> CmdResult {
-    if let Some(cols) = terminal_width() {
-        velm_core::ui::set_detected_width(cols);
-    }
+    velm_core::ui::set_width_provider(terminal_width);
     let mut raw_args: Vec<String> = env::args().skip(1).collect();
     if raw_args.is_empty() {
         println!("{ROOT_HELP}");

@@ -1,6 +1,7 @@
 use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
+use std::thread;
 
 use serde::{Deserialize, Serialize};
 
@@ -53,10 +54,18 @@ pub fn collect_status(paths: &VelmPaths, cwd: &Path) -> StatusReport {
     let deps_pending = state.join("deps-pending").is_file();
     let tx_count = count_entries(&state.join("backups").join("transactions"), "install-", true);
     let manual_count = count_entries(&state.join("backups").join("manual"), "manual-", false);
-    let drifted_files = collect_diff(paths, false)
-        .map(|d| d.summary.modified + d.summary.missing)
-        .unwrap_or(0);
-    let context = resolve_context(cwd, false).ok();
+    let (drifted_files, context) = thread::scope(|scope| {
+        let h_diff = scope.spawn(|| {
+            collect_diff(paths, false)
+                .map(|d| d.summary.modified + d.summary.missing)
+                .unwrap_or(0)
+        });
+        let h_ctx = scope.spawn(|| resolve_context(cwd, false).ok());
+        (
+            h_diff.join().unwrap_or(0),
+            h_ctx.join().ok().flatten(),
+        )
+    });
 
     StatusReport {
         command: "status",

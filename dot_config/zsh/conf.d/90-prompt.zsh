@@ -119,12 +119,46 @@ function _velm_enable_fallback_prompt() {
 }
 
 if [[ ${TERM:-} != dumb ]] && (( $+commands[oh-my-posh] )) && [[ -r "$XDG_CONFIG_HOME/oh-my-posh/velm.omp.json" ]]; then
-  if _velm_prompt_init=$(oh-my-posh init zsh --strict --config "$XDG_CONFIG_HOME/oh-my-posh/velm.omp.json" 2>/dev/null) && [[ -n $_velm_prompt_init ]]; then
-    eval "$_velm_prompt_init" || _velm_enable_fallback_prompt
-  else
-    _velm_enable_fallback_prompt
+  _velm_omp_cfg="$XDG_CONFIG_HOME/oh-my-posh/velm.omp.json"
+  _velm_omp_bin="${commands[oh-my-posh]}"
+  _velm_omp_cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/velm/zsh"
+  _velm_omp_cache="$_velm_omp_cache_dir/oh-my-posh.zsh"
+  _velm_omp_stamp_file="$_velm_omp_cache_dir/oh-my-posh.stamp"
+  _velm_omp_stamp=''
+  if (( $+builtins[zstat] )); then
+    typeset -a _velm_omp_st
+    if zstat -A _velm_omp_st +mtime +size -- "$_velm_omp_bin" 2>/dev/null; then
+      _velm_omp_stamp="${_velm_omp_bin}|${_velm_omp_st[1]}|${_velm_omp_st[2]}|${_velm_omp_cfg}"
+    fi
+    unset _velm_omp_st
   fi
-  unset _velm_prompt_init
+  _velm_omp_loaded=0
+  if [[ -n $_velm_omp_stamp && -r $_velm_omp_cache && -r $_velm_omp_stamp_file ]] && [[ "$(<"$_velm_omp_stamp_file")" == "$_velm_omp_stamp" ]]; then
+    if source "$_velm_omp_cache" 2>/dev/null; then
+      _velm_omp_loaded=1
+    fi
+  fi
+  if (( ! _velm_omp_loaded )); then
+    _velm_prompt_init=$(oh-my-posh init zsh --strict --config "$_velm_omp_cfg" --print 2>/dev/null) || _velm_prompt_init=''
+    if [[ -n $_velm_prompt_init ]]; then
+      if [[ -n $_velm_omp_stamp ]]; then
+        mkdir -p "$_velm_omp_cache_dir" 2>/dev/null || true
+        if printf '%s
+' "$_velm_prompt_init" > "$_velm_omp_cache.tmp.$$" 2>/dev/null && mv -f "$_velm_omp_cache.tmp.$$" "$_velm_omp_cache" 2>/dev/null; then
+          printf '%s
+' "$_velm_omp_stamp" > "$_velm_omp_stamp_file" 2>/dev/null || true
+          source "$_velm_omp_cache" 2>/dev/null && _velm_omp_loaded=1
+        fi
+      fi
+      if (( ! _velm_omp_loaded )); then
+        eval "$_velm_prompt_init" && _velm_omp_loaded=1
+      fi
+    elif _velm_prompt_init=$(oh-my-posh init zsh --strict --config "$_velm_omp_cfg" 2>/dev/null) && [[ -n $_velm_prompt_init ]]; then
+      eval "$_velm_prompt_init" && _velm_omp_loaded=1
+    fi
+  fi
+  (( _velm_omp_loaded )) || _velm_enable_fallback_prompt
+  unset _velm_omp_cfg _velm_omp_bin _velm_omp_cache_dir _velm_omp_cache _velm_omp_stamp_file _velm_omp_stamp _velm_omp_loaded _velm_prompt_init
 else
   _velm_enable_fallback_prompt
 fi

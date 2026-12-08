@@ -4,6 +4,21 @@ $localBin = Join-Path $HOME '.local\bin'
 if (-not ($env:PATH -split [IO.Path]::PathSeparator | Where-Object { $_ -eq $localBin })) { $env:PATH = "$localBin$([IO.Path]::PathSeparator)$env:PATH" }
 try { $utf8=[Text.UTF8Encoding]::new($false); [Console]::InputEncoding=$utf8; [Console]::OutputEncoding=$utf8; $global:OutputEncoding=$utf8 } catch {}
 $velmPlain = [bool]($env:NO_COLOR -or $env:TERM -eq 'dumb')
+$script:VelmLocalBin = $localBin
+$script:VelmCmdCache = @{}
+
+function script:Resolve-VelmToolPath([string]$Name) {
+    if ($script:VelmCmdCache.ContainsKey($Name)) { return $script:VelmCmdCache[$Name] }
+    $localExe = Join-Path $script:VelmLocalBin "$Name.exe"
+    if ([IO.File]::Exists($localExe)) {
+        $script:VelmCmdCache[$Name] = $localExe
+        return $localExe
+    }
+    $cmd = Get-Command $Name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $resolved = if ($cmd -and $cmd.Source) { $cmd.Source } else { '' }
+    $script:VelmCmdCache[$Name] = $resolved
+    return $resolved
+}
 
 function global:Get-VelmThemeTokens {
     $tokens = @{
@@ -14,19 +29,19 @@ function global:Get-VelmThemeTokens {
         diff_plus_bg = '#12241C'; diff_plus_emph = '#1B3B2C'; diff_minus_bg = '#28161A'; diff_minus_emph = '#442128'
     }
     $stateThemeFile = Join-Path $HOME '.local\state\velm\theme'
-    if (Test-Path -LiteralPath $stateThemeFile -PathType Leaf) {
+    if ([IO.File]::Exists($stateThemeFile)) {
         try {
-            $savedName = ([string](Get-Content -LiteralPath $stateThemeFile -Raw -ErrorAction Stop)).Trim()
+            $savedName = ([IO.File]::ReadAllText($stateThemeFile)).Trim()
             if ($savedName) { $tokens.name = $savedName }
         } catch {}
     }
     $localThemePath = Join-Path $HOME ".config\velm\local-themes\$($tokens.name).json"
     $catalogPath = Join-Path $HOME ".config\velm\themes\$($tokens.name).json"
     $fallbackPath = Join-Path $HOME '.config\velm\theme.json'
-    $loadPath = if (Test-Path -LiteralPath $localThemePath -PathType Leaf) { $localThemePath } elseif (Test-Path -LiteralPath $catalogPath -PathType Leaf) { $catalogPath } elseif (Test-Path -LiteralPath $fallbackPath -PathType Leaf) { $fallbackPath } else { '' }
+    $loadPath = if ([IO.File]::Exists($localThemePath)) { $localThemePath } elseif ([IO.File]::Exists($catalogPath)) { $catalogPath } elseif ([IO.File]::Exists($fallbackPath)) { $fallbackPath } else { '' }
     if ($loadPath) {
         try {
-            $loaded = Get-Content -LiteralPath $loadPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+            $loaded = [IO.File]::ReadAllText($loadPath) | ConvertFrom-Json -ErrorAction Stop
             foreach ($k in @($tokens.Keys)) {
                 if ($loaded.PSObject.Properties.Name -contains $k -and $loaded.$k) { $tokens[$k] = [string]$loaded.$k }
             }
@@ -62,19 +77,25 @@ function global:Invoke-VelmApplySessionTheme {
             $PSStyle.FileInfo.Executable = ''
             foreach ($ext in '.zip','.7z','.tar','.gz','.tgz','.rar','.ps1','.psm1','.psd1','.json','.toml','.yaml','.yml','.md') { $PSStyle.FileInfo.Extension[$ext] = '' }
         } else {
-            $PSStyle.FileInfo.Directory = $PSStyle.Foreground.FromRgb($rgbAccent[0], $rgbAccent[1], $rgbAccent[2]) + $PSStyle.Bold
-            $PSStyle.FileInfo.SymbolicLink = $PSStyle.Foreground.FromRgb($rgbSoft[0], $rgbSoft[1], $rgbSoft[2])
-            $PSStyle.FileInfo.Executable = $PSStyle.Foreground.FromRgb($rgbText[0], $rgbText[1], $rgbText[2]) + $PSStyle.Bold
+            $fgAccent = $PSStyle.Foreground.FromRgb($rgbAccent[0], $rgbAccent[1], $rgbAccent[2])
+            $fgSoft = $PSStyle.Foreground.FromRgb($rgbSoft[0], $rgbSoft[1], $rgbSoft[2])
+            $fgText = $PSStyle.Foreground.FromRgb($rgbText[0], $rgbText[1], $rgbText[2])
+            $fgMuted = $PSStyle.Foreground.FromRgb($rgbMuted[0], $rgbMuted[1], $rgbMuted[2])
+            $fgWarn = $PSStyle.Foreground.FromRgb($rgbWarn[0], $rgbWarn[1], $rgbWarn[2])
+            $fgDanger = $PSStyle.Foreground.FromRgb($rgbDanger[0], $rgbDanger[1], $rgbDanger[2])
+            $PSStyle.FileInfo.Directory = $fgAccent + $PSStyle.Bold
+            $PSStyle.FileInfo.SymbolicLink = $fgSoft
+            $PSStyle.FileInfo.Executable = $fgText + $PSStyle.Bold
             foreach ($ext in '.zip','.7z','.tar','.gz','.tgz','.rar','.ps1','.psm1','.psd1','.json','.toml','.yaml','.yml','.md') {
-                $PSStyle.FileInfo.Extension[$ext] = $PSStyle.Foreground.FromRgb($rgbSoft[0], $rgbSoft[1], $rgbSoft[2])
+                $PSStyle.FileInfo.Extension[$ext] = $fgSoft
             }
-            $PSStyle.Formatting.TableHeader = $PSStyle.Foreground.FromRgb($rgbAccent[0], $rgbAccent[1], $rgbAccent[2]) + $PSStyle.Bold
-            $PSStyle.Formatting.FormatAccent = $PSStyle.Foreground.FromRgb($rgbAccent[0], $rgbAccent[1], $rgbAccent[2])
-            $PSStyle.Formatting.ErrorAccent = $PSStyle.Foreground.FromRgb($rgbDanger[0], $rgbDanger[1], $rgbDanger[2])
-            $PSStyle.Formatting.Error = $PSStyle.Foreground.FromRgb($rgbDanger[0], $rgbDanger[1], $rgbDanger[2])
-            $PSStyle.Formatting.Warning = $PSStyle.Foreground.FromRgb($rgbWarn[0], $rgbWarn[1], $rgbWarn[2])
-            $PSStyle.Formatting.Verbose = $PSStyle.Foreground.FromRgb($rgbSoft[0], $rgbSoft[1], $rgbSoft[2])
-            $PSStyle.Formatting.Debug = $PSStyle.Foreground.FromRgb($rgbMuted[0], $rgbMuted[1], $rgbMuted[2])
+            $PSStyle.Formatting.TableHeader = $fgAccent + $PSStyle.Bold
+            $PSStyle.Formatting.FormatAccent = $fgAccent
+            $PSStyle.Formatting.ErrorAccent = $fgDanger
+            $PSStyle.Formatting.Error = $fgDanger
+            $PSStyle.Formatting.Warning = $fgWarn
+            $PSStyle.Formatting.Verbose = $fgSoft
+            $PSStyle.Formatting.Debug = $fgMuted
         }
     } catch {}
 
@@ -118,13 +139,13 @@ function global:Invoke-VelmApplySessionTheme {
     $batThemeMarker = Join-Path $HOME '.config\velm\generated\bat-theme'
     $syntaxTheme = if ($plain) {
         'ansi'
-    } elseif (Test-Path -LiteralPath $batThemeMarker -PathType Leaf) {
-        $v = ([string](Get-Content -LiteralPath $batThemeMarker -Raw -ErrorAction SilentlyContinue)).Trim()
+    } elseif ([IO.File]::Exists($batThemeMarker)) {
+        $v = ([IO.File]::ReadAllText($batThemeMarker)).Trim()
         if ($v) { $v } else { 'ansi' }
     } else { 'ansi' }
     $env:BAT_THEME = $syntaxTheme
 
-    if ((Get-Command delta -ErrorAction SilentlyContinue) -and (-not $env:GIT_PAGER -or $env:GIT_PAGER -eq $global:VelmManagedGitPager)) {
+    if ((Resolve-VelmToolPath 'delta') -and (-not $env:GIT_PAGER -or $env:GIT_PAGER -eq $global:VelmManagedGitPager)) {
         if ($plain) {
             $global:VelmManagedGitPager = 'delta --color-only --no-gitconfig'
         } else {
@@ -138,7 +159,8 @@ function global:Invoke-VelmApplySessionTheme {
 if (-not (Get-Module PSReadLine)) {
     try { Import-Module PSReadLine -ErrorAction Stop } catch {}
 }
-if (Get-Module PSReadLine) {
+$velmHasPsrl = [bool](Get-Module PSReadLine)
+if ($velmHasPsrl) {
     Set-PSReadLineOption -EditMode Windows -HistorySearchCursorMovesToEnd -BellStyle None
     try { Set-PSReadLineOption -PredictionSource HistoryAndPlugin -PredictionViewStyle InlineView } catch { try { Set-PSReadLineOption -PredictionSource History -PredictionViewStyle InlineView } catch {} }
     try { Set-PSReadLineKeyHandler -Key RightArrow -Function ForwardChar } catch {}
@@ -154,38 +176,39 @@ if (Get-Module PSReadLine) {
 }
 Invoke-VelmApplySessionTheme
 try { . (Join-Path $PSScriptRoot 'editing.ps1') } catch {}
+
 function Get-VelmCachedInitScript {
     param(
         [Parameter(Mandatory=$true)][string]$Name,
         [Parameter(Mandatory=$true)][string[]]$InitArgs
     )
-    $cmd = Get-Command $Name -ErrorAction SilentlyContinue
-    if (-not $cmd -or -not $cmd.Source) { return $null }
+    $binPath = Resolve-VelmToolPath $Name
+    if (-not $binPath) { return $null }
     $cacheDir = Join-Path $HOME '.cache\velm\pwsh'
     $cacheScript = Join-Path $cacheDir "$Name.ps1"
     $cacheStamp = Join-Path $cacheDir "$Name.stamp"
     $stamp = ''
     try {
-        $item = Get-Item -LiteralPath $cmd.Source -ErrorAction Stop
+        $item = [IO.FileInfo]::new($binPath)
         $stamp = "$($item.FullName)|$($item.Length)|$($item.LastWriteTimeUtc.Ticks)|$($InitArgs -join ' ')"
     } catch {}
-    if ($stamp -and (Test-Path -LiteralPath $cacheScript -PathType Leaf) -and (Test-Path -LiteralPath $cacheStamp -PathType Leaf)) {
+    if ($stamp -and [IO.File]::Exists($cacheScript) -and [IO.File]::Exists($cacheStamp)) {
         try {
-            if (([string](Get-Content -LiteralPath $cacheStamp -Raw -ErrorAction Stop)).Trim() -ceq $stamp) {
+            if (([IO.File]::ReadAllText($cacheStamp)).Trim() -ceq $stamp) {
                 return [pscustomobject]@{ Path = $cacheScript; Code = '' }
             }
         } catch {}
     }
     try {
-        $initCode = (& $cmd.Source @InitArgs 2>$null | Out-String)
+        $initCode = (& $binPath @InitArgs 2>$null | Out-String)
         if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($initCode)) {
             if ($stamp) {
                 try {
-                    New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
+                    [IO.Directory]::CreateDirectory($cacheDir) | Out-Null
                     $tmpScript = "$cacheScript.tmp.$PID"
-                    Set-Content -LiteralPath $tmpScript -Value $initCode -Encoding utf8NoBOM -NoNewline
+                    [IO.File]::WriteAllText($tmpScript, $initCode, [Text.UTF8Encoding]::new($false))
                     Move-Item -LiteralPath $tmpScript -Destination $cacheScript -Force
-                    Set-Content -LiteralPath $cacheStamp -Value $stamp -Encoding utf8NoBOM -NoNewline
+                    [IO.File]::WriteAllText($cacheStamp, $stamp, [Text.UTF8Encoding]::new($false))
                     return [pscustomobject]@{ Path = $cacheScript; Code = '' }
                 } catch {}
             }
@@ -220,13 +243,11 @@ if ($env:VELM_MISE_ACTIVATE -ne '0') {
 }
 Remove-Variable cachedInit -ErrorAction SilentlyContinue
 
-if ((Get-Command fzf -ErrorAction SilentlyContinue) -and (Get-Command fd -ErrorAction SilentlyContinue) -and (Get-Module PSReadLine)) {
+if ($velmHasPsrl -and (Resolve-VelmToolPath 'fzf') -and (Resolve-VelmToolPath 'fd')) {
     $script:VelmFzfPreviewColor = if ($velmPlain) { 'never' } else { 'always' }
-    $script:VelmHasBat = [bool](Get-Command bat -ErrorAction SilentlyContinue)
-    $script:VelmHasEza = [bool](Get-Command eza -ErrorAction SilentlyContinue)
     try { Set-PSReadLineKeyHandler -Chord Ctrl+t -ScriptBlock {
         $fzfArgs = @()
-        if ($script:VelmHasBat) {
+        if (Resolve-VelmToolPath 'bat') {
             $fzfArgs += '--preview-window=right,55%,border-left'
             $fzfArgs += '--preview'
             $fzfArgs += "bat --style=numbers --color=$($script:VelmFzfPreviewColor) --line-range=:200 -- {}"
@@ -239,7 +260,7 @@ if ((Get-Command fzf -ErrorAction SilentlyContinue) -and (Get-Command fd -ErrorA
     } } catch {}
     try { Set-PSReadLineKeyHandler -Chord Alt+c -ScriptBlock {
         $fzfArgs = @('--no-multi')
-        if ($script:VelmHasEza) {
+        if (Resolve-VelmToolPath 'eza') {
             $fzfArgs += '--preview-window=right,55%,border-left'
             $fzfArgs += '--preview'
             $fzfArgs += "eza --tree --level=2 --icons=auto --group-directories-first --color=$($script:VelmFzfPreviewColor) -- {}"
@@ -251,55 +272,68 @@ if ((Get-Command fzf -ErrorAction SilentlyContinue) -and (Get-Command fd -ErrorA
         }
     } } catch {}
 }
-$velmBatMarker = Join-Path $HOME '.config\velm\generated\bat-theme'
-$env:BAT_THEME = if (Test-Path -LiteralPath $velmBatMarker -PathType Leaf) { $v = ([string](Get-Content -LiteralPath $velmBatMarker -Raw -ErrorAction SilentlyContinue)).Trim(); if ($v) { $v } else { 'ansi' } } else { 'ansi' }
-Remove-Variable velmBatMarker -ErrorAction SilentlyContinue
+
 $env:BAT_STYLE = 'numbers,changes,header'
 $env:EZA_ICONS_AUTO = '1'
 $velmEzaColor = if ($velmPlain) { 'never' } else { 'auto' }
-function l { if (Get-Command eza -ErrorAction SilentlyContinue) { eza --icons=auto --group-directories-first "--color=$velmEzaColor" @args } else { Get-ChildItem @args } }
-function la { if (Get-Command eza -ErrorAction SilentlyContinue) { eza -a --icons=auto --group-directories-first "--color=$velmEzaColor" @args } else { Get-ChildItem -Force @args } }
-function ll { if (Get-Command eza -ErrorAction SilentlyContinue) { eza -lah --icons=auto --group-directories-first --git "--color=$velmEzaColor" @args } else { Get-ChildItem -Force @args } }
-function lt { if (Get-Command eza -ErrorAction SilentlyContinue) { eza --tree --icons=auto --group-directories-first "--color=$velmEzaColor" @args } else { Get-ChildItem -Recurse @args } }
+function l { if (Resolve-VelmToolPath 'eza') { eza --icons=auto --group-directories-first "--color=$velmEzaColor" @args } else { Get-ChildItem @args } }
+function la { if (Resolve-VelmToolPath 'eza') { eza -a --icons=auto --group-directories-first "--color=$velmEzaColor" @args } else { Get-ChildItem -Force @args } }
+function ll { if (Resolve-VelmToolPath 'eza') { eza -lah --icons=auto --group-directories-first --git "--color=$velmEzaColor" @args } else { Get-ChildItem -Force @args } }
+function lt { if (Resolve-VelmToolPath 'eza') { eza --tree --icons=auto --group-directories-first "--color=$velmEzaColor" @args } else { Get-ChildItem -Recurse @args } }
 function .. { Set-Location '..' }
 function ... { Set-Location '..\..' }
 function .... { Set-Location '..\..\..' }
 function mkcd([Parameter(Mandatory=$true)][string]$Path) { New-Item -ItemType Directory -Force -Path $Path | Out-Null; Set-Location $Path }
-if ((Get-Command lazygit -ErrorAction SilentlyContinue) -and -not $env:LG_CONFIG_FILE) {
+if (-not $env:LG_CONFIG_FILE) {
     $lgCfg = Join-Path $HOME '.config\lazygit\config.yml'
-    if (Test-Path -LiteralPath $lgCfg -PathType Leaf) { $env:LG_CONFIG_FILE = $lgCfg }
+    if ([IO.File]::Exists($lgCfg)) { $env:LG_CONFIG_FILE = $lgCfg }
     Remove-Variable lgCfg -ErrorAction SilentlyContinue
 }
-if (Get-Command yazi -ErrorAction SilentlyContinue) {
-    if (-not $env:YAZI_CONFIG_HOME) { $env:YAZI_CONFIG_HOME = Join-Path $HOME '.config\yazi' }
-    function yy {
-        $tmp = [IO.Path]::GetTempFileName()
-        try {
-            & yazi @args --cwd-file="$tmp"
-            if (Test-Path -LiteralPath $tmp -PathType Leaf) {
-                $cwd = ([string](Get-Content -LiteralPath $tmp -Raw -ErrorAction SilentlyContinue)).Trim()
-                if ($cwd -and $cwd -ne (Get-Location).Path -and (Test-Path -LiteralPath $cwd -PathType Container)) {
-                    Set-Location -LiteralPath $cwd
-                }
+if (-not $env:YAZI_CONFIG_HOME) {
+    $yaziCfg = Join-Path $HOME '.config\yazi'
+    if ([IO.Directory]::Exists($yaziCfg)) { $env:YAZI_CONFIG_HOME = $yaziCfg }
+    Remove-Variable yaziCfg -ErrorAction SilentlyContinue
+}
+function yy {
+    if (-not (Resolve-VelmToolPath 'yazi')) { throw 'yazi is not installed.' }
+    $tmp = [IO.Path]::GetTempFileName()
+    try {
+        & yazi @args --cwd-file="$tmp"
+        if ([IO.File]::Exists($tmp)) {
+            $cwd = ([IO.File]::ReadAllText($tmp)).Trim()
+            if ($cwd -and $cwd -ne (Get-Location).Path -and [IO.Directory]::Exists($cwd)) {
+                Set-Location -LiteralPath $cwd
             }
-        } finally {
-            Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
         }
+    } finally {
+        Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
     }
 }
+
 function velm-doctor { & (Join-Path $HOME '.config\velm\powershell\doctor.ps1') @args }
 function velm-update { & (Join-Path $HOME '.config\velm\powershell\update.ps1') @args }
 function velm-rollback { & (Join-Path $HOME '.config\velm\powershell\rollback.ps1') @args }
 function velm-backup { & (Join-Path $HOME '.config\velm\powershell\backup.ps1') @args }
 function velm-deps { & (Join-Path $HOME '.config\velm\powershell\deps.ps1') @args }
 function velm-theme { & (Join-Path $HOME '.config\velm\powershell\theme.ps1') @args }
-$velmCommandScript = Join-Path $HOME '.config\velm\powershell\velm.ps1'
-if (Test-Path -LiteralPath $velmCommandScript) {
-    try { . $velmCommandScript } catch {}
+
+function script:Apply-VelmDirectiveFile([string]$Path) {
+    if (-not [IO.File]::Exists($Path)) { return }
+    foreach ($line in [IO.File]::ReadAllLines($Path)) {
+        $parts = $line -split "`t", 2
+        $kind = $parts[0]
+        $val = if ($parts.Count -gt 1) { $parts[1] } else { '' }
+        switch ($kind) {
+            'cd' { if ($val -and [IO.Directory]::Exists($val)) { Set-Location -LiteralPath $val } }
+            'reload-theme' { try { Invoke-VelmApplySessionTheme } catch {} }
+            'title' { if ($val) { Set-VelmWindowTitle $val } }
+        }
+    }
 }
+
 function global:Invoke-VelmUiInteractive {
-    $nativeBin = if ($env:VELM_BIN) { $env:VELM_BIN } else { Join-Path $HOME '.local\bin\velm.exe' }
-    if (-not $nativeBin -or -not (Test-Path -LiteralPath $nativeBin -PathType Leaf)) { return }
+    $nativeBin = if ($env:VELM_BIN) { $env:VELM_BIN } else { Join-Path $script:VelmLocalBin 'velm.exe' }
+    if (-not $nativeBin -or -not [IO.File]::Exists($nativeBin)) { return }
     $dfile = Join-Path ([IO.Path]::GetTempPath()) ('velm-dir-' + [guid]::NewGuid().ToString('N'))
     try {
         # Launch directly with unredirected console handles so ratatui/crossterm sees a real TTY inside PSReadLine.
@@ -313,28 +347,22 @@ function global:Invoke-VelmUiInteractive {
         $proc = [Diagnostics.Process]::Start($psi)
         if ($null -ne $proc) {
             $proc.WaitForExit()
-            if ($proc.ExitCode -eq 0 -and (Test-Path -LiteralPath $dfile -PathType Leaf)) {
-                foreach ($line in Get-Content -LiteralPath $dfile -ErrorAction SilentlyContinue) {
-                    $parts = $line -split "`t", 2
-                    $kind = $parts[0]
-                    $val = if ($parts.Count -gt 1) { $parts[1] } else { '' }
-                    switch ($kind) {
-                        'cd' { if ($val -and (Test-Path -LiteralPath $val -PathType Container)) { Set-Location -LiteralPath $val } }
-                        'reload-theme' { if (Get-Command Invoke-VelmApplySessionTheme -ErrorAction SilentlyContinue) { try { Invoke-VelmApplySessionTheme } catch {} } }
-                        'title' { if ($val -and (Get-Command Set-VelmWindowTitle -ErrorAction SilentlyContinue)) { Set-VelmWindowTitle $val } }
-                    }
-                }
-            }
+            if ($proc.ExitCode -eq 0) { Apply-VelmDirectiveFile $dfile }
         }
     } finally {
         Remove-Item -LiteralPath $dfile -Force -ErrorAction SilentlyContinue
     }
 }
+
 function velm {
-    if (-not (Get-Command Invoke-VelmCommand -ErrorAction SilentlyContinue)) {
-        throw 'Unified velm command is unavailable; run velm doctor.'
-    }
     $sub = if ($args.Count -gt 0) { [string]$args[0] } else { '' }
+    $nativeBin = if ($env:VELM_BACKEND -eq 'script') { '' } elseif ($env:VELM_BIN) { $env:VELM_BIN } else { Join-Path $script:VelmLocalBin 'velm.exe' }
+    $useNative = [bool]($nativeBin -and [IO.File]::Exists($nativeBin))
+    if (-not $useNative -and -not (Get-Command Invoke-VelmCommand -ErrorAction SilentlyContinue)) {
+        $velmCommandScript = Join-Path $HOME '.config\velm\powershell\velm.ps1'
+        if ([IO.File]::Exists($velmCommandScript)) { . $velmCommandScript }
+        else { throw 'Unified velm command is unavailable; run velm doctor.' }
+    }
     if ($sub -in @('theme','ws','ssh','ui')) {
         $dfile = Join-Path ([IO.Path]::GetTempPath()) ('velm-dir-' + [guid]::NewGuid().ToString('N'))
         $prevDirective = $env:VELM_DIRECTIVE_FILE
@@ -342,31 +370,31 @@ function velm {
             $env:VELM_DIRECTIVE_FILE = $dfile
             $global:LASTEXITCODE = 0
             $global:VelmCommandExitCode = 0
-            Invoke-VelmCommand -CommandArgs @($args)
-            $global:LASTEXITCODE = $global:VelmCommandExitCode
-            if ($global:VelmCommandExitCode -eq 0 -and (Test-Path -LiteralPath $dfile -PathType Leaf)) {
-                foreach ($line in Get-Content -LiteralPath $dfile -ErrorAction SilentlyContinue) {
-                    $parts = $line -split "`t", 2
-                    $kind = $parts[0]
-                    $val = if ($parts.Count -gt 1) { $parts[1] } else { '' }
-                    switch ($kind) {
-                        'cd' { if ($val -and (Test-Path -LiteralPath $val -PathType Container)) { Set-Location -LiteralPath $val } }
-                        'reload-theme' { if (Get-Command Invoke-VelmApplySessionTheme -ErrorAction SilentlyContinue) { try { Invoke-VelmApplySessionTheme } catch {} } }
-                        'title' { if ($val -and (Get-Command Set-VelmWindowTitle -ErrorAction SilentlyContinue)) { Set-VelmWindowTitle $val } }
-                    }
-                }
+            if ($useNative) {
+                & $nativeBin @args
+                $global:VelmCommandExitCode = if ($LASTEXITCODE -is [int]) { [int]$LASTEXITCODE } else { 0 }
+            } else {
+                Invoke-VelmCommand -CommandArgs @($args)
             }
+            $global:LASTEXITCODE = $global:VelmCommandExitCode
+            if ($global:VelmCommandExitCode -eq 0) { Apply-VelmDirectiveFile $dfile }
         } finally {
             if ($null -eq $prevDirective) { Remove-Item Env:VELM_DIRECTIVE_FILE -ErrorAction SilentlyContinue }
             else { $env:VELM_DIRECTIVE_FILE = $prevDirective }
             Remove-Item -LiteralPath $dfile -Force -ErrorAction SilentlyContinue
         }
+    } elseif ($useNative) {
+        $global:LASTEXITCODE = 0
+        & $nativeBin @args
+        $global:VelmCommandExitCode = if ($LASTEXITCODE -is [int]) { [int]$LASTEXITCODE } else { 0 }
+        $global:LASTEXITCODE = $global:VelmCommandExitCode
     } else {
         $global:VelmCommandExitCode = 0
         Invoke-VelmCommand -CommandArgs @($args)
         $global:LASTEXITCODE = $global:VelmCommandExitCode
     }
 }
+
 try {
     Register-ArgumentCompleter -CommandName 'velm' -ScriptBlock {
         param($wordToComplete, $commandAst, $cursorPosition)
@@ -381,7 +409,7 @@ try {
                 (Join-Path $HOME '.config\velm\themes'),
                 (Join-Path $HOME '.config\velm\local-themes')
             )) {
-                if (Test-Path -LiteralPath $dir -PathType Container) {
+                if ([IO.Directory]::Exists($dir)) {
                     $candidates += @(Get-ChildItem -LiteralPath $dir -File -Filter '*.json' -ErrorAction SilentlyContinue | ForEach-Object BaseName)
                 }
             }
@@ -402,11 +430,11 @@ try {
         }
     }
 } catch {}
-$velmContextScript = Join-Path $HOME '.config\velm\powershell\context.ps1'
-if (Test-Path -LiteralPath $velmContextScript) {
-    try { . $velmContextScript } catch {}
-}
-function velm-context { & $velmContextScript @args }
+
+$script:VelmContextScript = Join-Path $HOME '.config\velm\powershell\context.ps1'
+$script:VelmContextLoaded = $false
+function velm-context { & $script:VelmContextScript @args }
+
 $script:VelmIsElevated = $false
 try {
     if ($IsWindows -and ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { $script:VelmIsElevated = $true }
@@ -508,12 +536,16 @@ function global:Set-PoshContext {
         Set-VelmTerminalCwd
         Set-VelmWindowTitle (Get-VelmIdleTitle)
         Update-VelmJobsCount
+        if (-not $script:VelmContextLoaded -and [IO.File]::Exists($script:VelmContextScript)) {
+            $script:VelmContextLoaded = $true
+            try { . $script:VelmContextScript } catch {}
+        }
         if (Get-Command Update-VelmProjectContext -ErrorAction SilentlyContinue) { Update-VelmProjectContext }
     } catch {}
     finally { $global:LASTEXITCODE = $velmSavedExitCode }
 }
 
-if (Get-Module PSReadLine) {
+if ($velmHasPsrl) {
     try {
         $currentHistoryHandler = (Get-PSReadLineOption).AddToHistoryHandler
         if ($null -ne $currentHistoryHandler -and $currentHistoryHandler -ne $global:VelmInstalledAddToHistoryHandler) {
@@ -545,20 +577,20 @@ if (-not $velmPlain -and $env:VELM_NO_WELCOME -ne '1') {
     $velmStateDir = Join-Path $HOME '.local\state\velm'
     $velmProfileMarker = Join-Path $velmStateDir 'profile'
     $velmWelcomedMarker = Join-Path $velmStateDir 'welcomed'
-    if ((Test-Path -LiteralPath $velmProfileMarker -PathType Leaf) -and -not (Test-Path -LiteralPath $velmWelcomedMarker -PathType Leaf)) {
-        $velmProfileName = ([string](Get-Content -LiteralPath $velmProfileMarker -Raw -ErrorAction SilentlyContinue)).Trim()
+    if ([IO.File]::Exists($velmProfileMarker) -and -not [IO.File]::Exists($velmWelcomedMarker)) {
+        $velmProfileName = ([IO.File]::ReadAllText($velmProfileMarker)).Trim()
         $redirected = $true
         try { $redirected = [Console]::IsOutputRedirected } catch {}
         if (-not $redirected -and $velmProfileName -ne 'minimal') {
             try {
                 [Console]::WriteLine("velm · ready  (velm keys · velm theme list · velm doctor)")
-                Set-Content -LiteralPath $velmWelcomedMarker -Value '1' -NoNewline -Encoding utf8NoBOM
+                [IO.File]::WriteAllText($velmWelcomedMarker, '1', [Text.UTF8Encoding]::new($false))
             } catch {}
         }
     }
     Remove-Variable velmStateDir, velmProfileMarker, velmWelcomedMarker, velmProfileName, redirected -ErrorAction SilentlyContinue
 }
-$localProfile = Join-Path $HOME '.config\velm\local.ps1'; if (Test-Path $localProfile) { . $localProfile }
+$localProfile = Join-Path $HOME '.config\velm\local.ps1'; if ([IO.File]::Exists($localProfile)) { . $localProfile }
 $ompTheme = Join-Path $HOME '.config\oh-my-posh\velm.omp.json'
 function global:prompt {
     $velmSavedExitCode = $global:LASTEXITCODE
@@ -566,6 +598,10 @@ function global:prompt {
         Set-VelmTerminalCwd
         Set-VelmWindowTitle (Get-VelmIdleTitle)
         Update-VelmJobsCount
+        if (-not $script:VelmContextLoaded -and [IO.File]::Exists($script:VelmContextScript)) {
+            $script:VelmContextLoaded = $true
+            try { . $script:VelmContextScript } catch {}
+        }
         if (Get-Command Update-VelmProjectContext -ErrorAction SilentlyContinue) { Update-VelmProjectContext }
     } catch {}
     finally { $global:LASTEXITCODE = $velmSavedExitCode }
@@ -573,11 +609,23 @@ function global:prompt {
     $velmJobsPart = if ($env:VELM_JOBS) { "  &$($env:VELM_JOBS)" } else { "" }
     "$($executionContext.SessionState.Path.CurrentLocation)$velmProjectPart$velmJobsPart │ $script:VelmFallbackMarker "
 }
-if ($env:TERM -ne 'dumb' -and (Get-Command oh-my-posh -ErrorAction SilentlyContinue) -and (Test-Path -LiteralPath $ompTheme)) {
-    try {
-        $ompInit = (& oh-my-posh init pwsh --strict --config $ompTheme 2>$null | Out-String)
-        if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($ompInit)) { Invoke-Expression $ompInit }
-    } catch {}
-    Remove-Variable ompInit -ErrorAction SilentlyContinue
+if ($env:TERM -ne 'dumb' -and [IO.File]::Exists($ompTheme)) {
+    $ompCached = Get-VelmCachedInitScript -Name 'oh-my-posh' -InitArgs @('init','pwsh','--strict','--config',$ompTheme,'--print')
+    if ($ompCached) {
+        try {
+            if ($ompCached.Path) { . $ompCached.Path }
+            elseif ($ompCached.Code) { Invoke-Expression $ompCached.Code }
+        } catch {}
+    } else {
+        $ompBin = Resolve-VelmToolPath 'oh-my-posh'
+        if ($ompBin) {
+            try {
+                $ompInit = (& $ompBin init pwsh --strict --config $ompTheme 2>$null | Out-String)
+                if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($ompInit)) { Invoke-Expression $ompInit }
+            } catch {}
+            Remove-Variable ompInit -ErrorAction SilentlyContinue
+        }
+    }
+    Remove-Variable ompCached -ErrorAction SilentlyContinue
 }
 Set-VelmWindowTitle (Get-VelmIdleTitle)

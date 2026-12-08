@@ -494,7 +494,7 @@ pub fn run_doctor(paths: &VelmPaths, quick: bool) -> DoctorReport {
 
     #[cfg(windows)]
     if profile != "minimal" {
-        for (id, cmd, label) in [
+        let opt_specs = [
             ("eza", "eza", "eza"),
             ("bat", "bat", "bat"),
             ("fd", "fd", "fd"),
@@ -502,12 +502,24 @@ pub fn run_doctor(paths: &VelmPaths, quick: bool) -> DoctorReport {
             ("delta", "delta", "delta"),
             ("lazygit", "lazygit", "lazygit"),
             ("yazi", "yazi", "yazi"),
-        ] {
-            if let Some(bin) = find_on_path(cmd) {
-                let ver = probe_tool_version(&bin);
-                checks.push(make_check(id, CheckStatus::Pass, "Tools", label, &ver, "", true));
-            }
-        }
+        ];
+        let opt_results: Vec<CheckItem> = thread::scope(|scope| {
+            let handles: Vec<_> = opt_specs
+                .iter()
+                .map(|&(id, cmd, label)| {
+                    scope.spawn(move || {
+                        let bin = find_on_path(cmd)?;
+                        let ver = probe_tool_version(&bin);
+                        Some(make_check(id, CheckStatus::Pass, "Tools", label, &ver, "", true))
+                    })
+                })
+                .collect();
+            handles
+                .into_iter()
+                .filter_map(|h| h.join().ok().flatten())
+                .collect()
+        });
+        checks.extend(opt_results);
     }
 
     #[cfg(not(windows))]

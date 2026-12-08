@@ -1,7 +1,7 @@
 use std::env;
 use std::fs;
 use std::io::{self, IsTerminal, Write};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::OnceLock;
 
 use serde::Deserialize;
 
@@ -9,12 +9,10 @@ use crate::paths::VelmPaths;
 
 pub const BRAND: &str = "velm";
 
-static DETECTED_WIDTH: AtomicUsize = AtomicUsize::new(0);
+static WIDTH_PROVIDER: OnceLock<fn() -> Option<usize>> = OnceLock::new();
 
-pub fn set_detected_width(cols: usize) {
-    if cols > 0 {
-        DETECTED_WIDTH.store(cols, Ordering::Relaxed);
-    }
+pub fn set_width_provider(provider: fn() -> Option<usize>) {
+    let _ = WIDTH_PROVIDER.set(provider);
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -251,15 +249,16 @@ impl Renderer {
                 ColorMode::Never => false,
                 ColorMode::Auto => is_tty && !no_color && !dumb,
             };
-        let width = env::var("COLUMNS")
-            .ok()
-            .and_then(|v| v.parse::<usize>().ok())
-            .filter(|&w| w > 0)
-            .or_else(|| {
-                let detected = DETECTED_WIDTH.load(Ordering::Relaxed);
-                (detected > 0).then_some(detected)
-            })
-            .unwrap_or(80);
+        let width = if format == OutputFormat::Human {
+            env::var("COLUMNS")
+                .ok()
+                .and_then(|v| v.parse::<usize>().ok())
+                .filter(|&w| w > 0)
+                .or_else(|| WIDTH_PROVIDER.get().and_then(|f| f()))
+                .unwrap_or(80)
+        } else {
+            80
+        };
         Self {
             use_ansi,
             width,
