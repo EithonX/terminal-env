@@ -122,7 +122,9 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           cargo test --manifest-path cli/Cargo.toml --workspace
+          if ($LASTEXITCODE -ne 0) { throw "cargo test failed with exit code $LASTEXITCODE" }
           cargo build --manifest-path cli/Cargo.toml --profile ci-bin --bin velm
+          if ($LASTEXITCODE -ne 0) { throw "cargo build failed with exit code $LASTEXITCODE" }
           $exe = Join-Path $PWD 'cli\target\ci-bin\velm.exe'
           & $exe --version
           if ($LASTEXITCODE -ne 0) { throw 'velm.exe --version failed' }

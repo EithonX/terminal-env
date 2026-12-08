@@ -1162,7 +1162,7 @@ pub fn render_context(
     match format {
         ContextFormat::Json => {
             let s = serde_json::to_string(report)
-                .map_err(|e| io::Error::other(e))?;
+                .map_err(io::Error::other)?;
             writeln!(out, "{s}")
         }
         ContextFormat::PromptRecord => {

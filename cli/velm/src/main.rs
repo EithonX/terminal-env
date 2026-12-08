@@ -16,7 +16,7 @@ use velm_core::keys::{collect_keys, render_keys};
 use velm_core::lifecycle::{run_rollback, run_update, RollbackOpts, UpdateOpts};
 use velm_core::paths::VelmPaths;
 use velm_core::status::{collect_status, render_status};
-use velm_core::tasks::{discover_tasks, execute_task, render_task_list, resolve_task};
+use velm_core::tasks::{discover_tasks, execute_task, render_task_dry_run, render_task_list, resolve_task};
 use velm_core::theme::{
     self, apply_theme, atomic_write, audit_theme, list_catalog, load_manifest, render_applied,
     render_audits, render_list, render_status as render_theme_status, resolve_auto_theme_name,
@@ -536,26 +536,9 @@ Options:\n  --list                  List discovered tasks without executing.\n  
     let task = resolve_task(&report.tasks, selector).map_err(usage_err)?;
     if dry_run {
         if !quiet {
-            match format {
-                OutputFormat::Json => {
-                    let s = serde_json::to_string(task).map_err(|e| (1, e.to_string()))?;
-                    println!("{s}");
-                }
-                OutputFormat::Plain => {
-                    println!(
-                        "run\tdry-run\t{}\t{}\t{}\t{}",
-                        task.source, task.name, task.command, task.dir
-                    );
-                }
-                OutputFormat::Human => {
-                    let r = velm_core::ui::Renderer::new(OutputFormat::Human, color, &paths);
-                    let mut stdout = io::stdout().lock();
-                    let _ = r.title(&mut stdout, "run");
-                    let _ = r.row(&mut stdout, "Task", &format!("{}:{}", task.source, task.name), velm_core::ui::Tone::Accent);
-                    let _ = r.row(&mut stdout, "Command", &task.command, velm_core::ui::Tone::Text);
-                    let _ = r.row(&mut stdout, "Directory", &task.dir, velm_core::ui::Tone::Muted);
-                }
-            }
+            let mut stdout = io::stdout().lock();
+            render_task_dry_run(task, format, color, &paths, &mut stdout)
+                .map_err(|e| (1, e.to_string()))?;
         }
         return Ok(ExitCode::SUCCESS);
     }

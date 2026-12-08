@@ -490,6 +490,38 @@ pub fn render_task_list(
     }
 }
 
+pub fn render_task_dry_run(
+    task: &TaskEntry,
+    format: OutputFormat,
+    color: ColorMode,
+    paths: &VelmPaths,
+    out: &mut impl Write,
+) -> io::Result<()> {
+    match format {
+        OutputFormat::Json => {
+            let s = serde_json::to_string(task).map_err(io::Error::other)?;
+            writeln!(out, "{s}")
+        }
+        OutputFormat::Plain => writeln!(
+            out,
+            "run\tdry-run\t{}\t{}\t{}\t{}",
+            task.source, task.name, task.command, task.dir
+        ),
+        OutputFormat::Human => {
+            let r = Renderer::new(OutputFormat::Human, color, paths);
+            r.title(out, "run")?;
+            r.row(
+                out,
+                "Task",
+                &format!("{}:{}", task.source, task.name),
+                Tone::Accent,
+            )?;
+            r.row(out, "Command", &task.command, Tone::Text)?;
+            r.row(out, "Directory", &task.dir, Tone::Muted)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
