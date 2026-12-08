@@ -34,6 +34,8 @@ def run_deps(home: Path, fakebin: Path, *args: str, extra_env: dict[str, str] | 
     env.pop('NO_COLOR', None)
     if extra_env:
         env.update(extra_env)
+    if not RUST_BIN:
+        env['VELM_BACKEND'] = 'script'
     cmd = [RUST_BIN, 'deps', *args] if RUST_BIN else [BASH, str(DEPS), *args]
     return subprocess.run(cmd, env=env, text=True, capture_output=True)
 
@@ -50,7 +52,7 @@ with tempfile.TemporaryDirectory(prefix='velm-deps-') as td:
     shutil.copy2(ROOT / 'versions.env', source / 'versions.env')
     (state / 'profile').write_text('server\n')
 
-    ver_env = dict(line.split('=', 1) for line in (ROOT / 'versions.env').read_text().splitlines() if '=' in line)
+    ver_env = dict(line.split('=', 1) for line in (ROOT / 'versions.env').read_text().splitlines() if '=' in line and not line.lstrip().startswith('#'))
     fzf_ver = ver_env['FZF_VERSION']
     versions = {
         'oh-my-posh': ver_env['OH_MY_POSH_VERSION'],
@@ -61,6 +63,14 @@ with tempfile.TemporaryDirectory(prefix='velm-deps-') as td:
     }
     for name, version in versions.items():
         write_exe(fakebin / name, f"if [[ ${{1:-}} == --version ]]; then printf '%s\\n' '{version}'; fi\nexit 0\n")
+
+    velm_bin_ver = ver_env.get('VELM_BIN_VERSION', '').strip()
+    expected_count = 9
+    if velm_bin_ver:
+        expected_count = 10
+        fake_velm_bin = home / '.local/libexec/velm/velm'
+        fake_velm_bin.parent.mkdir(parents=True, exist_ok=True)
+        write_exe(fake_velm_bin, f"if [[ ${{1:-}} == --version ]]; then printf 'velm %s (static)\\n' '{velm_bin_ver}'; fi\nexit 0\n")
 
     auto_sha = ver_env['ZSH_AUTOSUGGESTIONS_SHA'].ljust(40, 'a')
     comp_sha = ver_env['ZSH_COMPLETIONS_SHA'].ljust(40, 'a')
@@ -95,7 +105,7 @@ with tempfile.TemporaryDirectory(prefix='velm-deps-') as td:
     healthy = run_deps(home, fakebin, 'status', '--color=never')
     assert healthy.returncode == 0, healthy.stderr
     assert 'velm · dependencies' in healthy.stdout
-    assert 'Up to date · 9 dependencies' in healthy.stdout
+    assert f'Up to date · {expected_count} dependencies' in healthy.stdout
     assert 'OK' not in healthy.stdout and 'MISMATCH' not in healthy.stdout
 
     verbose = run_deps(home, fakebin, 'status', '--verbose', '--color=never')
@@ -113,8 +123,8 @@ with tempfile.TemporaryDirectory(prefix='velm-deps-') as td:
     assert structured.returncode == 0, structured.stderr
     payload = json.loads(structured.stdout)
     assert payload['command'] == 'dependencies' and payload['action'] == 'status'
-    assert payload['summary'] == {'dependencies': 9, 'mismatch': 0, 'pending': False}
-    assert len(payload['dependencies']) == 9
+    assert payload['summary'] == {'dependencies': expected_count, 'mismatch': 0, 'pending': False}
+    assert len(payload['dependencies']) == expected_count
 
     write_exe(fakebin / 'fzf', "if [[ ${1:-} == --version ]]; then printf '0.73.0\\n'; fi\nexit 0\n")
     mismatch = run_deps(home, fakebin, 'status', '--color=never')

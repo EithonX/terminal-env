@@ -85,9 +85,12 @@ with tempfile.TemporaryDirectory(prefix='velm-linux-pm-') as td:
         versions = dict(
             line.split('=', 1)
             for line in (ROOT / 'versions.env').read_text().splitlines()
-            if '=' in line
+            if '=' in line and not line.lstrip().startswith('#')
         )
         write_exe(fake_chezmoi, f"printf 'chezmoi version v{versions['CHEZMOI_VERSION']}\\n'\n")
+        if versions.get('VELM_BIN_VERSION', '').strip():
+            fake_velm_bin = home / '.local/libexec/velm/velm'
+            write_exe(fake_velm_bin, f"printf 'velm {versions['VELM_BIN_VERSION']} (static)\\n'\n")
         log.unlink(missing_ok=True)
         live = run_tools(pm_bin, sys_bin, home, {'PROFILE': 'minimal', 'DRY_RUN': '0', 'NO_FONT': '1', 'PM_LOG': str(log)})
         assert live.returncode == 0, f'{pm_name} live minimal failed: {live.stderr}'

@@ -57,11 +57,7 @@ pub fn format_compact(paths: &VelmPaths) -> String {
     } else {
         report.revision.chars().take(12).collect()
     };
-    if report.release.is_empty() {
-        format!("velm {short_rev}")
-    } else {
-        format!("velm {} ({short_rev})", report.release)
-    }
+    format!("velm {} ({short_rev})", env!("CARGO_PKG_VERSION"))
 }
 
 pub fn render_version(

@@ -58,7 +58,7 @@ with tempfile.TemporaryDirectory(prefix='velm-doctor-') as td:
     fakebin.mkdir(parents=True)
     system_bin = build_system_bin(base)
 
-    ver_env = dict(line.split('=', 1) for line in (ROOT / 'versions.env').read_text().splitlines() if '=' in line)
+    ver_env = dict(line.split('=', 1) for line in (ROOT / 'versions.env').read_text().splitlines() if '=' in line and not line.lstrip().startswith('#'))
     versions = {
         'zsh': 'zsh 5.9 (x86_64-test)\n',
         'git': 'git version 2.51.0\n',
