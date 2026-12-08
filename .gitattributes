@@ -14,6 +14,8 @@ dot_local/bin/executable_* text eol=lf
 *.ps1 text eol=crlf
 *.json text eol=lf
 *.toml text eol=lf
+*.rs text eol=lf
+Cargo.lock text eol=lf
 *.yml text eol=lf
 *.yaml text eol=lf
 *.png binary

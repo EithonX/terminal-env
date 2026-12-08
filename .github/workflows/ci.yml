@@ -4,6 +4,7 @@ on:
   push:
     branches: [master, main]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -42,6 +43,92 @@ jobs:
             dot_local/bin/executable_velm-theme
             dot_local/bin/executable_velm-update
             dot_local/lib/velm/output.sh
+
+  rust-check:
+    name: rust / linux / check + parity
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CARGO_TERM_COLOR: always
+      RUSTFLAGS: '-C link-arg=-fuse-ld=lld'
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install lld linker
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lld
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: cli
+      - name: Clippy and workspace unit tests
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          cargo clippy --manifest-path cli/Cargo.toml --workspace --all-targets -- -D warnings
+          cargo test --manifest-path cli/Cargo.toml --workspace
+      - name: Black-box context resolver parity (Rust vs contract suite)
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          cargo build --manifest-path cli/Cargo.toml --bin velm
+          VELM_RUST_BIN="$PWD/cli/target/debug/velm" python3 ./tests/context_resolver.py
+          "$PWD/cli/target/debug/velm" --version
+          "$PWD/cli/target/debug/velm" status --format json | jq -e '.command == "status"' >/dev/null
+          "$PWD/cli/target/debug/velm" keys --format json | jq -e '.keys | length >= 15' >/dev/null
+          "$PWD/cli/target/debug/velm" version --format json | jq -e '.command == "version"' >/dev/null
+      - name: Build preview binary (linux-amd64)
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          cargo build --manifest-path cli/Cargo.toml --profile ci-bin --bin velm
+          mkdir -p dist-preview
+          cp cli/target/ci-bin/velm dist-preview/velm-linux-amd64
+          chmod 0755 dist-preview/velm-linux-amd64
+          ls -lh dist-preview/velm-linux-amd64
+      - name: Upload preview binary (linux-amd64)
+        uses: actions/upload-artifact@v7
+        with:
+          name: velm-preview-linux-amd64
+          path: dist-preview/velm-linux-amd64
+
+  rust-windows:
+    name: rust / windows / test + preview
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: cli
+      - name: Workspace tests and preview binary (windows-amd64)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cargo test --manifest-path cli/Cargo.toml --workspace
+          cargo build --manifest-path cli/Cargo.toml --profile ci-bin --bin velm
+          $exe = Join-Path $PWD 'cli\target\ci-bin\velm.exe'
+          & $exe --version
+          if ($LASTEXITCODE -ne 0) { throw 'velm.exe --version failed' }
+          $statusObj = ((& $exe status --format json) -join "`n") | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $statusObj.command -ne 'status') { throw 'velm.exe status failed' }
+          $ctxObj = ((& $exe context --cwd $PWD --format json) -join "`n") | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $ctxObj.schema_version -ne 1) { throw 'velm.exe context failed' }
+          $keysObj = ((& $exe keys --format json) -join "`n") | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $keysObj.keys.Count -lt 8) { throw 'velm.exe keys failed' }
+          New-Item -ItemType Directory -Force -Path dist-preview | Out-Null
+          Copy-Item -LiteralPath $exe -Destination 'dist-preview\velm-windows-amd64.exe' -Force
+      - name: Upload preview binary (windows-amd64)
+        uses: actions/upload-artifact@v7
+        with:
+          name: velm-preview-windows-amd64
+          path: dist-preview/velm-windows-amd64.exe
 
   ubuntu:
     name: ubuntu

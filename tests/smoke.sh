@@ -121,7 +121,7 @@ for p in helpers:
     assert p.read_text().startswith('#!/usr/bin/env bash')
 ignore=(r/'.chezmoiignore.tmpl').read_text()
 assert '.local/bin/velm\n.local/bin/velm-*' in ignore
-assert 'checksums.env' in ignore and 'VERSION' in ignore and 'docs/**' in ignore
+assert 'checksums.env' in ignore and 'VERSION' in ignore and 'docs/**' in ignore and 'cli/**' in ignore
 assert (r/'docs/media/themes.svg').is_file() and (r/'scripts/render-demos.sh').is_file()
 assert (r/'.github/workflows/demos.yml').is_file()
 assert (r/'VERSION').is_file() and re.match(r'^\d+\.\d+\.\d+', (r/'VERSION').read_text().strip())

@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+RUST_BIN = os.environ.get('VELM_RUST_BIN', '').strip()
 RESOLVER = ROOT / 'dot_local/bin/executable_velm-context'
 BASH = shutil.which('bash')
 GIT = shutil.which('git')
@@ -34,11 +35,17 @@ def init_repo(path: Path) -> None:
     subprocess.run([GIT, '-C', str(path), 'commit', '-qm', 'fixture'], check=True)
 
 
+def _resolver_cmd(*extra: str) -> list[str]:
+    if RUST_BIN:
+        return [RUST_BIN, 'context', *extra]
+    return [BASH, str(RESOLVER), *extra]
+
+
 def load_context(cwd: Path, env: dict[str, str]) -> dict:
     run_env = os.environ.copy()
     run_env.update(env)
     out = subprocess.check_output(
-        [BASH, str(RESOLVER), '--format', 'json', '--cwd', str(cwd)],
+        _resolver_cmd('--format', 'json', '--cwd', str(cwd)),
         env=run_env,
         text=True,
     )
@@ -49,7 +56,7 @@ def load_human(cwd: Path, env: dict[str, str]) -> str:
     run_env = os.environ.copy()
     run_env.update(env)
     return subprocess.check_output(
-        [BASH, str(RESOLVER), '--format', 'human', '--cwd', str(cwd)],
+        _resolver_cmd('--format', 'human', '--cwd', str(cwd)),
         env=run_env,
         text=True,
     )
@@ -59,7 +66,7 @@ def load_plain(cwd: Path, env: dict[str, str]) -> str:
     run_env = os.environ.copy()
     run_env.update(env)
     return subprocess.check_output(
-        [BASH, str(RESOLVER), '--format', 'plain', '--cwd', str(cwd)],
+        _resolver_cmd('--format', 'plain', '--cwd', str(cwd)),
         env=run_env,
         text=True,
     )

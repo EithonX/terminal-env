@@ -1,0 +1,14 @@
+[package]
+name = "velm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "velm"
+path = "src/main.rs"
+
+[dependencies]
+lexopt = "0.3"
+velm-core = { path = "../velm-core" }

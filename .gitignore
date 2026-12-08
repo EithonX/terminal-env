@@ -8,3 +8,4 @@ __pycache__/
 rendered/
 
 .velm-source
+cli/target/
