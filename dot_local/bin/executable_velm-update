@@ -40,6 +40,7 @@ USAGE
 while (($#)); do
   case "$1" in
     --check) check_only=1; shift ;;
+    --force) shift ;;
     --remote)
       (($# >= 2)) || { printf '%s\n' 'Missing value for --remote.' >&2; exit 2; }
       remote_override=$2; shift 2 ;;

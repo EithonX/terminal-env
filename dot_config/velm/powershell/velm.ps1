@@ -40,8 +40,8 @@ function Invoke-VelmNativeCommand {
     )
     $global:LASTEXITCODE = 0
     & $Binary @CommandArgs
-    $script:VelmCommandExitCode = if ($LASTEXITCODE -is [int]) { [int]$LASTEXITCODE } else { 0 }
-    if (-not $env:VELM_DIRECTIVE_FILE -and $script:VelmCommandExitCode -eq 0 -and $CommandArgs.Count -ge 2 -and $CommandArgs[0] -eq 'theme' -and $CommandArgs[1] -notin @('status','list','check','layout','-h','--help')) {
+    $global:VelmCommandExitCode = if ($LASTEXITCODE -is [int]) { [int]$LASTEXITCODE } else { 0 }
+    if (-not $env:VELM_DIRECTIVE_FILE -and $global:VelmCommandExitCode -eq 0 -and $CommandArgs.Count -ge 2 -and $CommandArgs[0] -eq 'theme' -and $CommandArgs[1] -notin @('status','list','check','layout','-h','--help')) {
         if (Get-Command Invoke-VelmApplySessionTheme -ErrorAction SilentlyContinue) {
             try { Invoke-VelmApplySessionTheme } catch {}
         }
@@ -110,7 +110,7 @@ function Resolve-VelmCommandScript {
     return $path
 }
 
-$script:VelmCommandExitCode = 0
+$global:VelmCommandExitCode = 0
 
 function Invoke-VelmDelegatedCommand {
     param(
@@ -122,9 +122,9 @@ function Invoke-VelmDelegatedCommand {
     & $path @CommandArgs
     $succeeded = $?
     $childExitCode = $global:LASTEXITCODE
-    if ($childExitCode -is [int] -and $childExitCode -ne 0) { $script:VelmCommandExitCode = [int]$childExitCode }
-    elseif ($succeeded) { $script:VelmCommandExitCode = 0 }
-    else { $script:VelmCommandExitCode = 1 }
+    if ($childExitCode -is [int] -and $childExitCode -ne 0) { $global:VelmCommandExitCode = [int]$childExitCode }
+    elseif ($succeeded) { $global:VelmCommandExitCode = 0 }
+    else { $global:VelmCommandExitCode = 1 }
 }
 
 function Invoke-VelmVersionCommand {
@@ -263,7 +263,7 @@ function Write-VelmCompactVersion {
 
 function Invoke-VelmCommand {
     param([string[]]$CommandArgs)
-    $script:VelmCommandExitCode = 0
+    $global:VelmCommandExitCode = 0
     if($CommandArgs.Count -eq 0){Show-VelmRootHelp;return}
     $command=[string]$CommandArgs[0]
     $rest=@()
@@ -327,8 +327,8 @@ function Invoke-VelmCommand {
 
 if($MyInvocation.InvocationName -ne '.'){
     try{
-        $script:VelmCommandExitCode = 0
+        $global:VelmCommandExitCode = 0
         Invoke-VelmCommand -CommandArgs @($args)
-        exit $script:VelmCommandExitCode
+        exit $global:VelmCommandExitCode
     }catch{[Console]::Error.WriteLine($_.Exception.Message);exit 2}
 }

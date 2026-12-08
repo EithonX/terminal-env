@@ -61,9 +61,9 @@ function Safe-Text([AllowNull()][object]$Value){
 $ErrorActionPreference='Stop'
 $State=if($env:VELM_STATE){$env:VELM_STATE}else{Join-Path $HOME '.local\state\velm'}
 $backupState=Join-Path $State 'original-backup'
-$Backup=if(Test-Path -LiteralPath $backupState -PathType Leaf){(Get-Content -LiteralPath $backupState -Raw).Trim()}else{''}
-$profilePath=if(Test-Path -LiteralPath (Join-Path $State 'powershell-profile-path') -PathType Leaf){(Get-Content -LiteralPath (Join-Path $State 'powershell-profile-path') -Raw).Trim()}else{''}
-$terminalSettings=if(Test-Path -LiteralPath (Join-Path $State 'windows-terminal-settings-path') -PathType Leaf){(Get-Content -LiteralPath (Join-Path $State 'windows-terminal-settings-path') -Raw).Trim()}else{''}
+$Backup=if(Test-Path -LiteralPath $backupState -PathType Leaf){([string](Get-Content -LiteralPath $backupState -Raw)).Trim()}else{''}
+$profilePath=if(Test-Path -LiteralPath (Join-Path $State 'powershell-profile-path') -PathType Leaf){([string](Get-Content -LiteralPath (Join-Path $State 'powershell-profile-path') -Raw)).Trim()}else{''}
+$terminalSettings=if(Test-Path -LiteralPath (Join-Path $State 'windows-terminal-settings-path') -PathType Leaf){([string](Get-Content -LiteralPath (Join-Path $State 'windows-terminal-settings-path') -Raw)).Trim()}else{''}
 $restoreAvailable=$false
 if($Restore){
     if(-not $Backup){throw 'No pre-install restore point is recorded. Re-run with --no-restore only if removing managed files without restoration is intentional.'}
@@ -199,6 +199,7 @@ foreach($style in 'Regular','Bold','Italic','BoldItalic'){
 try{
     Stop-ManagedOhMyPosh
     foreach($rel in $managed){Remove-Item -LiteralPath (Join-Path $HOME $rel) -Recurse -Force -ErrorAction SilentlyContinue}
+    foreach($staleOld in @(Get-ChildItem -LiteralPath (Join-Path $HOME '.local\bin') -File -Filter 'velm.exe.old*' -ErrorAction SilentlyContinue)){Remove-Item -LiteralPath $staleOld.FullName -Force -ErrorAction SilentlyContinue}
     Remove-Item -LiteralPath $fragment -Recurse -Force -ErrorAction SilentlyContinue
     foreach($style in 'Regular','Bold','Italic','BoldItalic'){
         Remove-ItemProperty -LiteralPath $fontKey -Name "velm Monaspice Neon $style (TrueType)" -Force -ErrorAction SilentlyContinue
@@ -212,7 +213,7 @@ try{
         $profileExisted=Join-Path $Backup 'external\PowerShell-profile-existed'
         if($profilePath){
             if(Test-Path -LiteralPath $oldProfile -PathType Leaf){Copy-Item -LiteralPath $oldProfile -Destination $profilePath -Force}
-            elseif((Test-Path -LiteralPath $profileExisted -PathType Leaf)-and((Get-Content -LiteralPath $profileExisted -Raw).Trim()-eq '0')){Remove-Item -LiteralPath $profilePath -Force -ErrorAction SilentlyContinue}
+            elseif((Test-Path -LiteralPath $profileExisted -PathType Leaf)-and(([string](Get-Content -LiteralPath $profileExisted -Raw)).Trim()-eq '0')){Remove-Item -LiteralPath $profilePath -Force -ErrorAction SilentlyContinue}
             elseif(Test-Path -LiteralPath $profilePath -PathType Leaf){
                 $text=Get-Content -LiteralPath $profilePath -Raw
                 $text=[regex]::Replace($text,'(?s)\r?\n?# BEGIN VELM.*?# END VELM\r?\n?','')

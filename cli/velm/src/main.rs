@@ -103,8 +103,10 @@ fn run() -> CmdResult {
             Ok(ExitCode::SUCCESS)
         }
         "-V" | "--version" => {
-            let paths = VelmPaths::resolve().map_err(|e| usage_err(e.to_string()))?;
-            println!("{}", format_compact(&paths));
+            match VelmPaths::resolve() {
+                Ok(paths) => println!("{}", format_compact(&paths)),
+                Err(_) => println!("velm {} (static)", env!("CARGO_PKG_VERSION")),
+            }
             Ok(ExitCode::SUCCESS)
         }
         "ui" => cmd_ui(raw_args),
@@ -305,7 +307,7 @@ Options:\n  --dry-run                Show sync work without changing dependencie
             Ok(ExitCode::SUCCESS)
         }
     } else {
-        let report = run_deps_sync(&paths, dry_run, quiet).map_err(|e| (1, e))?;
+        let report = run_deps_sync(&paths, dry_run, quiet, format == OutputFormat::Human).map_err(|e| (1, e))?;
         if !quiet {
             let mut stdout = io::stdout().lock();
             render_deps_sync(&report, format, color, &paths, &mut stdout)

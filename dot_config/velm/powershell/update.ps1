@@ -27,6 +27,7 @@ External dependency versions are reconciled separately with velm deps sync.
 for($i=0;$i -lt $args.Count;$i++){
     $arg=[string]$args[$i]
     if($arg -in @('--check','-Check')){$Check=$true;continue}
+    if($arg -in @('--force','-Force')){continue}
     if($arg -in @('--remote','-Remote')){if($i+1 -ge $args.Count){throw "Missing value for $arg."};$i++;$Remote=[string]$args[$i];continue}
     if($arg -like '--remote=*'){$Remote=$arg.Substring(9);continue}
     if($arg -in @('--branch','-Branch')){if($i+1 -ge $args.Count){throw "Missing value for $arg."};$i++;$Branch=[string]$args[$i];continue}
@@ -145,7 +146,9 @@ try {
     if(Test-Path -LiteralPath (Join-Path $state 'theme') -PathType Leaf){
         $savedTheme=([string](Get-Content -LiteralPath (Join-Path $state 'theme') -Raw -ErrorAction SilentlyContinue)).Trim()
         $themeScript=Join-Path $HOME '.config\velm\powershell\theme.ps1'
-        if($savedTheme -and (Test-Path -LiteralPath $themeScript -PathType Leaf)){ try { & $themeScript $savedTheme '--quiet' } catch {} }
+        $nativeVelm=Join-Path $bin 'velm.exe'
+        if($savedTheme -and $env:VELM_BACKEND -ne 'script' -and (Test-Path -LiteralPath $nativeVelm -PathType Leaf)){ try { & $nativeVelm theme $savedTheme '--quiet' *> $null } catch {} }
+        elseif($savedTheme -and (Test-Path -LiteralPath $themeScript -PathType Leaf)){ try { & $themeScript $savedTheme '--quiet' } catch {} }
     }
     $doctorPath=Join-Path $HOME '.config\velm\powershell\doctor.ps1'
     if(Test-Path -LiteralPath $doctorPath){
@@ -174,7 +177,9 @@ try {
     if(Test-Path -LiteralPath (Join-Path $state 'theme') -PathType Leaf){
         $savedTheme=([string](Get-Content -LiteralPath (Join-Path $state 'theme') -Raw -ErrorAction SilentlyContinue)).Trim()
         $themeScript=Join-Path $HOME '.config\velm\powershell\theme.ps1'
-        if($savedTheme -and (Test-Path -LiteralPath $themeScript -PathType Leaf)){ try { & $themeScript $savedTheme '--quiet' *> $null } catch {} }
+        $nativeVelm=Join-Path $bin 'velm.exe'
+        if($savedTheme -and $env:VELM_BACKEND -ne 'script' -and (Test-Path -LiteralPath $nativeVelm -PathType Leaf)){ try { & $nativeVelm theme $savedTheme '--quiet' *> $null } catch {} }
+        elseif($savedTheme -and (Test-Path -LiteralPath $themeScript -PathType Leaf)){ try { & $themeScript $savedTheme '--quiet' *> $null } catch {} }
     }
     throw
 }

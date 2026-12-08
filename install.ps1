@@ -16,7 +16,7 @@ if([Environment]::OSVersion.Version.Build -lt 17763){ throw 'Windows 10 version 
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Versions = @{}
 Get-Content (Join-Path $Root 'versions.env') | Where-Object { $_ -match '^[A-Z0-9_]+=' } | ForEach-Object {
-    $k,$v = $_ -split '=',2; $Versions[$k]=$v
+    $k,$v = $_ -split '=',2; $Versions[$k.Trim()]=$v.Trim()
 }
 $script:WingetExe=$null
 function Test-WinGet([string]$Path) {
@@ -160,7 +160,7 @@ function Ensure-Directory([string]$p) { if (-not $DryRun) { New-Item -ItemType D
 function Prune-TransactionBackups([int]$Keep=3) {
     $root=Join-Path $State 'backups\transactions'
     if(-not(Test-Path -LiteralPath $root)){ return }
-    $original=if(Test-Path (Join-Path $State 'original-backup')){(Get-Content -LiteralPath (Join-Path $State 'original-backup') -Raw).Trim()}else{''}
+    $original=if(Test-Path -LiteralPath (Join-Path $State 'original-backup') -PathType Leaf){([string](Get-Content -LiteralPath (Join-Path $State 'original-backup') -Raw)).Trim()}else{''}
     $kept=0
     foreach($dir in @(Get-ChildItem -LiteralPath $root -Directory -Filter 'install-*' -ErrorAction SilentlyContinue | Sort-Object Name -Descending)){
         if(-not(Test-Path -LiteralPath (Join-Path $dir.FullName '.complete'))){ continue }
@@ -177,7 +177,7 @@ function Prune-TransactionBackups([int]$Keep=3) {
 }
 function Cleanup-FailedTransaction([string]$Path) {
     if(-not(Test-Path -LiteralPath $Path)){ return }
-    $original=if(Test-Path (Join-Path $State 'original-backup')){(Get-Content -LiteralPath (Join-Path $State 'original-backup') -Raw).Trim()}else{''}
+    $original=if(Test-Path -LiteralPath (Join-Path $State 'original-backup') -PathType Leaf){([string](Get-Content -LiteralPath (Join-Path $State 'original-backup') -Raw)).Trim()}else{''}
     if(-not $original -or -not [IO.Path]::GetFullPath($Path).Equals([IO.Path]::GetFullPath($original),[StringComparison]::OrdinalIgnoreCase)){
         Remove-Item -LiteralPath $Path -Recurse -Force -ErrorAction SilentlyContinue
     }
@@ -218,7 +218,7 @@ function Install-ManagedFonts {
     $fontManifest=Join-Path $fontState 'current.json'
     if((Test-Path -LiteralPath $fontVersion -PathType Leaf) -and (Test-Path -LiteralPath $fontManifest -PathType Leaf)){
         try {
-            $installedVersion=(Get-Content -LiteralPath $fontVersion -Raw).Trim()
+            $installedVersion=([string](Get-Content -LiteralPath $fontVersion -Raw)).Trim()
             $records=@(Get-Content -LiteralPath $fontManifest -Raw | ConvertFrom-Json)
             $missing=@($records | Where-Object { -not $_.path -or -not(Test-Path -LiteralPath $_.path -PathType Leaf) })
             if($installedVersion -eq $version -and $records.Count -eq 4 -and $missing.Count -eq 0){ Info "Monaspice Neon Nerd Font $version already installed"; return }
@@ -502,19 +502,23 @@ function Install-Portable([string]$Repo,[string]$Tag,[string]$Asset,[string]$Bin
         $stage="$dest.new.$PID"; Copy-Item -Force $found.FullName $stage; Move-Item -Force $stage $dest
     } finally { Remove-Item -Force -Recurse $tmp -ErrorAction SilentlyContinue }
 }
+function Move-VelmBinaryIntoPlace([string]$SourceFile,[string]$DestFile) {
+    $stage = "$DestFile.new.$PID"
+    $oldDest = "$DestFile.old.$PID"
+    Copy-Item -LiteralPath $SourceFile -Destination $stage -Force
+    if (Test-Path -LiteralPath $DestFile -PathType Leaf) {
+        try { Move-Item -LiteralPath $DestFile -Destination $oldDest -Force } catch {}
+    }
+    Move-Item -LiteralPath $stage -Destination $DestFile -Force
+    foreach ($staleOld in @(Get-ChildItem -LiteralPath (Split-Path -Parent $DestFile) -File -Filter 'velm.exe.old*' -ErrorAction SilentlyContinue)) {
+        Remove-Item -LiteralPath $staleOld.FullName -Force -ErrorAction SilentlyContinue
+    }
+}
 function Install-VelmBinary([string]$WinGoArch) {
     $dest = Join-Path $Bin 'velm.exe'
-    $oldDest = "$dest.old"
     if ($env:VELM_LOCAL_BIN -and (Test-Path -LiteralPath $env:VELM_LOCAL_BIN -PathType Leaf)) {
         if ($DryRun) { Info "Would install native velm.exe from $($env:VELM_LOCAL_BIN)"; return }
-        $stage = "$dest.new.$PID"
-        Copy-Item -LiteralPath $env:VELM_LOCAL_BIN -Destination $stage -Force
-        if (Test-Path -LiteralPath $dest -PathType Leaf) {
-            Remove-Item -LiteralPath $oldDest -Force -ErrorAction SilentlyContinue
-            try { Move-Item -LiteralPath $dest -Destination $oldDest -Force } catch {}
-        }
-        Move-Item -LiteralPath $stage -Destination $dest -Force
-        Remove-Item -LiteralPath $oldDest -Force -ErrorAction SilentlyContinue
+        Move-VelmBinaryIntoPlace -SourceFile $env:VELM_LOCAL_BIN -DestFile $dest
         Info "Installed native velm.exe from $($env:VELM_LOCAL_BIN)"
         return
     }
@@ -522,8 +526,8 @@ function Install-VelmBinary([string]$WinGoArch) {
     if ([string]::IsNullOrWhiteSpace($want)) { return }
     if (Test-Path -LiteralPath $dest -PathType Leaf) {
         try {
-            $actual = (& $dest --version 2>$null | Select-Object -First 1)
-            if ($LASTEXITCODE -eq 0 -and $actual -match ("(?<![0-9])v?" + [regex]::Escape($want) + "(?![0-9])")) {
+            $actual = [string](& $dest --version 2>$null | Select-Object -First 1)
+            if ($LASTEXITCODE -eq 0 -and $actual -match ("(?<![0-9A-Za-z.-])v?" + [regex]::Escape($want) + "(?![0-9A-Za-z.-])")) {
                 Info "velm native binary $want already installed"
                 return
             }
@@ -539,15 +543,8 @@ function Install-VelmBinary([string]$WinGoArch) {
         Expand-Archive -Force $archive (Join-Path $tmp 'x')
         $found = Get-ChildItem (Join-Path $tmp 'x') -Recurse -File | Where-Object Name -eq 'velm.exe' | Select-Object -First 1
         if (-not $found) { throw "velm.exe not found in $asset" }
-        $stage = "$dest.new.$PID"
-        Copy-Item -LiteralPath $found.FullName -Destination $stage -Force
-        if (Test-Path -LiteralPath $dest -PathType Leaf) {
-            Remove-Item -LiteralPath $oldDest -Force -ErrorAction SilentlyContinue
-            try { Move-Item -LiteralPath $dest -Destination $oldDest -Force } catch {}
-        }
-        Move-Item -LiteralPath $stage -Destination $dest -Force
-        Remove-Item -LiteralPath $oldDest -Force -ErrorAction SilentlyContinue
-    } finally { Remove-Item -Force -Recurse $tmp -ErrorAction SilentlyContinue }
+        Move-VelmBinaryIntoPlace -SourceFile $found.FullName -DestFile $dest
+    } finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
 }
 function Backup-Path([string]$Path) {
     if(Test-Path $Path){
@@ -574,9 +571,10 @@ function Restore-Transaction {
     foreach($t in $targets){ Remove-Item -Recurse -Force $t -ErrorAction SilentlyContinue }
     $hb=Join-Path $Backup 'home'; if(Test-Path $hb){ Get-ChildItem -Force $hb | Copy-Item -Destination $HOME -Recurse -Force }
     $ppState=Join-Path $State 'powershell-profile-path'; $oldpp=Join-Path $Backup 'external\PowerShell-profile.ps1'; $ppExisted=Join-Path $Backup 'external\PowerShell-profile-existed'
-    if(Test-Path $ppState){ $pp=(Get-Content $ppState -Raw).Trim(); if(Test-Path $oldpp){Copy-Item -Force $oldpp $pp}elseif((Test-Path $ppExisted)-and((Get-Content $ppExisted -Raw).Trim()-eq '0')){Remove-Item -Force $pp -ErrorAction SilentlyContinue} }
+    foreach ($staleOld in @(Get-ChildItem -LiteralPath $Bin -File -Filter 'velm.exe.old*' -ErrorAction SilentlyContinue)) { Remove-Item -LiteralPath $staleOld.FullName -Force -ErrorAction SilentlyContinue }
+    if(Test-Path -LiteralPath $ppState -PathType Leaf){ $pp=([string](Get-Content -LiteralPath $ppState -Raw)).Trim(); if($pp -and (Test-Path -LiteralPath $oldpp -PathType Leaf)){Copy-Item -LiteralPath $oldpp -Destination $pp -Force}elseif($pp -and (Test-Path -LiteralPath $ppExisted -PathType Leaf)-and(([string](Get-Content -LiteralPath $ppExisted -Raw)).Trim()-eq '0')){Remove-Item -LiteralPath $pp -Force -ErrorAction SilentlyContinue} }
     $wtState=Join-Path $State 'windows-terminal-settings-path'; $oldwt=Join-Path $Backup 'external\WindowsTerminal-settings.json'
-    if((Test-Path $wtState)-and(Test-Path $oldwt)){ Copy-Item -Force $oldwt ((Get-Content $wtState -Raw).Trim()) }
+    if((Test-Path -LiteralPath $wtState -PathType Leaf)-and(Test-Path -LiteralPath $oldwt -PathType Leaf)){ $wtTarget=([string](Get-Content -LiteralPath $wtState -Raw)).Trim(); if($wtTarget){ Copy-Item -LiteralPath $oldwt -Destination $wtTarget -Force } }
     $frag=Join-Path $env:LOCALAPPDATA 'Microsoft\Windows Terminal\Fragments\velm'; $oldfrag=Join-Path $Backup 'external\WindowsTerminal-fragment'
     Remove-Item -Recurse -Force $frag -ErrorAction SilentlyContinue; if(Test-Path $oldfrag){ Copy-Item -Recurse -Force $oldfrag $frag }
     $fontReg=Join-Path $Backup 'external\font-registry.json'
@@ -744,11 +742,16 @@ try {
         }
     }
     if(-not $DryRun){
-        $themeScript=Join-Path $HOME '.config\velm\powershell\theme.ps1'
-        if(Test-Path -LiteralPath $themeScript -PathType Leaf){
-            $savedTheme=if(Test-Path -LiteralPath (Join-Path $State 'theme') -PathType Leaf){([string](Get-Content -LiteralPath (Join-Path $State 'theme') -Raw -ErrorAction SilentlyContinue)).Trim()}else{''}
-            if($savedTheme){ try { & $themeScript $savedTheme '--quiet' } catch {} }
-            elseif($Profile -ne 'minimal'){ try { & $themeScript 'obsidian-slate' '--quiet' } catch {} }
+        $savedTheme=if(Test-Path -LiteralPath (Join-Path $State 'theme') -PathType Leaf){([string](Get-Content -LiteralPath (Join-Path $State 'theme') -Raw -ErrorAction SilentlyContinue)).Trim()}else{''}
+        $targetTheme=if($savedTheme){$savedTheme}elseif($Profile -ne 'minimal'){'obsidian-slate'}else{''}
+        if($targetTheme){
+            $nativeVelm=Join-Path $Bin 'velm.exe'
+            $themeScript=Join-Path $HOME '.config\velm\powershell\theme.ps1'
+            if($env:VELM_BACKEND -ne 'script' -and (Test-Path -LiteralPath $nativeVelm -PathType Leaf)){
+                try { & $nativeVelm theme $targetTheme '--quiet' *> $null } catch {}
+            }elseif(Test-Path -LiteralPath $themeScript -PathType Leaf){
+                try { & $themeScript $targetTheme '--quiet' } catch {}
+            }
         }
     }
 
@@ -773,7 +776,7 @@ try {
             $depsOut=@(& $depsPath 'status' '--format' 'plain' 2>&1)
             $depsOk=$?
             if(-not $depsOk -or $LASTEXITCODE -ne 0){
-                $details=@($depsOut | Where-Object { $_ -match '^(dependency	mismatch|state	pending)	' } | ForEach-Object { [string]$_ })
+                $details=@($depsOut | Where-Object { $_ -match '^(dependency\tmismatch|state\tpending)\t' } | ForEach-Object { [string]$_ })
                 if($details.Count){ throw ("velm-deps verification failed: " + ($details -join '; ')) }
                 throw 'velm-deps verification failed.'
             }

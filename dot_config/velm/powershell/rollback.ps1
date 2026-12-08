@@ -45,7 +45,7 @@ $config=Join-Path $HOME '.config\velm\chezmoi.toml'
 $bin=Join-Path $HOME '.local\bin'
 $previousPath=Join-Path $state 'previous-commit'
 if(-not(Test-Path -LiteralPath $previousPath)){throw 'No previous Git revision recorded.'}
-$prev=(Get-Content -LiteralPath $previousPath -Raw).Trim()
+$prev=([string](Get-Content -LiteralPath $previousPath -Raw)).Trim()
 if($prev -notmatch '^[0-9a-fA-F]{40}([0-9a-fA-F]{24})?$'){throw 'Recorded rollback revision is invalid.'}
 if(-not(Test-Path -LiteralPath (Join-Path $source '.git'))){throw 'No previous Git revision recorded.'}
 & git -C $source cat-file -e "${prev}^{commit}" *> $null;if($LASTEXITCODE){throw 'Recorded rollback revision is not available in the installed source.'}
@@ -125,7 +125,9 @@ try {
     if(Test-Path -LiteralPath (Join-Path $state 'theme') -PathType Leaf){
         $savedTheme=([string](Get-Content -LiteralPath (Join-Path $state 'theme') -Raw -ErrorAction SilentlyContinue)).Trim()
         $themeScript=Join-Path $HOME '.config\velm\powershell\theme.ps1'
-        if($savedTheme -and (Test-Path -LiteralPath $themeScript -PathType Leaf)){ try { & $themeScript $savedTheme '--quiet' } catch {} }
+        $nativeVelm=Join-Path $bin 'velm.exe'
+        if($savedTheme -and $env:VELM_BACKEND -ne 'script' -and (Test-Path -LiteralPath $nativeVelm -PathType Leaf)){ try { & $nativeVelm theme $savedTheme '--quiet' *> $null } catch {} }
+        elseif($savedTheme -and (Test-Path -LiteralPath $themeScript -PathType Leaf)){ try { & $themeScript $savedTheme '--quiet' } catch {} }
     }
     $doctorPath=Join-Path $HOME '.config\velm\powershell\doctor.ps1'
     if(Test-Path -LiteralPath $doctorPath){
@@ -151,7 +153,9 @@ try {
     if(Test-Path -LiteralPath (Join-Path $state 'theme') -PathType Leaf){
         $savedTheme=([string](Get-Content -LiteralPath (Join-Path $state 'theme') -Raw -ErrorAction SilentlyContinue)).Trim()
         $themeScript=Join-Path $HOME '.config\velm\powershell\theme.ps1'
-        if($savedTheme -and (Test-Path -LiteralPath $themeScript -PathType Leaf)){ try { & $themeScript $savedTheme '--quiet' *> $null } catch {} }
+        $nativeVelm=Join-Path $bin 'velm.exe'
+        if($savedTheme -and $env:VELM_BACKEND -ne 'script' -and (Test-Path -LiteralPath $nativeVelm -PathType Leaf)){ try { & $nativeVelm theme $savedTheme '--quiet' *> $null } catch {} }
+        elseif($savedTheme -and (Test-Path -LiteralPath $themeScript -PathType Leaf)){ try { & $themeScript $savedTheme '--quiet' *> $null } catch {} }
     }
     throw
 }

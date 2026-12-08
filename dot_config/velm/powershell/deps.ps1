@@ -53,7 +53,7 @@ $state=Join-Path $HOME '.local\state\velm'
 $manifest=Join-Path $source 'versions.env'
 if(-not(Test-Path -LiteralPath $manifest)){throw 'Installed dependency manifest is missing.'}
 $versions=@{}
-Get-Content -LiteralPath $manifest|Where-Object{$_ -match '^[A-Z0-9_]+='}|ForEach-Object{$k,$v=$_ -split '=',2;$versions[$k]=$v}
+Get-Content -LiteralPath $manifest|Where-Object{$_ -match '^[A-Z0-9_]+='}|ForEach-Object{$k,$v=$_ -split '=',2;$versions[$k.Trim()]=$v.Trim()}
 $managedProfile=if(Test-Path -LiteralPath (Join-Path $state 'profile')){([string](Get-Content -LiteralPath (Join-Path $state 'profile') -Raw)).Trim()}else{'workstation'}
 $noFont=(Test-Path -LiteralPath (Join-Path $state 'no-font')) -and (([string](Get-Content -LiteralPath (Join-Path $state 'no-font') -Raw)).Trim() -eq '1')
 $noTerminalConfig=(Test-Path -LiteralPath (Join-Path $state 'no-terminal-config')) -and (([string](Get-Content -LiteralPath (Join-Path $state 'no-terminal-config') -Raw)).Trim() -eq '1')
@@ -108,7 +108,7 @@ if($Action -eq 'status'){
         }
 
         if($managedProfile -eq 'workstation' -and -not $noFont){
-            $fontVersion=if(Test-Path -LiteralPath (Join-Path $state 'fonts\version')){(Get-Content -LiteralPath (Join-Path $state 'fonts\version') -Raw).Trim()}else{'missing'}
+            $fontVersion=if(Test-Path -LiteralPath (Join-Path $state 'fonts\version') -PathType Leaf){([string](Get-Content -LiteralPath (Join-Path $state 'fonts\version') -Raw)).Trim()}else{'missing'}
             $fontManifest=Join-Path $state 'fonts\current.json'
             $fontCount=0
             if(Test-Path -LiteralPath $fontManifest){
@@ -165,10 +165,14 @@ $installArgs=@{Profile=$targetProfile;Force=$true}
 if($DryRun){$installArgs.DryRun=$true}
 if($noFont){$installArgs.NoFont=$true}
 if($noTerminalConfig){$installArgs.NoTerminalConfig=$true}
+$global:LASTEXITCODE=0
 if($Quiet -or $Format -ne 'human'){
     & (Join-Path $source 'install.ps1') @installArgs 1>$null 6>$null
 }else{
     & (Join-Path $source 'install.ps1') @installArgs
+}
+if(-not $? -or ($LASTEXITCODE -is [int] -and $LASTEXITCODE -ne 0)){
+    throw "Dependency sync failed with exit code $LASTEXITCODE."
 }
 if(-not $DryRun){Remove-Item -LiteralPath (Join-Path $state 'deps-pending') -Force -ErrorAction SilentlyContinue}
 if($DryRun){$syncStatus='dry-run'}else{$syncStatus='ok'}

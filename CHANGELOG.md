@@ -4,6 +4,13 @@ All notable changes to velm are documented in this file.
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-08
+
+### Fixed
+- Compiled `velm --version` now reports its own `CARGO_PKG_VERSION` directly (and succeeds even when `HOME` is unset) instead of reading `source/VERSION`, fixing `velm deps` mismatches during upgrades.
+- Fixed Windows `velm deps sync` to stream live progress in human mode, check `install.ps1` exit codes, use unique `velm.exe.old.<pid>` rename-aside slots, and invoke `velm.exe theme` instead of legacy `theme.ps1`.
+- Fixed `BAT_THEME` refresh in `profile.ps1` when `bat` is installed without `delta`, unified `$global:VelmCommandExitCode` / `$LASTEXITCODE` propagation across PowerShell sessions, guarded all remaining `Get-Content -Raw` `.Trim()` calls (including `Restore-Transaction`), and added `--force` flag parity to fallback `update` scripts.
+
 ## [2.0.0] - 2026-12-08
 
 ### Added

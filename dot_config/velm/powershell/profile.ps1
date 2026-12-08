@@ -115,16 +115,19 @@ function global:Invoke-VelmApplySessionTheme {
     $a = $rgbAccent -join ';'; $s = $rgbSoft -join ';'; $tx = $rgbText -join ';'; $m = $rgbMuted -join ';'; $w = $rgbWarn -join ';'; $g = $rgbSuccess -join ';'
     $env:EZA_COLORS = "di=1;38;2;${a}:ln=38;2;${a}:ex=1;38;2;${g}:da=38;2;${m}:sn=38;2;${m}:uu=38;2;${w}:gu=38;2;${w}:ur=38;2;${s}:uw=38;2;${w}:ux=1;38;2;${g}:gr=38;2;${m}:gw=38;2;${w}:gx=1;38;2;${g}:tr=38;2;${tx}:tw=38;2;${w}:tx=1;38;2;${g}:fi=38;2;${tx}"
 
+    $batThemeMarker = Join-Path $HOME '.config\velm\generated\bat-theme'
+    $syntaxTheme = if ($plain) {
+        'ansi'
+    } elseif (Test-Path -LiteralPath $batThemeMarker -PathType Leaf) {
+        $v = ([string](Get-Content -LiteralPath $batThemeMarker -Raw -ErrorAction SilentlyContinue)).Trim()
+        if ($v) { $v } else { 'ansi' }
+    } else { 'ansi' }
+    $env:BAT_THEME = $syntaxTheme
+
     if ((Get-Command delta -ErrorAction SilentlyContinue) -and (-not $env:GIT_PAGER -or $env:GIT_PAGER -eq $global:VelmManagedGitPager)) {
         if ($plain) {
             $global:VelmManagedGitPager = 'delta --color-only --no-gitconfig'
         } else {
-            $batThemeMarker = Join-Path $HOME '.config\velm\generated\bat-theme'
-            $syntaxTheme = if (Test-Path -LiteralPath $batThemeMarker -PathType Leaf) {
-                $v = ([string](Get-Content -LiteralPath $batThemeMarker -Raw -ErrorAction SilentlyContinue)).Trim()
-                if ($v) { $v } else { 'ansi' }
-            } else { 'ansi' }
-            $env:BAT_THEME = $syntaxTheme
             $deltaMode = if ($t.appearance -eq 'light') { '--light' } else { '--dark' }
             $global:VelmManagedGitPager = "delta $deltaMode --line-numbers --navigate --syntax-theme=$syntaxTheme --plus-style='syntax $($t.diff_plus_bg.ToLowerInvariant())' --plus-emph-style='syntax $($t.diff_plus_emph.ToLowerInvariant())' --minus-style='syntax $($t.diff_minus_bg.ToLowerInvariant())' --minus-emph-style='syntax $($t.diff_minus_emph.ToLowerInvariant())' --file-style='$($t.text.ToLowerInvariant()) bold' --file-decoration-style='$($t.line.ToLowerInvariant()) ul' --hunk-header-style='file line-number syntax' --hunk-header-decoration-style='$($t.line.ToLowerInvariant()) ul' --line-numbers-left-style='$($t.muted.ToLowerInvariant())' --line-numbers-right-style='$($t.muted.ToLowerInvariant())' --line-numbers-minus-style='$($t.danger.ToLowerInvariant())' --line-numbers-plus-style='$($t.success.ToLowerInvariant())' --line-numbers-zero-style='$($t.muted.ToLowerInvariant())'"
         }
@@ -305,9 +308,10 @@ function velm {
         try {
             $env:VELM_DIRECTIVE_FILE = $dfile
             $global:LASTEXITCODE = 0
-            $script:VelmCommandExitCode = 0
+            $global:VelmCommandExitCode = 0
             Invoke-VelmCommand -CommandArgs @($args)
-            if ($script:VelmCommandExitCode -eq 0 -and (Test-Path -LiteralPath $dfile -PathType Leaf)) {
+            $global:LASTEXITCODE = $global:VelmCommandExitCode
+            if ($global:VelmCommandExitCode -eq 0 -and (Test-Path -LiteralPath $dfile -PathType Leaf)) {
                 foreach ($line in Get-Content -LiteralPath $dfile -ErrorAction SilentlyContinue) {
                     $parts = $line -split "`t", 2
                     $kind = $parts[0]
@@ -325,7 +329,9 @@ function velm {
             Remove-Item -LiteralPath $dfile -Force -ErrorAction SilentlyContinue
         }
     } else {
+        $global:VelmCommandExitCode = 0
         Invoke-VelmCommand -CommandArgs @($args)
+        $global:LASTEXITCODE = $global:VelmCommandExitCode
     }
 }
 try {

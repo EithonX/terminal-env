@@ -399,6 +399,7 @@ pub fn run_deps_sync(
     paths: &VelmPaths,
     dry_run: bool,
     quiet: bool,
+    stream_live: bool,
 ) -> Result<DepsSyncReport, String> {
     let source = paths.velm_source();
     let state = paths.velm_state();
@@ -426,6 +427,14 @@ pub fn run_deps_sync(
             }
             if quiet {
                 cmd.stdout(Stdio::null());
+            } else if stream_live {
+                let status = cmd
+                    .status()
+                    .map_err(|e| format!("Failed to run {}: {e}", script.display()))?;
+                if !status.success() {
+                    return Err(format!("{} failed with status {status}", script.display()));
+                }
+                return Ok(());
             } else {
                 // Route child stdout to stderr so stdout stays strictly clean for plain/json!
                 let out = cmd.output().map_err(|e| format!("Failed to run {}: {e}", script.display()))?;
@@ -478,6 +487,11 @@ pub fn run_deps_sync(
         }
         if quiet {
             cmd.stdout(Stdio::null());
+            let status = cmd.status().map_err(|e| e.to_string())?;
+            if !status.success() {
+                return Err(format!("install.ps1 failed with status {status}"));
+            }
+        } else if stream_live {
             let status = cmd.status().map_err(|e| e.to_string())?;
             if !status.success() {
                 return Err(format!("install.ps1 failed with status {status}"));
