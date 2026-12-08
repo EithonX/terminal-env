@@ -6,11 +6,17 @@ use std::process::ExitCode;
 
 use lexopt::prelude::*;
 
+use velm_core::backup::{create_backup, render_backup, BackupFormat};
 use velm_core::context::{render_context, resolve_context, ContextFormat};
+use velm_core::deps::{collect_deps_status, render_deps_status, render_deps_sync, run_deps_sync};
+use velm_core::diff::{collect_diff, render_diff};
+use velm_core::doctor::{render_doctor, run_doctor};
 use velm_core::jsonc;
 use velm_core::keys::{collect_keys, render_keys};
+use velm_core::lifecycle::{run_rollback, run_update, RollbackOpts, UpdateOpts};
 use velm_core::paths::VelmPaths;
 use velm_core::status::{collect_status, render_status};
+use velm_core::tasks::{discover_tasks, execute_task, render_task_list, resolve_task};
 use velm_core::theme::{
     self, apply_theme, atomic_write, audit_theme, list_catalog, load_manifest, render_applied,
     render_audits, render_list, render_status as render_theme_status, resolve_auto_theme_name,
@@ -27,7 +33,14 @@ Usage
 
 Commands
   status      Show workbench overview, theme, and active workspace
+  doctor      Check the environment
+  update      Update managed configuration
+  deps        Inspect or synchronize dependencies
   context     Explain project context and toolchains
+  run         Discover and execute repository tasks
+  diff        Inspect drift in managed configuration files
+  backup      Create a manual backup
+  rollback    Restore a previous managed revision
   theme       Inspect, audit, auto-match, or switch the active color theme
   keys        Show environment-aware daily keybindings
   version     Show installed release and source identity
@@ -37,14 +50,22 @@ Run `velm <command> --help` for details.";
 fn main() -> ExitCode {
     match run() {
         Ok(code) => code,
-        Err(err) => {
-            eprintln!("{err}");
-            ExitCode::from(2)
+        Err((code, msg)) => {
+            if !msg.is_empty() {
+                eprintln!("{msg}");
+            }
+            ExitCode::from(code)
         }
     }
 }
 
-fn run() -> Result<ExitCode, String> {
+type CmdResult = Result<ExitCode, (u8, String)>;
+
+fn usage_err(msg: impl Into<String>) -> (u8, String) {
+    (2, msg.into())
+}
+
+fn run() -> CmdResult {
     let mut raw_args: Vec<String> = env::args().skip(1).collect();
     if raw_args.is_empty() {
         println!("{ROOT_HELP}");
@@ -58,19 +79,26 @@ fn run() -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         "-V" | "--version" => {
-            let paths = VelmPaths::resolve().map_err(|e| e.to_string())?;
+            let paths = VelmPaths::resolve().map_err(|e| usage_err(e.to_string()))?;
             println!("{}", format_compact(&paths));
             Ok(ExitCode::SUCCESS)
         }
-        "context" => cmd_context(raw_args),
-        "theme" => cmd_theme(raw_args),
-        "version" => cmd_version(raw_args),
-        "keys" => cmd_keys(raw_args),
         "status" => cmd_status(raw_args),
+        "doctor" => cmd_doctor(raw_args),
+        "deps" => cmd_deps(raw_args),
+        "context" => cmd_context(raw_args),
+        "run" => cmd_run(raw_args),
+        "diff" => cmd_diff(raw_args),
+        "backup" => cmd_backup(raw_args),
+        "update" => cmd_update(raw_args),
+        "rollback" => cmd_rollback(raw_args),
+        "theme" => cmd_theme(raw_args),
+        "keys" => cmd_keys(raw_args),
+        "version" => cmd_version(raw_args),
         "wt" => cmd_wt(raw_args),
-        other => Err(format!(
+        other => Err(usage_err(format!(
             "Unknown command: {other}\nRun 'velm --help' for usage."
-        )),
+        ))),
     }
 }
 
@@ -81,13 +109,13 @@ struct StandardOpts {
     help: bool,
 }
 
-fn parse_standard_opts(args: Vec<String>) -> Result<StandardOpts, String> {
+fn parse_standard_opts(args: Vec<String>) -> Result<StandardOpts, (u8, String)> {
     let mut format = OutputFormat::Human;
     let mut color = ColorMode::Auto;
     let mut quiet = false;
     let mut parser = lexopt::Parser::from_args(args);
 
-    while let Some(arg) = parser.next().map_err(|e| e.to_string())? {
+    while let Some(arg) = parser.next().map_err(|e| usage_err(e.to_string()))? {
         match arg {
             Short('h') | Long("help") => {
                 return Ok(StandardOpts {
@@ -101,16 +129,16 @@ fn parse_standard_opts(args: Vec<String>) -> Result<StandardOpts, String> {
             Long("format") => {
                 let val = parser
                     .value()
-                    .map_err(|_| "Missing value for --format.".to_string())?;
-                format = OutputFormat::parse(&val.to_string_lossy())?;
+                    .map_err(|_| usage_err("Missing value for --format."))?;
+                format = OutputFormat::parse(&val.to_string_lossy()).map_err(usage_err)?;
             }
             Long("color") => {
                 let val = parser
                     .value()
-                    .map_err(|_| "Missing value for --color.".to_string())?;
-                color = ColorMode::parse(&val.to_string_lossy())?;
+                    .map_err(|_| usage_err("Missing value for --color."))?;
+                color = ColorMode::parse(&val.to_string_lossy()).map_err(usage_err)?;
             }
-            other => return Err(format!("Unknown option: {}", other.unexpected())),
+            other => return Err(usage_err(format!("Unknown option: {}", other.unexpected()))),
         }
     }
 
@@ -122,13 +150,482 @@ fn parse_standard_opts(args: Vec<String>) -> Result<StandardOpts, String> {
     })
 }
 
-fn cmd_context(args: Vec<String>) -> Result<ExitCode, String> {
+fn cmd_doctor(args: Vec<String>) -> CmdResult {
+    let mut quick = false;
+    let mut verbose = false;
+    let mut quiet = false;
+    let mut format = OutputFormat::Human;
+    let mut color = ColorMode::Auto;
+    let mut parser = lexopt::Parser::from_args(args);
+
+    while let Some(arg) = parser.next().map_err(|e| usage_err(e.to_string()))? {
+        match arg {
+            Short('h') | Long("help") => {
+                println!(
+                    "Usage: velm doctor [options]\n       velm-doctor [options]\n\n\
+Options:\n  --quick                 Skip slower checks.\n  --format human|plain|json\n  \
+--color auto|always|never\n  --verbose               Show every successful check in human output.\n  \
+--quiet                 Print nothing; use the exit status only.\n  -h, --help              Show this help."
+                );
+                return Ok(ExitCode::SUCCESS);
+            }
+            Long("quick") => quick = true,
+            Long("verbose") => verbose = true,
+            Long("quiet") => quiet = true,
+            Long("format") => {
+                let val = parser
+                    .value()
+                    .map_err(|_| usage_err("Missing value for --format."))?;
+                format = OutputFormat::parse(&val.to_string_lossy()).map_err(usage_err)?;
+            }
+            Long("color") => {
+                let val = parser
+                    .value()
+                    .map_err(|_| usage_err("Missing value for --color."))?;
+                color = ColorMode::parse(&val.to_string_lossy()).map_err(usage_err)?;
+            }
+            other => return Err(usage_err(format!("Unknown option: {}", other.unexpected()))),
+        }
+    }
+
+    let paths = VelmPaths::resolve().map_err(|e| usage_err(e.to_string()))?;
+    let report = run_doctor(&paths, quick);
+    if !quiet {
+        let mut stdout = io::stdout().lock();
+        render_doctor(&report, format, color, verbose, &paths, &mut stdout)
+            .map_err(|e| (1, e.to_string()))?;
+    }
+    if report.summary.failure > 0 {
+        Ok(ExitCode::from(1))
+    } else {
+        Ok(ExitCode::SUCCESS)
+    }
+}
+
+fn cmd_deps(args: Vec<String>) -> CmdResult {
+    let mut action: Option<String> = None;
+    let mut dry_run = false;
+    let mut verbose = false;
+    let mut quiet = false;
+    let mut format = OutputFormat::Human;
+    let mut color = ColorMode::Auto;
+    let mut parser = lexopt::Parser::from_args(args);
+
+    while let Some(arg) = parser.next().map_err(|e| usage_err(e.to_string()))? {
+        match arg {
+            Short('h') | Long("help") => {
+                println!(
+                    "Usage: velm deps [status|sync] [options]\n       velm-deps [status|sync] [options]\n\n\
+Actions:\n  status                   Compare managed dependencies with versions.env.\n  \
+sync                     Reconcile dependencies without updating repo source.\n\n\
+Options:\n  --dry-run                Show sync work without changing dependencies.\n  \
+--format human|plain|json\n  --color auto|always|never\n  \
+--verbose                Show matching dependencies in human status output.\n  \
+--quiet                  Print no result output.\n  -h, --help               Show this help."
+                );
+                return Ok(ExitCode::SUCCESS);
+            }
+            Long("dry-run") => dry_run = true,
+            Long("verbose") => verbose = true,
+            Long("quiet") => quiet = true,
+            Long("format") => {
+                let val = parser
+                    .value()
+                    .map_err(|_| usage_err("Missing value for --format."))?;
+                format = OutputFormat::parse(&val.to_string_lossy()).map_err(usage_err)?;
+            }
+            Long("color") => {
+                let val = parser
+                    .value()
+                    .map_err(|_| usage_err("Missing value for --color."))?;
+                color = ColorMode::parse(&val.to_string_lossy()).map_err(usage_err)?;
+            }
+            Value(v) => {
+                let s = v.to_string_lossy().into_owned();
+                if s == "help" {
+                    return cmd_deps(vec!["--help".to_string()]);
+                }
+                let normalized = match s.as_str() {
+                    "status" | "check" => "status",
+                    "sync" => "sync",
+                    other => return Err(usage_err(format!("Unexpected argument: {other}"))),
+                };
+                if action.is_some() {
+                    return Err(usage_err(format!("Unexpected argument: {s}")));
+                }
+                action = Some(normalized.to_string());
+            }
+            other => return Err(usage_err(format!("Unknown option: {}", other.unexpected()))),
+        }
+    }
+
+    let chosen = action.as_deref().unwrap_or("status");
+    if dry_run && chosen != "sync" {
+        return Err(usage_err("--dry-run is only valid with sync."));
+    }
+
+    let paths = VelmPaths::resolve().map_err(|e| usage_err(e.to_string()))?;
+    if chosen == "status" {
+        let report = collect_deps_status(&paths).map_err(usage_err)?;
+        if !quiet {
+            let mut stdout = io::stdout().lock();
+            render_deps_status(&report, format, color, verbose, &paths, &mut stdout)
+                .map_err(|e| (1, e.to_string()))?;
+        }
+        if report.summary.mismatch > 0 || report.summary.pending {
+            Ok(ExitCode::from(1))
+        } else {
+            Ok(ExitCode::SUCCESS)
+        }
+    } else {
+        let report = run_deps_sync(&paths, dry_run, quiet).map_err(|e| (1, e))?;
+        if !quiet {
+            let mut stdout = io::stdout().lock();
+            render_deps_sync(&report, format, color, &paths, &mut stdout)
+                .map_err(|e| (1, e.to_string()))?;
+        }
+        Ok(ExitCode::SUCCESS)
+    }
+}
+
+fn cmd_backup(args: Vec<String>) -> CmdResult {
+    let mut with_history = false;
+    let mut format = BackupFormat::Path;
+    let mut color = ColorMode::Auto;
+    let mut quiet = false;
+    let mut parser = lexopt::Parser::from_args(args);
+
+    while let Some(arg) = parser.next().map_err(|e| usage_err(e.to_string()))? {
+        match arg {
+            Short('h') | Long("help") => {
+                println!(
+                    "Usage: velm backup [options]\n       velm-backup [options]\n\n\
+Options:\n  --with-history          Include managed shell/history data.\n  \
+--format human|plain|json\n  --color auto|always|never\n  \
+--quiet                 Print no result output.\n  -h, --help              Show this help.\n\n\
+Without --format, stdout remains the created archive path for compatibility."
+                );
+                return Ok(ExitCode::SUCCESS);
+            }
+            Long("with-history") => with_history = true,
+            Long("quiet") => quiet = true,
+            Long("format") => {
+                let val = parser
+                    .value()
+                    .map_err(|_| usage_err("Missing value for --format."))?;
+                format = BackupFormat::parse(&val.to_string_lossy()).map_err(usage_err)?;
+            }
+            Long("color") => {
+                let val = parser
+                    .value()
+                    .map_err(|_| usage_err("Missing value for --color."))?;
+                color = ColorMode::parse(&val.to_string_lossy()).map_err(usage_err)?;
+            }
+            other => return Err(usage_err(format!("Unknown option: {}", other.unexpected()))),
+        }
+    }
+
+    let paths = VelmPaths::resolve().map_err(|e| usage_err(e.to_string()))?;
+    let report = create_backup(&paths, with_history)?;
+    if !quiet {
+        let mut stdout = io::stdout().lock();
+        render_backup(&report, format, color, &paths, &mut stdout)
+            .map_err(|e| (1, e.to_string()))?;
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn cmd_update(args: Vec<String>) -> CmdResult {
+    let mut opts = UpdateOpts {
+        check_only: false,
+        remote: None,
+        branch: None,
+        format: OutputFormat::Human,
+        color: ColorMode::Auto,
+        quiet: false,
+    };
+    let mut parser = lexopt::Parser::from_args(args);
+
+    while let Some(arg) = parser.next().map_err(|e| usage_err(e.to_string()))? {
+        match arg {
+            Short('h') | Long("help") => {
+                println!(
+                    "Usage: velm update [options]\n       velm-update [options]\n\n\
+Options:\n  --check                 Check for a source update without applying it.\n  \
+--remote NAME           Use a specific configured Git remote.\n  \
+--branch NAME           Use a specific branch.\n  --format human|plain|json\n  \
+--color auto|always|never\n  --quiet                 Print no result output.\n  \
+-h, --help              Show this help."
+                );
+                return Ok(ExitCode::SUCCESS);
+            }
+            Long("check") => opts.check_only = true,
+            Long("quiet") => opts.quiet = true,
+            Long("remote") => {
+                let val = parser
+                    .value()
+                    .map_err(|_| usage_err("Missing value for --remote."))?;
+                opts.remote = Some(val.to_string_lossy().into_owned());
+            }
+            Long("branch") => {
+                let val = parser
+                    .value()
+                    .map_err(|_| usage_err("Missing value for --branch."))?;
+                opts.branch = Some(val.to_string_lossy().into_owned());
+            }
+            Long("format") => {
+                let val = parser
+                    .value()
+                    .map_err(|_| usage_err("Missing value for --format."))?;
+                opts.format = OutputFormat::parse(&val.to_string_lossy()).map_err(usage_err)?;
+            }
+            Long("color") => {
+                let val = parser
+                    .value()
+                    .map_err(|_| usage_err("Missing value for --color."))?;
+                opts.color = ColorMode::parse(&val.to_string_lossy()).map_err(usage_err)?;
+            }
+            other => return Err(usage_err(format!("Unknown option: {}", other.unexpected()))),
+        }
+    }
+
+    let paths = VelmPaths::resolve().map_err(|e| usage_err(e.to_string()))?;
+    let mut stdout = io::stdout().lock();
+    run_update(&paths, &opts, &mut stdout)?;
+    Ok(ExitCode::SUCCESS)
+}
+
+fn cmd_rollback(args: Vec<String>) -> CmdResult {
+    let mut opts = RollbackOpts {
+        yes: false,
+        dry_run: false,
+        format: OutputFormat::Human,
+        color: ColorMode::Auto,
+        quiet: false,
+    };
+    let mut parser = lexopt::Parser::from_args(args);
+
+    while let Some(arg) = parser.next().map_err(|e| usage_err(e.to_string()))? {
+        match arg {
+            Short('h') | Long("help") => {
+                println!(
+                    "Usage: velm rollback [options]\n       velm-rollback [options]\n\n\
+Options:\n  --yes                    Skip interactive confirmation.\n  \
+--dry-run                Show the rollback target without changing anything.\n  \
+--format human|plain|json\n  --color auto|always|never\n  \
+--quiet                  Print no result output; requires --yes to apply.\n  \
+-h, --help               Show this help."
+                );
+                return Ok(ExitCode::SUCCESS);
+            }
+            Long("yes") => opts.yes = true,
+            Long("dry-run") => opts.dry_run = true,
+            Long("quiet") => opts.quiet = true,
+            Long("format") => {
+                let val = parser
+                    .value()
+                    .map_err(|_| usage_err("Missing value for --format."))?;
+                opts.format = OutputFormat::parse(&val.to_string_lossy()).map_err(usage_err)?;
+            }
+            Long("color") => {
+                let val = parser
+                    .value()
+                    .map_err(|_| usage_err("Missing value for --color."))?;
+                opts.color = ColorMode::parse(&val.to_string_lossy()).map_err(usage_err)?;
+            }
+            other => return Err(usage_err(format!("Unknown option: {}", other.unexpected()))),
+        }
+    }
+
+    let paths = VelmPaths::resolve().map_err(|e| usage_err(e.to_string()))?;
+    let mut stdout = io::stdout().lock();
+    run_rollback(&paths, &opts, &mut stdout)?;
+    Ok(ExitCode::SUCCESS)
+}
+
+fn cmd_run(args: Vec<String>) -> CmdResult {
+    // Split on `--` so extra arguments pass cleanly to the underlying task.
+    let mut pre_args: Vec<String> = Vec::new();
+    let mut extra_args: Vec<String> = Vec::new();
+    let mut seen_sep = false;
+    for a in args {
+        if !seen_sep && a == "--" {
+            seen_sep = true;
+            continue;
+        }
+        if seen_sep {
+            extra_args.push(a);
+        } else {
+            pre_args.push(a);
+        }
+    }
+
+    let mut list_only = false;
+    let mut dry_run = false;
+    let mut quiet = false;
+    let mut format = OutputFormat::Human;
+    let mut color = ColorMode::Auto;
+    let mut cwd: Option<PathBuf> = None;
+    let mut task_selector: Option<String> = None;
+    let mut parser = lexopt::Parser::from_args(pre_args);
+
+    while let Some(arg) = parser.next().map_err(|e| usage_err(e.to_string()))? {
+        match arg {
+            Short('h') | Long("help") => {
+                println!(
+                    "Usage: velm run [task] [options] [-- <task args...>]\n\n\
+Discovers repository tasks from package.json, Makefile, justfile, Cargo.toml, mise.toml, and pyproject.toml.\n\n\
+Options:\n  --list                  List discovered tasks without executing.\n  \
+--dry-run               Show the resolved command without running it.\n  \
+--cwd PATH              Inspect/run tasks from PATH.\n  --format human|plain|json\n  \
+--color auto|always|never\n  --quiet                 Suppress command echo banner.\n  \
+-h, --help              Show this help."
+                );
+                return Ok(ExitCode::SUCCESS);
+            }
+            Long("list") | Short('l') => list_only = true,
+            Long("dry-run") => dry_run = true,
+            Long("quiet") => quiet = true,
+            Long("cwd") => {
+                let val = parser
+                    .value()
+                    .map_err(|_| usage_err("Missing value for --cwd."))?;
+                cwd = Some(PathBuf::from(val));
+            }
+            Long("format") => {
+                let val = parser
+                    .value()
+                    .map_err(|_| usage_err("Missing value for --format."))?;
+                format = OutputFormat::parse(&val.to_string_lossy()).map_err(usage_err)?;
+            }
+            Long("color") => {
+                let val = parser
+                    .value()
+                    .map_err(|_| usage_err("Missing value for --color."))?;
+                color = ColorMode::parse(&val.to_string_lossy()).map_err(usage_err)?;
+            }
+            Value(v) => {
+                let s = v.to_string_lossy().into_owned();
+                if task_selector.is_none() {
+                    task_selector = Some(s);
+                } else {
+                    extra_args.push(s);
+                }
+            }
+            other => return Err(usage_err(format!("Unknown option: {}", other.unexpected()))),
+        }
+    }
+
+    let paths = VelmPaths::resolve().map_err(|e| usage_err(e.to_string()))?;
+    let target_cwd = match cwd {
+        Some(p) => p,
+        None => env::current_dir().map_err(|e| usage_err(format!("Cannot read cwd: {e}")))?,
+    };
+    let report = discover_tasks(&target_cwd).map_err(usage_err)?;
+
+    if list_only || task_selector.is_none() {
+        if !quiet {
+            let mut stdout = io::stdout().lock();
+            render_task_list(&report, format, color, &paths, &mut stdout)
+                .map_err(|e| (1, e.to_string()))?;
+        }
+        return Ok(ExitCode::SUCCESS);
+    }
+
+    let selector = task_selector.as_deref().unwrap_or("");
+    let task = resolve_task(&report.tasks, selector).map_err(usage_err)?;
+    if dry_run {
+        if !quiet {
+            match format {
+                OutputFormat::Json => {
+                    let s = serde_json::to_string(task).map_err(|e| (1, e.to_string()))?;
+                    println!("{s}");
+                }
+                OutputFormat::Plain => {
+                    println!(
+                        "run\tdry-run\t{}\t{}\t{}\t{}",
+                        task.source, task.name, task.command, task.dir
+                    );
+                }
+                OutputFormat::Human => {
+                    let r = velm_core::ui::Renderer::new(OutputFormat::Human, color, &paths);
+                    let mut stdout = io::stdout().lock();
+                    let _ = r.title(&mut stdout, "run");
+                    let _ = r.row(&mut stdout, "Task", &format!("{}:{}", task.source, task.name), velm_core::ui::Tone::Accent);
+                    let _ = r.row(&mut stdout, "Command", &task.command, velm_core::ui::Tone::Text);
+                    let _ = r.row(&mut stdout, "Directory", &task.dir, velm_core::ui::Tone::Muted);
+                }
+            }
+        }
+        return Ok(ExitCode::SUCCESS);
+    }
+
+    let code = execute_task(task, &extra_args, quiet).map_err(|e| (1, e))?;
+    Ok(ExitCode::from(code as u8))
+}
+
+fn cmd_diff(args: Vec<String>) -> CmdResult {
+    let mut show_all = false;
+    let mut stat_only = false;
+    let mut quiet = false;
+    let mut format = OutputFormat::Human;
+    let mut color = ColorMode::Auto;
+    let mut parser = lexopt::Parser::from_args(args);
+
+    while let Some(arg) = parser.next().map_err(|e| usage_err(e.to_string()))? {
+        match arg {
+            Short('h') | Long("help") => {
+                println!(
+                    "Usage: velm diff [options]\n\n\
+Inspects managed static files in HOME against the installed velm source.\n\
+Theme-generated surfaces and local.* overrides are excluded.\n\n\
+Options:\n  --stat                  Show file-level summary without line diffs.\n  \
+--all                   Include clean files in output.\n  --format human|plain|json\n  \
+--color auto|always|never\n  --quiet                 Print nothing; exit 1 if drift exists.\n  \
+-h, --help              Show this help."
+                );
+                return Ok(ExitCode::SUCCESS);
+            }
+            Long("all") => show_all = true,
+            Long("stat") => stat_only = true,
+            Long("quiet") => quiet = true,
+            Long("format") => {
+                let val = parser
+                    .value()
+                    .map_err(|_| usage_err("Missing value for --format."))?;
+                format = OutputFormat::parse(&val.to_string_lossy()).map_err(usage_err)?;
+            }
+            Long("color") => {
+                let val = parser
+                    .value()
+                    .map_err(|_| usage_err("Missing value for --color."))?;
+                color = ColorMode::parse(&val.to_string_lossy()).map_err(usage_err)?;
+            }
+            other => return Err(usage_err(format!("Unknown option: {}", other.unexpected()))),
+        }
+    }
+
+    let paths = VelmPaths::resolve().map_err(|e| usage_err(e.to_string()))?;
+    let report = collect_diff(&paths, !stat_only).map_err(usage_err)?;
+    if !quiet {
+        let mut stdout = io::stdout().lock();
+        render_diff(&report, format, color, show_all, stat_only, &paths, &mut stdout)
+            .map_err(|e| (1, e.to_string()))?;
+    }
+    if report.summary.modified > 0 || report.summary.missing > 0 {
+        Ok(ExitCode::from(1))
+    } else {
+        Ok(ExitCode::SUCCESS)
+    }
+}
+
+fn cmd_context(args: Vec<String>) -> CmdResult {
     let mut format = ContextFormat::Human;
     let mut color = ColorMode::Auto;
     let mut cwd: Option<PathBuf> = None;
     let mut parser = lexopt::Parser::from_args(args);
 
-    while let Some(arg) = parser.next().map_err(|e| e.to_string())? {
+    while let Some(arg) = parser.next().map_err(|e| usage_err(e.to_string()))? {
         match arg {
             Short('h') | Long("help") => {
                 println!(
@@ -141,29 +638,29 @@ Options:\n  --cwd PATH               Resolve context for PATH instead of the cur
             Long("format") => {
                 let val = parser
                     .value()
-                    .map_err(|_| "Missing value for --format".to_string())?;
-                format = ContextFormat::parse(&val.to_string_lossy())?;
+                    .map_err(|_| usage_err("Missing value for --format"))?;
+                format = ContextFormat::parse(&val.to_string_lossy()).map_err(usage_err)?;
             }
             Long("color") => {
                 let val = parser
                     .value()
-                    .map_err(|_| "Missing value for --color".to_string())?;
-                color = ColorMode::parse(&val.to_string_lossy())?;
+                    .map_err(|_| usage_err("Missing value for --color"))?;
+                color = ColorMode::parse(&val.to_string_lossy()).map_err(usage_err)?;
             }
             Long("cwd") => {
                 let val = parser
                     .value()
-                    .map_err(|_| "Missing value for --cwd".to_string())?;
+                    .map_err(|_| usage_err("Missing value for --cwd"))?;
                 cwd = Some(PathBuf::from(val));
             }
             Long("prompt-record") => format = ContextFormat::PromptRecord,
-            other => return Err(format!("Unknown option: {}", other.unexpected())),
+            other => return Err(usage_err(format!("Unknown option: {}", other.unexpected()))),
         }
     }
 
     let target_cwd = match cwd {
         Some(p) => p,
-        None => env::current_dir().map_err(|e| format!("Cannot read current directory: {e}"))?,
+        None => env::current_dir().map_err(|e| usage_err(format!("Cannot read cwd: {e}")))?,
     };
     let paths = VelmPaths::resolve().unwrap_or_else(|_| VelmPaths {
         home: PathBuf::new(),
@@ -172,20 +669,21 @@ Options:\n  --cwd PATH               Resolve context for PATH instead of the cur
         data_root: PathBuf::new(),
         state_root: PathBuf::new(),
     });
-    let report = resolve_context(&target_cwd, format == ContextFormat::PromptRecord)?;
+    let report = resolve_context(&target_cwd, format == ContextFormat::PromptRecord)
+        .map_err(usage_err)?;
     let mut stdout = io::stdout().lock();
-    render_context(&report, format, color, &paths, &mut stdout).map_err(|e| e.to_string())?;
+    render_context(&report, format, color, &paths, &mut stdout).map_err(|e| (1, e.to_string()))?;
     Ok(ExitCode::SUCCESS)
 }
 
-fn cmd_theme(args: Vec<String>) -> Result<ExitCode, String> {
+fn cmd_theme(args: Vec<String>) -> CmdResult {
     let mut format = OutputFormat::Human;
     let mut color = ColorMode::Auto;
     let mut quiet = false;
     let mut positionals: Vec<String> = Vec::new();
     let mut parser = lexopt::Parser::from_args(args);
 
-    while let Some(arg) = parser.next().map_err(|e| e.to_string())? {
+    while let Some(arg) = parser.next().map_err(|e| usage_err(e.to_string()))? {
         match arg {
             Short('h') | Long("help") => {
                 println!(
@@ -205,84 +703,85 @@ Options:\n  --format human|plain|json\n  --color auto|always|never\n  \
             Long("format") => {
                 let val = parser
                     .value()
-                    .map_err(|_| "Missing value for --format.".to_string())?;
-                format = OutputFormat::parse(&val.to_string_lossy())?;
+                    .map_err(|_| usage_err("Missing value for --format."))?;
+                format = OutputFormat::parse(&val.to_string_lossy()).map_err(usage_err)?;
             }
             Long("color") => {
                 let val = parser
                     .value()
-                    .map_err(|_| "Missing value for --color.".to_string())?;
-                color = ColorMode::parse(&val.to_string_lossy())?;
+                    .map_err(|_| usage_err("Missing value for --color."))?;
+                color = ColorMode::parse(&val.to_string_lossy()).map_err(usage_err)?;
             }
             Value(v) => positionals.push(v.to_string_lossy().into_owned()),
-            other => return Err(format!("Unknown option: {}", other.unexpected())),
+            other => return Err(usage_err(format!("Unknown option: {}", other.unexpected()))),
         }
     }
 
-    let paths = VelmPaths::resolve().map_err(|e| e.to_string())?;
+    let paths = VelmPaths::resolve().map_err(|e| usage_err(e.to_string()))?;
 
     match positionals.first().map(String::as_str) {
         None | Some("status") => {
             if positionals.len() > 1 {
-                return Err(format!("Unexpected argument: {}", positionals[1]));
+                return Err(usage_err(format!("Unexpected argument: {}", positionals[1])));
             }
             if !quiet {
                 render_theme_status(&paths, format, color, &mut io::stdout().lock())
-                    .map_err(|e| e.to_string())?;
+                    .map_err(|e| (1, e.to_string()))?;
             }
             Ok(ExitCode::SUCCESS)
         }
         Some("list") => {
             if positionals.len() > 1 {
-                return Err(format!("Unexpected argument: {}", positionals[1]));
+                return Err(usage_err(format!("Unexpected argument: {}", positionals[1])));
             }
             if !quiet {
-                render_list(&paths, format, color, &mut io::stdout().lock()).map_err(|e| e.to_string())?;
+                render_list(&paths, format, color, &mut io::stdout().lock())
+                    .map_err(|e| (1, e.to_string()))?;
             }
             Ok(ExitCode::SUCCESS)
         }
         Some("auto") => {
             if positionals.len() > 1 {
-                return Err(format!("Unexpected argument: {}", positionals[1]));
+                return Err(usage_err(format!("Unexpected argument: {}", positionals[1])));
             }
             let (target, _os_appearance) = resolve_auto_theme_name(&paths);
             let emit_osc = !quiet && format == OutputFormat::Human;
-            let res = apply_theme(&paths, &target, emit_osc)?;
+            let res = apply_theme(&paths, &target, emit_osc).map_err(usage_err)?;
             if !quiet {
                 render_applied(&res, format, color, &paths, &mut io::stdout().lock())
-                    .map_err(|e| e.to_string())?;
+                    .map_err(|e| (1, e.to_string()))?;
             }
             Ok(ExitCode::SUCCESS)
         }
         Some("check") => {
             if positionals.len() > 2 {
-                return Err(format!("Unexpected argument: {}", positionals[2]));
+                return Err(usage_err(format!("Unexpected argument: {}", positionals[2])));
             }
             let mut audits = Vec::new();
             if let Some(target) = positionals.get(1) {
                 let target_path = PathBuf::from(target);
                 let manifest = if target_path.is_file() {
-                    load_manifest(&target_path)?
+                    load_manifest(&target_path).map_err(usage_err)?
                 } else {
                     if !theme::is_valid_theme_name(target) {
-                        return Err(format!("Invalid theme name: {target}"));
+                        return Err(usage_err(format!("Invalid theme name: {target}")));
                     }
                     let Some((f, _)) = resolve_theme_file(&paths, target) else {
-                        return Err(format!("Unknown theme: {target}"));
+                        return Err(usage_err(format!("Unknown theme: {target}")));
                     };
-                    load_manifest(&f)?
+                    load_manifest(&f).map_err(usage_err)?
                 };
                 audits.push(audit_theme(&manifest));
             } else {
                 for entry in list_catalog(&paths) {
-                    let m = load_manifest(&entry.path)?;
+                    let m = load_manifest(&entry.path).map_err(usage_err)?;
                     audits.push(audit_theme(&m));
                 }
             }
             let failed = audits.iter().any(|a| !a.ok);
             if !quiet {
                 render_audits(&audits, format, color, &paths, &mut io::stdout().lock())
-                    .map_err(|e| e.to_string())?;
+                    .map_err(|e| (1, e.to_string()))?;
             }
             if failed {
                 Ok(ExitCode::from(1))
@@ -292,41 +791,41 @@ Options:\n  --format human|plain|json\n  --color auto|always|never\n  \
         }
         Some("set") => {
             let Some(target) = positionals.get(1) else {
-                return Err("Missing theme name for set.".to_string());
+                return Err(usage_err("Missing theme name for set."));
             };
             if positionals.len() > 2 {
-                return Err(format!("Unexpected argument: {}", positionals[2]));
+                return Err(usage_err(format!("Unexpected argument: {}", positionals[2])));
             }
             let emit_osc = !quiet && format == OutputFormat::Human;
-            let res = apply_theme(&paths, target, emit_osc)?;
+            let res = apply_theme(&paths, target, emit_osc).map_err(usage_err)?;
             if !quiet {
                 render_applied(&res, format, color, &paths, &mut io::stdout().lock())
-                    .map_err(|e| e.to_string())?;
+                    .map_err(|e| (1, e.to_string()))?;
             }
             Ok(ExitCode::SUCCESS)
         }
         Some(target) => {
             if positionals.len() > 1 {
-                return Err(format!("Unexpected argument: {}", positionals[1]));
+                return Err(usage_err(format!("Unexpected argument: {}", positionals[1])));
             }
             let emit_osc = !quiet && format == OutputFormat::Human;
-            let res = apply_theme(&paths, target, emit_osc)?;
+            let res = apply_theme(&paths, target, emit_osc).map_err(usage_err)?;
             if !quiet {
                 render_applied(&res, format, color, &paths, &mut io::stdout().lock())
-                    .map_err(|e| e.to_string())?;
+                    .map_err(|e| (1, e.to_string()))?;
             }
             Ok(ExitCode::SUCCESS)
         }
     }
 }
 
-fn cmd_wt(args: Vec<String>) -> Result<ExitCode, String> {
+fn cmd_wt(args: Vec<String>) -> CmdResult {
     let mut parser = lexopt::Parser::from_args(args);
     let mut sub: Option<String> = None;
     let mut guid: Option<String> = None;
     let mut settings: Option<PathBuf> = None;
 
-    while let Some(arg) = parser.next().map_err(|e| e.to_string())? {
+    while let Some(arg) = parser.next().map_err(|e| usage_err(e.to_string()))? {
         match arg {
             Short('h') | Long("help") => {
                 println!(
@@ -338,7 +837,7 @@ Patches Windows Terminal settings.json while preserving JSONC comments."
             Long("settings") => {
                 let val = parser
                     .value()
-                    .map_err(|_| "Missing value for --settings.".to_string())?;
+                    .map_err(|_| usage_err("Missing value for --settings."))?;
                 settings = Some(PathBuf::from(val));
             }
             Value(v) => {
@@ -348,26 +847,28 @@ Patches Windows Terminal settings.json while preserving JSONC comments."
                 } else if guid.is_none() {
                     guid = Some(s);
                 } else {
-                    return Err(format!("Unexpected argument: {s}"));
+                    return Err(usage_err(format!("Unexpected argument: {s}")));
                 }
             }
-            other => return Err(format!("Unknown option: {}", other.unexpected())),
+            other => return Err(usage_err(format!("Unknown option: {}", other.unexpected()))),
         }
     }
 
     if sub.as_deref() != Some("set-default") {
-        return Err("Usage: velm wt set-default <guid> --settings <path>".to_string());
+        return Err(usage_err(
+            "Usage: velm wt set-default <guid> --settings <path>",
+        ));
     }
-    let guid = guid.ok_or_else(|| "Missing profile GUID.".to_string())?;
-    let settings = settings.ok_or_else(|| "Missing --settings path.".to_string())?;
+    let guid = guid.ok_or_else(|| usage_err("Missing profile GUID."))?;
+    let settings = settings.ok_or_else(|| usage_err("Missing --settings path."))?;
     let raw = fs::read_to_string(&settings)
-        .map_err(|e| format!("Could not read {}: {e}", settings.display()))?;
-    let patched = jsonc::set_default_profile(&raw, &guid)?;
-    atomic_write(&settings, &patched).map_err(|e| e.to_string())?;
+        .map_err(|e| usage_err(format!("Could not read {}: {e}", settings.display())))?;
+    let patched = jsonc::set_default_profile(&raw, &guid).map_err(usage_err)?;
+    atomic_write(&settings, &patched).map_err(|e| (1, e.to_string()))?;
     Ok(ExitCode::SUCCESS)
 }
 
-fn cmd_version(args: Vec<String>) -> Result<ExitCode, String> {
+fn cmd_version(args: Vec<String>) -> CmdResult {
     let opts = parse_standard_opts(args)?;
     if opts.help {
         println!(
@@ -380,15 +881,15 @@ fn cmd_version(args: Vec<String>) -> Result<ExitCode, String> {
     if opts.quiet {
         return Ok(ExitCode::SUCCESS);
     }
-    let paths = VelmPaths::resolve().map_err(|e| e.to_string())?;
+    let paths = VelmPaths::resolve().map_err(|e| usage_err(e.to_string()))?;
     let report = collect_version(&paths);
     let mut stdout = io::stdout().lock();
     render_version(&report, opts.format, opts.color, &paths, &mut stdout)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| (1, e.to_string()))?;
     Ok(ExitCode::SUCCESS)
 }
 
-fn cmd_keys(args: Vec<String>) -> Result<ExitCode, String> {
+fn cmd_keys(args: Vec<String>) -> CmdResult {
     let opts = parse_standard_opts(args)?;
     if opts.help {
         println!(
@@ -401,22 +902,22 @@ fn cmd_keys(args: Vec<String>) -> Result<ExitCode, String> {
     if opts.quiet {
         return Ok(ExitCode::SUCCESS);
     }
-    let paths = VelmPaths::resolve().map_err(|e| e.to_string())?;
+    let paths = VelmPaths::resolve().map_err(|e| usage_err(e.to_string()))?;
     let entries = collect_keys();
     let mut stdout = io::stdout().lock();
     render_keys(&entries, opts.format, opts.color, &paths, &mut stdout)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| (1, e.to_string()))?;
     Ok(ExitCode::SUCCESS)
 }
 
-fn cmd_status(args: Vec<String>) -> Result<ExitCode, String> {
+fn cmd_status(args: Vec<String>) -> CmdResult {
     let mut format = OutputFormat::Human;
     let mut color = ColorMode::Auto;
     let mut quiet = false;
     let mut cwd: Option<PathBuf> = None;
     let mut parser = lexopt::Parser::from_args(args);
 
-    while let Some(arg) = parser.next().map_err(|e| e.to_string())? {
+    while let Some(arg) = parser.next().map_err(|e| usage_err(e.to_string()))? {
         match arg {
             Short('h') | Long("help") => {
                 println!(
@@ -430,35 +931,35 @@ Inspect workspace context for PATH.\n  --format human|plain|json\n  --color auto
             Long("format") => {
                 let val = parser
                     .value()
-                    .map_err(|_| "Missing value for --format.".to_string())?;
-                format = OutputFormat::parse(&val.to_string_lossy())?;
+                    .map_err(|_| usage_err("Missing value for --format."))?;
+                format = OutputFormat::parse(&val.to_string_lossy()).map_err(usage_err)?;
             }
             Long("color") => {
                 let val = parser
                     .value()
-                    .map_err(|_| "Missing value for --color.".to_string())?;
-                color = ColorMode::parse(&val.to_string_lossy())?;
+                    .map_err(|_| usage_err("Missing value for --color."))?;
+                color = ColorMode::parse(&val.to_string_lossy()).map_err(usage_err)?;
             }
             Long("cwd") => {
                 let val = parser
                     .value()
-                    .map_err(|_| "Missing value for --cwd.".to_string())?;
+                    .map_err(|_| usage_err("Missing value for --cwd."))?;
                 cwd = Some(PathBuf::from(val));
             }
-            other => return Err(format!("Unknown option: {}", other.unexpected())),
+            other => return Err(usage_err(format!("Unknown option: {}", other.unexpected()))),
         }
     }
 
     if quiet {
         return Ok(ExitCode::SUCCESS);
     }
-    let paths = VelmPaths::resolve().map_err(|e| e.to_string())?;
+    let paths = VelmPaths::resolve().map_err(|e| usage_err(e.to_string()))?;
     let target_cwd = match cwd {
         Some(p) => p,
-        None => env::current_dir().map_err(|e| format!("Cannot read current directory: {e}"))?,
+        None => env::current_dir().map_err(|e| usage_err(format!("Cannot read cwd: {e}")))?,
     };
     let report = collect_status(&paths, &target_cwd);
     let mut stdout = io::stdout().lock();
-    render_status(&report, format, color, &paths, &mut stdout).map_err(|e| e.to_string())?;
+    render_status(&report, format, color, &paths, &mut stdout).map_err(|e| (1, e.to_string()))?;
     Ok(ExitCode::SUCCESS)
 }

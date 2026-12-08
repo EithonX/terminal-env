@@ -1,10 +1,16 @@
+pub mod backup;
 pub mod color;
 pub mod context;
+pub mod deps;
+pub mod diff;
+pub mod doctor;
 pub mod git_info;
 pub mod jsonc;
 pub mod keys;
+pub mod lifecycle;
 pub mod paths;
 pub mod status;
+pub mod tasks;
 pub mod theme;
 pub mod ui;
 pub mod version;

@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+RUST_BIN = os.environ.get('VELM_RUST_BIN', '').strip()
 UPDATE = ROOT / 'dot_local/bin/executable_velm-update'
 BASH = shutil.which('bash')
 GIT = shutil.which('git')
@@ -35,6 +36,10 @@ def run_update(home: Path, fakebin: Path, *args: str, extra_env: dict[str, str] 
     env = os.environ.copy()
     env.update({
         'HOME': str(home),
+        'XDG_CONFIG_HOME': str(home / '.config'),
+        'XDG_CACHE_HOME': str(home / '.cache'),
+        'XDG_DATA_HOME': str(home / '.local/share'),
+        'XDG_STATE_HOME': str(home / '.local/state'),
         'PATH': str(fakebin) + os.pathsep + env['PATH'],
         'TERM': 'xterm-256color',
         'COLUMNS': '80',
@@ -42,7 +47,7 @@ def run_update(home: Path, fakebin: Path, *args: str, extra_env: dict[str, str] 
     env.pop('NO_COLOR', None)
     if extra_env:
         env.update(extra_env)
-    return run(BASH, str(UPDATE), *args, env=env)
+    return run(RUST_BIN, 'update', *args, env=env) if RUST_BIN else run(BASH, str(UPDATE), *args, env=env)
 
 
 def make_commit(author: Path, message: str, version: str, smoke_ok: bool = True) -> str:

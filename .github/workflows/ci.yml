@@ -78,11 +78,18 @@ jobs:
           VELM_BIN_PATH="$PWD/cli/target/debug/velm"
           VELM_RUST_BIN="$VELM_BIN_PATH" python3 ./tests/context_resolver.py
           VELM_RUST_BIN="$VELM_BIN_PATH" python3 ./tests/theme_output.py
+          VELM_RUST_BIN="$VELM_BIN_PATH" python3 ./tests/doctor_output.py
+          VELM_RUST_BIN="$VELM_BIN_PATH" python3 ./tests/deps_output.py
+          VELM_RUST_BIN="$VELM_BIN_PATH" python3 ./tests/backup_output.py
+          VELM_RUST_BIN="$VELM_BIN_PATH" python3 ./tests/update_output.py
+          VELM_RUST_BIN="$VELM_BIN_PATH" python3 ./tests/rollback_output.py
           "$VELM_BIN_PATH" --version
           "$VELM_BIN_PATH" status --format json | jq -e '.command == "status"' >/dev/null
           "$VELM_BIN_PATH" keys --format json | jq -e '.keys | length >= 15' >/dev/null
           "$VELM_BIN_PATH" version --format json | jq -e '.command == "version"' >/dev/null
           "$VELM_BIN_PATH" theme check "$PWD/dot_config/velm/themes/obsidian-slate.json" --format json | jq -e '.ok == true' >/dev/null
+          "$VELM_BIN_PATH" run --list --cwd "$PWD/cli" --format json | jq -e '.tasks | length >= 4' >/dev/null
+          "$VELM_BIN_PATH" run test --dry-run --cwd "$PWD/cli" --format json | jq -e '.source == "cargo" and .name == "test"' >/dev/null
       - name: Build preview binary (linux-amd64)
         shell: bash
         run: |
@@ -127,6 +134,10 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or $keysObj.keys.Count -lt 8) { throw 'velm.exe keys failed' }
           $checkObj = ((& $exe theme check (Join-Path $PWD 'dot_config\velm\themes\alabaster-slate.json') --format json) -join "`n") | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or -not $checkObj.ok) { throw 'velm.exe theme check failed' }
+          $runObj = ((& $exe run --list --cwd (Join-Path $PWD 'cli') --format json) -join "`n") | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $runObj.tasks.Count -lt 4) { throw 'velm.exe run --list failed' }
+          $docObj = ((& $exe doctor --quick --format json) -join "`n") | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $docObj.command -ne 'doctor') { throw 'velm.exe doctor failed' }
           $wtTmp = Join-Path ([IO.Path]::GetTempPath()) ('velm-wt-' + [guid]::NewGuid().ToString('N') + '.json')
           Set-Content -LiteralPath $wtTmp -Value "// comment`r`n{`r`n  `"theme`": `"dark`"`r`n}" -Encoding utf8NoBOM
           & $exe wt set-default '{f4fcbca4-728d-4e4d-a520-45a0e623d5ff}' --settings $wtTmp

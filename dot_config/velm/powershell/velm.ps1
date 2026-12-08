@@ -11,6 +11,8 @@ Commands
   update      Update managed configuration
   deps        Inspect or synchronize dependencies
   context     Explain project context and toolchains
+  run         Discover and execute repository tasks
+  diff        Inspect drift in managed configuration files
   backup      Create a manual backup
   rollback    Restore a previous managed revision
   theme       Inspect or switch the active color theme
@@ -276,17 +278,21 @@ function Invoke-VelmCommand {
                 if($rest.Count -gt 1){$tail=@($rest[1..($rest.Count-1)])}
                 $rest=@('status')+$tail
             }
-            Invoke-VelmDelegatedCommand -Name deps -CommandArgs $rest
+            if(-not (Invoke-VelmNativeCommand -CommandArgs (@('deps')+$rest))){
+                Invoke-VelmDelegatedCommand -Name deps -CommandArgs $rest
+            }
             return
         }
-        {$_ -in @('context','theme')} {
+        {$_ -in @('doctor','update','backup','rollback','context','theme')} {
             if(-not (Invoke-VelmNativeCommand -CommandArgs (@($command)+$rest))){
                 Invoke-VelmDelegatedCommand -Name $command -CommandArgs $rest
             }
             return
         }
-        {$_ -in @('doctor','update','backup','rollback')} {
-            Invoke-VelmDelegatedCommand -Name $command -CommandArgs $rest
+        {$_ -in @('run','diff')} {
+            if(-not (Invoke-VelmNativeCommand -CommandArgs (@($command)+$rest))){
+                throw "velm $command requires the compiled native binary (~/.local/bin/velm.exe or `$env:VELM_BIN)."
+            }
             return
         }
         default {throw "Unknown command: $command`nRun 'velm --help' for usage."}

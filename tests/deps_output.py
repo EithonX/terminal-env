@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+RUST_BIN = os.environ.get('VELM_RUST_BIN', '').strip()
 DEPS = ROOT / 'dot_local/bin/executable_velm-deps'
 BASH = shutil.which('bash')
 if not BASH:
@@ -22,6 +23,10 @@ def run_deps(home: Path, fakebin: Path, *args: str, extra_env: dict[str, str] | 
     env = os.environ.copy()
     env.update({
         'HOME': str(home),
+        'XDG_CONFIG_HOME': str(home / '.config'),
+        'XDG_CACHE_HOME': str(home / '.cache'),
+        'XDG_DATA_HOME': str(home / '.local/share'),
+        'XDG_STATE_HOME': str(home / '.local/state'),
         'PATH': str(fakebin) + os.pathsep + env['PATH'],
         'TERM': 'xterm-256color',
         'COLUMNS': '80',
@@ -29,7 +34,8 @@ def run_deps(home: Path, fakebin: Path, *args: str, extra_env: dict[str, str] | 
     env.pop('NO_COLOR', None)
     if extra_env:
         env.update(extra_env)
-    return subprocess.run([BASH, str(DEPS), *args], env=env, text=True, capture_output=True)
+    cmd = [RUST_BIN, 'deps', *args] if RUST_BIN else [BASH, str(DEPS), *args]
+    return subprocess.run(cmd, env=env, text=True, capture_output=True)
 
 
 with tempfile.TemporaryDirectory(prefix='velm-deps-') as td:

@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+RUST_BIN = os.environ.get('VELM_RUST_BIN', '').strip()
 DOCTOR = ROOT / 'dot_local/bin/executable_velm-doctor'
 BASH = shutil.which('bash')
 if not BASH:
@@ -33,6 +34,10 @@ def run_doctor(home: Path, fakebin: Path, system_bin: Path, *args: str, extra_en
     env = os.environ.copy()
     env.update({
         'HOME': str(home),
+        'XDG_CONFIG_HOME': str(home / '.config'),
+        'XDG_CACHE_HOME': str(home / '.cache'),
+        'XDG_DATA_HOME': str(home / '.local/share'),
+        'XDG_STATE_HOME': str(home / '.local/state'),
         'PATH': os.pathsep.join((str(fakebin), str(system_bin))),
         'TERM': 'xterm-256color',
         'COLORTERM': 'truecolor',
@@ -42,7 +47,8 @@ def run_doctor(home: Path, fakebin: Path, system_bin: Path, *args: str, extra_en
     env.pop('NO_COLOR', None)
     if extra_env:
         env.update(extra_env)
-    return subprocess.run([BASH, str(DOCTOR), *args], env=env, text=True, capture_output=True)
+    cmd = [RUST_BIN, 'doctor', *args] if RUST_BIN else [BASH, str(DOCTOR), *args]
+    return subprocess.run(cmd, env=env, text=True, capture_output=True)
 
 
 with tempfile.TemporaryDirectory(prefix='velm-doctor-') as td:

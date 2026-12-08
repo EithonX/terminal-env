@@ -9,6 +9,7 @@ import tarfile
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+RUST_BIN = os.environ.get('VELM_RUST_BIN', '').strip()
 BACKUP = ROOT / 'dot_local/bin/executable_velm-backup'
 BASH = shutil.which('bash')
 if not BASH:
@@ -17,11 +18,16 @@ if not BASH:
 
 def run_backup(home: Path, *args: str, extra_env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
     env = os.environ.copy()
-    env.update({'HOME': str(home), 'TERM': 'xterm-256color', 'COLUMNS': '80'})
+    env.update({'HOME': str(home),
+        'XDG_CONFIG_HOME': str(home / '.config'),
+        'XDG_CACHE_HOME': str(home / '.cache'),
+        'XDG_DATA_HOME': str(home / '.local/share'),
+        'XDG_STATE_HOME': str(home / '.local/state'), 'TERM': 'xterm-256color', 'COLUMNS': '80'})
     env.pop('NO_COLOR', None)
     if extra_env:
         env.update(extra_env)
-    return subprocess.run([BASH, str(BACKUP), *args], env=env, text=True, capture_output=True)
+    cmd = [RUST_BIN, 'backup', *args] if RUST_BIN else [BASH, str(BACKUP), *args]
+    return subprocess.run(cmd, env=env, text=True, capture_output=True)
 
 
 with tempfile.TemporaryDirectory(prefix='velm-backup-') as td:

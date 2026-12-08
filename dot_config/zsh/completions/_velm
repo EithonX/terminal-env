@@ -22,6 +22,8 @@ _velm() {
     'update:Update managed configuration'
     'deps:Inspect or synchronize dependencies'
     'context:Explain project context and toolchains'
+    'run:Discover and execute repository tasks'
+    'diff:Inspect drift in managed configuration files'
     'theme:Inspect or switch the active color theme'
     'keys:Show daily keybindings and shortcuts'
     'backup:Create a manual backup'
@@ -87,6 +89,12 @@ _velm() {
           ;;
         status)
           _arguments '--cwd[Target directory]:directory:_directories' '--format[Output format]:format:(human plain json)' '--color[Color mode]:mode:(auto always never)' '--quiet[Suppress output]' '(-h --help)'{-h,--help}'[Show help]'
+          ;;
+        run)
+          _arguments '(-l --list)'{-l,--list}'[List discovered tasks]' '--dry-run[Show resolved command]' '--cwd[Target directory]:directory:_directories' '--format[Output format]:format:(human plain json)' '--color[Color mode]:mode:(auto always never)' '--quiet[Suppress banner]' '(-h --help)'{-h,--help}'[Show help]'
+          ;;
+        diff)
+          _arguments '--stat[Show summary without line diffs]' '--all[Include clean files]' '--format[Output format]:format:(human plain json)' '--color[Color mode]:mode:(auto always never)' '--quiet[Suppress output]' '(-h --help)'{-h,--help}'[Show help]'
           ;;
         keys|version)
           _arguments '--format[Output format]:format:(human plain json)' '--color[Color mode]:mode:(auto always never)' '--quiet[Suppress output]' '(-h --help)'{-h,--help}'[Show help]'

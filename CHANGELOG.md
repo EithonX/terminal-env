@@ -4,6 +4,14 @@ All notable changes to velm are documented in this file.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-08
+
+### Added
+- Native pure-Rust lifecycle commands in `velm-core` / `velm`: parallel `doctor`, `deps` (`status|check|sync`), `backup` (pure-std UTC timestamping), and fail-closed transactional `update` and `rollback`.
+- `velm run [task]` zero-config, repo-bounded project task runner discovering tasks from `package.json` (`pnpm`/`bun`/`yarn`/`npm` lockfile-aware), `Makefile`, `justfile`, `Cargo.toml`, `mise.toml`, and `pyproject.toml` with explicit disambiguation and command preview.
+- `velm diff` transparent managed-config drift inspector comparing static managed files against `$HOME` while excluding theme-mutated surfaces, `generated/*`, and `local.*` overrides.
+- Expanded hybrid native-binary dispatch across all `velm` subcommands on Unix and Windows (`VELM_BACKEND=script` fallback preserved) and added full Rust parity checks across `doctor`, `deps`, `backup`, `update`, `rollback`, `run`, and `diff` in CI.
+
 ## [1.1.0] - 2026-12-08
 
 ### Added
