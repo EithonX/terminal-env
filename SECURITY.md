@@ -6,23 +6,35 @@ Atuin's secret filter is enabled and additional credential-shaped patterns are e
 
 `velm context --format json` and `--format plain` include authoritative provenance such as local source and executable paths. Review machine output before posting it publicly if local usernames, project paths, or host-specific details are sensitive.
 
+## Workspace layouts and task execution
+
+Repository-local `.velm.toml` workspace layouts are fail-closed by default. Commands declared in `[[layout]]` never execute until explicitly approved via `velm ws trust`, which displays every layout command, prompts for confirmation (or requires `--yes`), and records the file's SHA-256 digest in `~/.local/state/velm/trusted-workspaces.json`. Any edit to `.velm.toml` invalidates trust immediately.
+
+`velm run` executes discovered project tasks directly via `argv` (`Command::new`) without invoking a shell (`sh -c` or `pwsh -Command`), eliminating shell-metacharacter injection from untrusted repository manifests.
+
+## Remote SSH sync
+
+`velm ssh sync` pushes only an explicit non-secret allowlist (`local.zsh`, `local.tmux.conf`, `appearance.toml`, and `local-themes/*.json`) plus the active theme name. SSH keys, tokens, `.env` files, Windows profiles, and history databases are never synced. Pre-existing remote override files are backed up under `~/.local/state/velm/backups/ssh-sync-<utc>/` before atomic replacement. Syncing to a host classified as `prod` requires interactive confirmation or `--yes`. When `--bootstrap --tag <tag>` is used, both the bootstrap script URL and repository ref are pinned to `<tag>`.
+
 ## Downloads
 
-Pinned portable tools come from deterministic upstream GitHub release URLs over TLS. Versions are pinned in `versions.env`, and optional offline SHA-256 digests can be pinned in `checksums.env` (generated via `scripts/lock-checksums.sh`). When `checksums.env` contains an asset's digest, verification runs locally without hitting the GitHub API. Otherwise, the installer attempts to retrieve GitHub's published asset digest and verifies SHA-256 when release metadata is available (`GITHUB_TOKEN` or `GH_TOKEN` can be supplied for authenticated metadata requests). Set `VELM_REQUIRE_CHECKSUM=1` to fail closed if no SHA-256 digest is available. Zsh plugins are pinned to release refs/commits in `versions.env`.
+Pinned portable tools and native `velm` binaries come from deterministic upstream GitHub release URLs over TLS. Versions are pinned in `versions.env`, and offline SHA-256 digests can be locked in `checksums.env` (via `scripts/lock-checksums.sh` or `.github/workflows/checksums.yml`). When `checksums.env` contains an asset's digest, verification runs locally without hitting the GitHub API. Set `VELM_REQUIRE_CHECKSUM=1` to fail closed if no SHA-256 digest is available. Zsh plugins are pinned to release refs and commit SHAs in `versions.env`.
 
 ## Network bootstrap
 
-The convenience install commands execute `bootstrap.ps1` or `bootstrap.sh` from this repository's `master` branch over HTTPS. The bootstrap is deliberately small: it acquires Git when necessary, clones the repository, verifies that the requested ref is an updateable branch, and delegates to the normal transactional installer. It does not permanently lower PowerShell execution policy.
+The convenience install commands execute `bootstrap.ps1` or `bootstrap.sh` from this repository over HTTPS. The bootstrap is deliberately small: it acquires Git when necessary, clones the requested branch or tag (`--tag` / `-Tag` / `VELM_TAG`), and delegates to the transactional installer without permanently lowering PowerShell execution policy.
 
-Executing a mutable branch bootstrap means trusting the current repository contents. `VELM_REPO` intentionally permits a fork or mirror and transfers the same trust to that repository. Users who need review-before-execution should inspect the bootstrap or clone the repository before running the installer.
+Executing a mutable branch bootstrap means trusting the current repository contents. `VELM_REPO` intentionally permits a fork or mirror and transfers the same trust to that repository. Users who need review-before-execution should pin a release tag or clone and inspect the repository before running the installer.
 
 ## Paste behavior
 
 The setup relies on bracketed paste and does not intentionally execute pasted blocks automatically. Ghostty paste protection is enabled; Windows Terminal keeps its built-in paste warnings. Review generated commands before running them.
 
-## Recovery
+## Recovery and data preservation
 
-Installations create a transaction snapshot before managed files are replaced. The transaction is not marked complete until the installed configuration passes doctor verification and, for non-minimal profiles, pinned dependency verification. Failed apply or verification stays inside the active transaction and restores managed state; the original pre-install restore point is kept until uninstall. Source updates refuse dirty or non-fast-forward managed Git state and restore the previously applied revision/configuration if validation fails. Manual rollback validates the recorded commit, requires confirmation (or explicit `--yes` in automation), and restores the pre-command revision/configuration if the rollback target fails validation or apply. Uninstall validates the recorded pre-install restore point before removing managed configuration, requires confirmation for mutation, and requires an explicit `--no-restore` override when restoration is intentionally skipped. System packages and history databases are not automatically removed because prior ownership cannot be proven safely.
+Installations snapshot managed files before replacement and do not complete the transaction until doctor and pinned-dependency checks pass. Configuration writes in the native `velm` binary use exclusive temporary files (`create_new`), `sync_all`, and backup-aside replacement on Windows so a failed write cannot delete an existing file.
+
+`velm update` checks static managed files for local edits (`velm diff`) and fails closed before overwriting unless `--force` is passed. Both `install` rollback and `uninstall` remove only managed entries inside `~/.config/velm/`—preserving user-owned overrides (`local.zsh`, `local.ps1`, `local.ghostty`, `local.tmux.conf`, `local-themes/`, `workspaces.toml`, `hosts.toml`), manual backups, system packages, and history databases.
 
 ## Reporting issues
 

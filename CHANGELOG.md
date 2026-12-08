@@ -11,8 +11,13 @@ All notable changes to velm are documented in this file.
 - Native `velm` binary provisioning in `scripts/install-tools-unix.sh` (`~/.local/libexec/velm/velm`) and `install.ps1` (`~/.local/bin/velm.exe` with Windows rename-aside upgrades) supporting both pinned `VELM_BIN_VERSION` release downloads (with SHA-256 verification) and `VELM_LOCAL_BIN` local/CI overrides, with full transactional rollback and uninstall cleanup.
 - Bumped `schema_version` to `10` across templates, installers, and shell profiles.
 
+### Changed
+- Updated pinned dependencies in `versions.env`: `chezmoi` `2.74.2`, `oh-my-posh` `33.4.2`, `atuin` `18.26.0`, `fzf` `0.75.0`, and full 40-character `zsh-autosuggestions` commit SHA (`e52ee8ca55bcc56a17c828767a3f98f22a68d4eb`).
+- Upgraded `velm diff` to prefix/suffix-trimmed LCS line diffing, wired native prompt context calls (`90-prompt.zsh` and `context.ps1`), connected generated `velm.tmTheme` to `bat`/`delta`, and added `velm theme layout compact|two-line`.
+- Hardened safety across uninstall/rollback (preserving user `local.*`, `local-themes/`, `workspaces.toml`, `hosts.toml`), crash-safe backup-aside `atomic_write`, zero-shell `velm run`, remote pre-sync backups and `prod` confirmation in `velm ssh sync`, command preview on `velm ws trust`, and drift-checked `velm update`.
+
 ### Fixed
-- Accepted expected uninstalled exit code `1` alongside `0` in `rust-windows` CI smoke validation of `velm.exe doctor --quick --format json`.
+- Fixed PowerShell `velm.ps1` `if (Invoke-VelmNativeCommand ...)` stdout capture and `$LASTEXITCODE` fresh-shell directive handling, plus Windows `rust-windows` CI doctor exit-code handling.
 
 ## [1.3.0] - 2026-12-08
 

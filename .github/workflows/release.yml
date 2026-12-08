@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to dry-run package (e.g. v1.1.0)'
+        description: 'Release tag to dry-run package (e.g. v2.0.0)'
         required: true
-        default: 'v1.1.0-rc.1'
+        default: 'v2.0.0-rc.1'
 
 permissions:
   contents: read
@@ -18,17 +18,29 @@ jobs:
   verify:
     name: Pre-release verification
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
+    env:
+      CARGO_TERM_COLOR: always
+      RUSTFLAGS: '-C link-arg=-fuse-ld=lld'
     steps:
       - uses: actions/checkout@v7
-      - name: Install Zsh
+      - name: Install Zsh and lld linker
         shell: bash
         run: |
           sudo apt-get update
-          sudo apt-get install -y zsh
-      - name: Run full Unix smoke suite
+          sudo apt-get install -y zsh lld
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: cli
+      - name: Run Rust lints, workspace tests, and Unix smoke suite
         shell: bash
         run: |
+          set -Eeuo pipefail
+          cargo clippy --manifest-path cli/Cargo.toml --workspace --all-targets -- -D warnings
+          cargo test --manifest-path cli/Cargo.toml --workspace
           bash ./tests/smoke.sh
           bash ./tests/smoke.sh --source-only
           python3 ./tests/docs_quality.py
@@ -108,6 +120,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $tag = "${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
           cargo build --manifest-path cli/Cargo.toml --release --target "${{ matrix.target }}" --bin velm
+          if ($LASTEXITCODE -ne 0) { throw "cargo build failed with exit code $LASTEXITCODE" }
           New-Item -ItemType Directory -Force -Path dist-bin | Out-Null
           $bin = "cli\target\${{ matrix.target }}\release\velm.exe"
           Compress-Archive -LiteralPath $bin -DestinationPath "dist-bin\velm-$tag-${{ matrix.asset }}.zip" -Force

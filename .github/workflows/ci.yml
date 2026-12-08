@@ -109,6 +109,11 @@ jobs:
         with:
           name: velm-preview-linux-amd64
           path: dist-preview/velm-linux-amd64
+      - name: Upload generated Cargo.lock
+        uses: actions/upload-artifact@v7
+        with:
+          name: velm-cargo-lock
+          path: cli/Cargo.lock
 
   rust-windows:
     name: rust / windows / test + preview

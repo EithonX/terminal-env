@@ -109,18 +109,6 @@ printf '%s\n' "$demo_home/.local/state/velm/backups/transactions/install-demo" >
 printf '1\n' > "$demo_home/.local/state/velm/welcomed"
 mkdir -p "$demo_home/.local/state/velm/backups/transactions/install-demo"
 
-cat > "$demo_home/.config/velm/local.zsh" <<'EOF'
-_velm_demo_osc() {
-  local f="$HOME/.config/velm/themes/$1.json"
-  [[ -r $f ]] || return 0
-  local bg fg cur
-  bg=$(awk -F'"' '$2=="bg"{print $4;exit}' "$f")
-  fg=$(awk -F'"' '$2=="text"{print $4;exit}' "$f")
-  cur=$(awk -F'"' '$2=="accent"{print $4;exit}' "$f")
-  printf '\033]11;%s\007\033]10;%s\007\033]12;%s\007' "$bg" "$fg" "$cur"
-}
-EOF
-
 api="$demo_home/work/api"
 git -C "$api" init -q -b main
 git -C "$api" config user.name 'demo'
