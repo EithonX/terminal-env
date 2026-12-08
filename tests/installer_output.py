@@ -157,6 +157,9 @@ with tempfile.TemporaryDirectory(prefix='velm-install-output-') as td:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text('before\n')
     (failed_home / '.velm-doctor-fail').write_text('1\n')
+    failed_pending = failed_home / '.local/state/velm/deps-pending'
+    failed_pending.parent.mkdir(parents=True, exist_ok=True)
+    failed_pending.write_text('prev-rev\n')
     failed = run_install(
         fixture_root, failed_home,
         '--profile', 'minimal', '--no-shell-change', '--no-font', '--format=json', '--color=never'
@@ -171,6 +174,7 @@ with tempfile.TemporaryDirectory(prefix='velm-install-output-') as td:
     assert not (failed_home / '.local/share/velm/source').exists()
     complete = list((failed_home / '.local/state/velm/backups/transactions').glob('*/.complete'))
     assert complete == []
+    assert failed_pending.read_text().strip() == 'prev-rev'
 
     font_home = base / 'font-failure-home'
     font_dir = font_home / ('Library/Fonts' if platform.system() == 'Darwin' else '.local/share/fonts')
@@ -216,7 +220,8 @@ with tempfile.TemporaryDirectory(prefix='velm-install-output-') as td:
     assert not shell_marker.exists(), 'login shell changed before verification completed'
 
     success_home = base / 'success-home'
-    success_home.mkdir()
+    (success_home / '.local/state/velm').mkdir(parents=True)
+    (success_home / '.local/state/velm/deps-pending').write_text('stale-rev\n')
     success = run_install(
         fixture_root, success_home,
         '--profile', 'minimal', '--no-shell-change', '--no-font', '--format=json', '--color=never'
@@ -230,5 +235,6 @@ with tempfile.TemporaryDirectory(prefix='velm-install-output-') as td:
     assert (success_home / '.config/zsh/installer-fixture').read_text() == 'changed\n'
     assert (success_home / '.local/state/velm/no-font').read_text().strip() == '1'
     assert (success_home / '.local/state/velm/schema-version').read_text().strip() == '10'
+    assert not (success_home / '.local/state/velm/deps-pending').exists()
 
 print('installer output: PASS')

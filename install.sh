@@ -81,6 +81,7 @@ BACKUP="$STATE/backups/transactions/install-$(date -u +%Y%m%dT%H%M%SZ)-$$"
 PREVIOUS_LAST_BACKUP=$(cat "$STATE/last-install-backup" 2>/dev/null || true)
 PREVIOUS_NO_FONT=$(cat "$STATE/no-font" 2>/dev/null || true)
 PREVIOUS_SCHEMA=$(cat "$STATE/schema-version" 2>/dev/null || true)
+PREVIOUS_DEPS_PENDING=$(cat "$STATE/deps-pending" 2>/dev/null || true)
 SCHEMA_VERSION=10
 LOCAL_BIN="$HOME/.local/bin"
 INSTALL_ACTIVE=0
@@ -283,6 +284,7 @@ rollback_install(){
   if [[ -n $PREVIOUS_LAST_BACKUP ]]; then printf '%s\n' "$PREVIOUS_LAST_BACKUP" > "$STATE/last-install-backup"; else rm -f "$STATE/last-install-backup"; fi
   if [[ -n $PREVIOUS_NO_FONT ]]; then printf '%s\n' "$PREVIOUS_NO_FONT" > "$STATE/no-font"; else rm -f "$STATE/no-font"; fi
   if [[ -n $PREVIOUS_SCHEMA ]]; then printf '%s\n' "$PREVIOUS_SCHEMA" > "$STATE/schema-version"; else rm -f "$STATE/schema-version"; fi
+  if [[ -n $PREVIOUS_DEPS_PENDING ]]; then printf '%s\n' "$PREVIOUS_DEPS_PENDING" > "$STATE/deps-pending"; else rm -f "$STATE/deps-pending"; fi
   cleanup_failed_transaction "$BACKUP"
   printf '%s\n' 'Managed configuration was restored. System packages installed by the OS package manager were left in place.' >&2
   exit "$rc"
@@ -370,9 +372,14 @@ if [[ $DRY_RUN == 0 ]]; then
   [[ -x "$HOME/.local/bin/velm" ]] || die 'Managed velm command was not installed.'
   [[ -x "$HOME/.local/bin/velm-doctor" ]] || die 'Managed velm-doctor was not installed.'
   PATH="$LOCAL_BIN:$PATH" "$HOME/.local/bin/velm-doctor" --quick --quiet
+  rm -f "$STATE/deps-pending"
   if [[ $PROFILE != minimal ]]; then
     [[ -x "$HOME/.local/bin/velm-deps" ]] || die 'Managed velm-deps was not installed.'
-    PATH="$LOCAL_BIN:$PATH" "$HOME/.local/bin/velm-deps" status --quiet
+    deps_check_out=''
+    if ! deps_check_out=$(PATH="$LOCAL_BIN:$PATH" "$HOME/.local/bin/velm-deps" status --format plain 2>&1); then
+      printf '%s\n' "$deps_check_out" | awk -F'\t' '$1 == "dependency" && $2 == "mismatch" { print "velm-deps mismatch: " $4 " (" $7 ")" } $1 == "state" && $2 == "pending" { print "velm-deps pending: " $3 }' >&2
+      die 'velm-deps verification failed.'
+    fi
   fi
   : > "$BACKUP/.complete"
   prune_transaction_backups 3

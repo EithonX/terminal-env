@@ -116,6 +116,7 @@ $PreviousLastBackup = if(Test-Path (Join-Path $State 'last-install-backup')){([s
 $PreviousNoFont = if(Test-Path (Join-Path $State 'no-font')){([string](Get-Content -LiteralPath (Join-Path $State 'no-font') -Raw)).Trim()}else{''}
 $PreviousNoTerminalConfig = if(Test-Path (Join-Path $State 'no-terminal-config')){([string](Get-Content -LiteralPath (Join-Path $State 'no-terminal-config') -Raw)).Trim()}else{''}
 $PreviousSchema = if(Test-Path (Join-Path $State 'schema-version')){([string](Get-Content -LiteralPath (Join-Path $State 'schema-version') -Raw)).Trim()}else{''}
+$PreviousDepsPending = if(Test-Path -LiteralPath (Join-Path $State 'deps-pending') -PathType Leaf){([string](Get-Content -LiteralPath (Join-Path $State 'deps-pending') -Raw)).Trim()}else{''}
 $SchemaVersion = '10'
 $Config = Join-Path $HOME '.config\velm\chezmoi.toml'
 $SameSource = ([IO.Path]::GetFullPath($Root).TrimEnd('\') -eq [IO.Path]::GetFullPath($Source).TrimEnd('\'))
@@ -610,6 +611,8 @@ function Restore-Transaction {
     else { Remove-Item -LiteralPath (Join-Path $State 'no-terminal-config') -Force -ErrorAction SilentlyContinue }
     if($PreviousSchema){ Set-Content -LiteralPath (Join-Path $State 'schema-version') -Value $PreviousSchema -NoNewline -Encoding utf8NoBOM }
     else { Remove-Item -LiteralPath (Join-Path $State 'schema-version') -Force -ErrorAction SilentlyContinue }
+    if($PreviousDepsPending){ Set-Content -LiteralPath (Join-Path $State 'deps-pending') -Value $PreviousDepsPending -NoNewline -Encoding utf8NoBOM }
+    else { Remove-Item -LiteralPath (Join-Path $State 'deps-pending') -Force -ErrorAction SilentlyContinue }
     Cleanup-FailedTransaction $Backup
 }
 
@@ -762,13 +765,18 @@ try {
         & $doctorPath '--quick' '--quiet'
         $doctorOk=$?
         if(-not $doctorOk -or $LASTEXITCODE -ne 0){throw 'velm-doctor verification failed.'}
+        Remove-Item -LiteralPath (Join-Path $State 'deps-pending') -Force -ErrorAction SilentlyContinue
         if($Profile -ne 'minimal'){
             $depsPath=Join-Path $HOME '.config\velm\powershell\deps.ps1'
             if(-not(Test-Path -LiteralPath $depsPath -PathType Leaf)){throw 'Managed velm-deps was not installed.'}
             $global:LASTEXITCODE=0
-            & $depsPath 'status' '--quiet'
+            $depsOut=@(& $depsPath 'status' '--format' 'plain' 2>&1)
             $depsOk=$?
-            if(-not $depsOk -or $LASTEXITCODE -ne 0){throw 'velm-deps verification failed.'}
+            if(-not $depsOk -or $LASTEXITCODE -ne 0){
+                $details=@($depsOut | Where-Object { $_ -match '^(dependency	mismatch|state	pending)	' } | ForEach-Object { [string]$_ })
+                if($details.Count){ throw ("velm-deps verification failed: " + ($details -join '; ')) }
+                throw 'velm-deps verification failed.'
+            }
         }
         New-Item -ItemType File -Force -Path (Join-Path $Backup '.complete') | Out-Null
         Prune-TransactionBackups 3
