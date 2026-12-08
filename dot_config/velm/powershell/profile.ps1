@@ -146,8 +146,8 @@ if (Get-Module PSReadLine) {
     try { Set-PSReadLineKeyHandler -Key UpArrow -Function HistorySearchBackward } catch {}
     try { Set-PSReadLineKeyHandler -Key DownArrow -Function HistorySearchForward } catch {}
     try { Set-PSReadLineKeyHandler -Chord Alt+v -ScriptBlock {
-        if (Get-Command velm -ErrorAction SilentlyContinue) {
-            try { velm ui } catch {}
+        if (Get-Command Invoke-VelmUiInteractive -ErrorAction SilentlyContinue) {
+            try { Invoke-VelmUiInteractive } catch {}
             [Microsoft.PowerShell.PSConsoleReadLine]::InvokePrompt()
         }
     } } catch {}
@@ -296,6 +296,39 @@ function velm-theme { & (Join-Path $HOME '.config\velm\powershell\theme.ps1') @a
 $velmCommandScript = Join-Path $HOME '.config\velm\powershell\velm.ps1'
 if (Test-Path -LiteralPath $velmCommandScript) {
     try { . $velmCommandScript } catch {}
+}
+function global:Invoke-VelmUiInteractive {
+    $nativeBin = if ($env:VELM_BIN) { $env:VELM_BIN } else { Join-Path $HOME '.local\bin\velm.exe' }
+    if (-not $nativeBin -or -not (Test-Path -LiteralPath $nativeBin -PathType Leaf)) { return }
+    $dfile = Join-Path ([IO.Path]::GetTempPath()) ('velm-dir-' + [guid]::NewGuid().ToString('N'))
+    try {
+        # Launch directly with unredirected console handles so ratatui/crossterm sees a real TTY inside PSReadLine.
+        $psi = [Diagnostics.ProcessStartInfo]::new($nativeBin, 'ui')
+        $psi.UseShellExecute = $false
+        $loc = Get-Location
+        if ($loc.Provider.Name -eq 'FileSystem' -and $loc.ProviderPath) {
+            $psi.WorkingDirectory = $loc.ProviderPath
+        }
+        $psi.Environment['VELM_DIRECTIVE_FILE'] = $dfile
+        $proc = [Diagnostics.Process]::Start($psi)
+        if ($null -ne $proc) {
+            $proc.WaitForExit()
+            if ($proc.ExitCode -eq 0 -and (Test-Path -LiteralPath $dfile -PathType Leaf)) {
+                foreach ($line in Get-Content -LiteralPath $dfile -ErrorAction SilentlyContinue) {
+                    $parts = $line -split "`t", 2
+                    $kind = $parts[0]
+                    $val = if ($parts.Count -gt 1) { $parts[1] } else { '' }
+                    switch ($kind) {
+                        'cd' { if ($val -and (Test-Path -LiteralPath $val -PathType Container)) { Set-Location -LiteralPath $val } }
+                        'reload-theme' { if (Get-Command Invoke-VelmApplySessionTheme -ErrorAction SilentlyContinue) { try { Invoke-VelmApplySessionTheme } catch {} } }
+                        'title' { if ($val -and (Get-Command Set-VelmWindowTitle -ErrorAction SilentlyContinue)) { Set-VelmWindowTitle $val } }
+                    }
+                }
+            }
+        }
+    } finally {
+        Remove-Item -LiteralPath $dfile -Force -ErrorAction SilentlyContinue
+    }
 }
 function velm {
     if (-not (Get-Command Invoke-VelmCommand -ErrorAction SilentlyContinue)) {
