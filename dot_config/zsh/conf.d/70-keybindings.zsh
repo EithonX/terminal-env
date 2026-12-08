@@ -31,3 +31,13 @@ if (( EUID != 0 )) && (( $+commands[sudo] )); then
   zle -N velm-sudo-toggle
   bindkey '\e\e' velm-sudo-toggle
 fi
+
+if [[ -t 0 && -t 1 && ${TERM:-} != dumb ]] && (( $+commands[velm] )); then
+  velm-ui-widget() {
+    zle -I
+    velm ui </dev/tty
+    zle reset-prompt
+  }
+  zle -N velm-ui-widget
+  bindkey '^[v' velm-ui-widget
+fi

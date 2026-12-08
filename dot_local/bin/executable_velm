@@ -10,6 +10,7 @@ Usage
   velm <command> [options]
 
 Commands
+  ui          Open interactive command palette & live Theme Studio (Alt+V)
   status      Show workbench overview, theme, and active workspace
   doctor      Check the environment
   update      Update managed configuration
@@ -249,6 +250,7 @@ USAGE
     $'Terminal & tmux\tPrefix + h/j/k/l\tMove across tmux panes (Shift+H/J/K/L resizes)'
     $'Terminal & tmux\tPrefix + f\tFuzzy tmux session switcher popup'
     $'Terminal & tmux\tPrefix + r\tReload tmux configuration'
+    $'Workbench\tAlt+V\tOpen velm interactive palette & live Theme Studio'
     $'Workbench\tyy\tOpen Yazi file manager and cd on exit'
     $'Workbench\tlazygit\tOpen themed Git TUI'
     $'Workbench\tbtop\tOpen themed system monitor'
@@ -309,7 +311,7 @@ case "$1" in
     command=$1; shift
     run_native_or_fallback "$command" "$@" || true
     run_command "$command" "$@" ;;
-  ws|ssh|run|diff)
+  ui|ws|ssh|run|diff)
     command=$1; shift
     run_native_or_fallback "$command" "$@" || {
       printf 'velm %s requires the compiled native velm binary (~/.local/libexec/velm/velm or VELM_BIN).\n' "$command" >&2

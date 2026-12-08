@@ -1,5 +1,5 @@
 # Managed velm PowerShell profile. Optional integrations fail open.
-$env:VELM_SCHEMA_VERSION = '9'
+$env:VELM_SCHEMA_VERSION = '10'
 $localBin = Join-Path $HOME '.local\bin'
 if (-not ($env:PATH -split [IO.Path]::PathSeparator | Where-Object { $_ -eq $localBin })) { $env:PATH = "$localBin$([IO.Path]::PathSeparator)$env:PATH" }
 try { $utf8=[Text.UTF8Encoding]::new($false); [Console]::InputEncoding=$utf8; [Console]::OutputEncoding=$utf8; $global:OutputEncoding=$utf8 } catch {}
@@ -222,6 +222,12 @@ if ((Get-Command fzf -ErrorAction SilentlyContinue) -and (Get-Command fd -ErrorA
             [Microsoft.PowerShell.PSConsoleReadLine]::Insert($insert)
         }
     } } catch {}
+    try { Set-PSReadLineKeyHandler -Chord Alt+v -ScriptBlock {
+        if (Get-Command velm -ErrorAction SilentlyContinue) {
+            try { velm ui } catch {}
+            [Microsoft.PowerShell.PSConsoleReadLine]::InvokePrompt()
+        }
+    } } catch {}
     try { Set-PSReadLineKeyHandler -Chord Alt+c -ScriptBlock {
         $fzfArgs = @('--no-multi')
         if ($script:VelmHasEza) {
@@ -319,9 +325,9 @@ try {
         $sub = if ($tokens.Count -ge 2) { $tokens[1] } else { '' }
         $candidates = @()
         if ($tokens.Count -le 2 -and ($tokens.Count -eq 1 -or $wordToComplete)) {
-            $candidates = @('status','doctor','update','deps','context','ws','ssh','run','diff','theme','keys','backup','rollback','version')
+            $candidates = @('ui','status','doctor','update','deps','context','ws','ssh','run','diff','theme','keys','backup','rollback','version')
         } elseif ($sub -eq 'theme') {
-            $candidates = @('status','list','set','auto','check')
+            $candidates = @('status','list','set','pick','auto','check')
             foreach ($dir in @(
                 (Join-Path $HOME '.config\velm\themes'),
                 (Join-Path $HOME '.config\velm\local-themes')
@@ -331,6 +337,8 @@ try {
                 }
             }
             $candidates = @($candidates | Select-Object -Unique | Sort-Object)
+        } elseif ($sub -eq 'ui') {
+            $candidates = @('workspaces','tasks','ssh','themes','system','--cwd','--help')
         } elseif ($sub -eq 'ws') {
             $candidates = @('list','open','pin','unpin','trust','untrust','--name','--format','--color','--quiet')
         } elseif ($sub -eq 'ssh') {

@@ -93,6 +93,8 @@ jobs:
           "$VELM_BIN_PATH" ws list --format json | jq -e '.command == "ws" and .action == "list"' >/dev/null
           "$VELM_BIN_PATH" ssh list --format json | jq -e '.command == "ssh" and .action == "list"' >/dev/null
           "$VELM_BIN_PATH" ssh sync prod-test --dry-run --format json | jq -e '.status == "dry-run" and .host == "prod-test"' >/dev/null
+          "$VELM_BIN_PATH" ui --help >/dev/null
+          if "$VELM_BIN_PATH" ui >/dev/null 2>&1; then echo "velm ui should refuse non-TTY"; exit 1; fi
       - name: Build preview binary (linux-amd64)
         shell: bash
         run: |
@@ -142,7 +144,11 @@ jobs:
           $runObj = ((& $exe run --list --cwd (Join-Path $PWD 'cli') --format json) -join "`n") | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $runObj.tasks.Count -lt 4) { throw 'velm.exe run --list failed' }
           $docObj = ((& $exe doctor --quick --format json) -join "`n") | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or $docObj.command -ne 'doctor') { throw 'velm.exe doctor failed' }
+          if ($LASTEXITCODE -notin @(0, 1) -or $docObj.command -ne 'doctor' -or $docObj.checks.Count -lt 8) { throw 'velm.exe doctor failed' }
+          & $exe ui --help *> $null
+          if ($LASTEXITCODE -ne 0) { throw 'velm.exe ui --help failed' }
+          & $exe ui *> $null
+          if ($LASTEXITCODE -ne 2) { throw "velm.exe ui non-TTY should exit 2 (got $LASTEXITCODE)" }
           $wsObj = ((& $exe ws list --format json) -join "`n") | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $wsObj.command -ne 'ws') { throw 'velm.exe ws list failed' }
           $sshObj = ((& $exe ssh sync prod-test --dry-run --format json) -join "`n") | ConvertFrom-Json

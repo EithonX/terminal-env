@@ -116,7 +116,7 @@ $PreviousLastBackup = if(Test-Path (Join-Path $State 'last-install-backup')){([s
 $PreviousNoFont = if(Test-Path (Join-Path $State 'no-font')){([string](Get-Content -LiteralPath (Join-Path $State 'no-font') -Raw)).Trim()}else{''}
 $PreviousNoTerminalConfig = if(Test-Path (Join-Path $State 'no-terminal-config')){([string](Get-Content -LiteralPath (Join-Path $State 'no-terminal-config') -Raw)).Trim()}else{''}
 $PreviousSchema = if(Test-Path (Join-Path $State 'schema-version')){([string](Get-Content -LiteralPath (Join-Path $State 'schema-version') -Raw)).Trim()}else{''}
-$SchemaVersion = '9'
+$SchemaVersion = '10'
 $Config = Join-Path $HOME '.config\velm\chezmoi.toml'
 $SameSource = ([IO.Path]::GetFullPath($Root).TrimEnd('\') -eq [IO.Path]::GetFullPath($Source).TrimEnd('\'))
 $InstallActive = $false
@@ -501,6 +501,53 @@ function Install-Portable([string]$Repo,[string]$Tag,[string]$Asset,[string]$Bin
         $stage="$dest.new.$PID"; Copy-Item -Force $found.FullName $stage; Move-Item -Force $stage $dest
     } finally { Remove-Item -Force -Recurse $tmp -ErrorAction SilentlyContinue }
 }
+function Install-VelmBinary([string]$WinGoArch) {
+    $dest = Join-Path $Bin 'velm.exe'
+    $oldDest = "$dest.old"
+    if ($env:VELM_LOCAL_BIN -and (Test-Path -LiteralPath $env:VELM_LOCAL_BIN -PathType Leaf)) {
+        if ($DryRun) { Info "Would install native velm.exe from $($env:VELM_LOCAL_BIN)"; return }
+        $stage = "$dest.new.$PID"
+        Copy-Item -LiteralPath $env:VELM_LOCAL_BIN -Destination $stage -Force
+        if (Test-Path -LiteralPath $dest -PathType Leaf) {
+            Remove-Item -LiteralPath $oldDest -Force -ErrorAction SilentlyContinue
+            try { Move-Item -LiteralPath $dest -Destination $oldDest -Force } catch {}
+        }
+        Move-Item -LiteralPath $stage -Destination $dest -Force
+        Remove-Item -LiteralPath $oldDest -Force -ErrorAction SilentlyContinue
+        Info "Installed native velm.exe from $($env:VELM_LOCAL_BIN)"
+        return
+    }
+    $want = [string]$Versions['VELM_BIN_VERSION']
+    if ([string]::IsNullOrWhiteSpace($want)) { return }
+    if (Test-Path -LiteralPath $dest -PathType Leaf) {
+        try {
+            $actual = (& $dest --version 2>$null | Select-Object -First 1)
+            if ($LASTEXITCODE -eq 0 -and $actual -match ("(?<![0-9])v?" + [regex]::Escape($want) + "(?![0-9])")) {
+                Info "velm native binary $want already installed"
+                return
+            }
+        } catch {}
+    }
+    if ($DryRun) { Info "Would install native velm.exe v$want"; return }
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) ("velm-bin-" + [guid]::NewGuid())
+    New-Item -ItemType Directory -Path $tmp | Out-Null
+    try {
+        $asset = "velm-v$want-windows-$WinGoArch.zip"
+        $archive = Join-Path $tmp $asset
+        Get-GitHubAsset 'EithonX/velm' ("v" + $want) $asset $archive
+        Expand-Archive -Force $archive (Join-Path $tmp 'x')
+        $found = Get-ChildItem (Join-Path $tmp 'x') -Recurse -File | Where-Object Name -eq 'velm.exe' | Select-Object -First 1
+        if (-not $found) { throw "velm.exe not found in $asset" }
+        $stage = "$dest.new.$PID"
+        Copy-Item -LiteralPath $found.FullName -Destination $stage -Force
+        if (Test-Path -LiteralPath $dest -PathType Leaf) {
+            Remove-Item -LiteralPath $oldDest -Force -ErrorAction SilentlyContinue
+            try { Move-Item -LiteralPath $dest -Destination $oldDest -Force } catch {}
+        }
+        Move-Item -LiteralPath $stage -Destination $dest -Force
+        Remove-Item -LiteralPath $oldDest -Force -ErrorAction SilentlyContinue
+    } finally { Remove-Item -Force -Recurse $tmp -ErrorAction SilentlyContinue }
+}
 function Backup-Path([string]$Path) {
     if(Test-Path $Path){
         $homeFull=[IO.Path]::GetFullPath($HOME).TrimEnd('\\')
@@ -520,7 +567,7 @@ function Restore-Transaction {
     try { Stop-ManagedOhMyPosh -Quiet } catch { Warn $_.Exception.Message }
     $targets=@(
       (Join-Path $HOME '.config\velm'),(Join-Path $HOME '.config\oh-my-posh'),(Join-Path $HOME '.config\atuin'),(Join-Path $HOME '.config\lazygit'),(Join-Path $HOME '.config\yazi'),(Join-Path $State 'fonts'),
-      (Join-Path $Bin 'oh-my-posh.exe'),(Join-Path $Bin 'atuin.exe'),(Join-Path $Bin 'fzf.exe'),(Join-Path $Bin 'zoxide.exe'),(Join-Path $Bin 'chezmoi.exe')
+      (Join-Path $Bin 'oh-my-posh.exe'),(Join-Path $Bin 'atuin.exe'),(Join-Path $Bin 'fzf.exe'),(Join-Path $Bin 'zoxide.exe'),(Join-Path $Bin 'chezmoi.exe'),(Join-Path $Bin 'velm.exe'),(Join-Path $Bin 'velm.exe.old')
     )
     if(-not $SameSource){ $targets += $Source }
     foreach($t in $targets){ Remove-Item -Recurse -Force $t -ErrorAction SilentlyContinue }
@@ -593,7 +640,7 @@ try {
         Backup-Path (Join-Path $HOME '.config\lazygit')
         Backup-Path (Join-Path $HOME '.config\yazi')
         Backup-Path (Join-Path $State 'fonts')
-        foreach($b in 'oh-my-posh.exe','atuin.exe','fzf.exe','zoxide.exe','chezmoi.exe'){ Backup-Path (Join-Path $Bin $b) }
+        foreach($b in 'oh-my-posh.exe','atuin.exe','fzf.exe','zoxide.exe','chezmoi.exe','velm.exe'){ Backup-Path (Join-Path $Bin $b) }
         if(-not $SameSource){ Backup-Path $Source }
         Set-Content -LiteralPath (Join-Path $State 'profile') -Value $Profile -NoNewline -Encoding utf8NoBOM
         Set-Content -LiteralPath (Join-Path $State 'no-font') -Value $(if($NoFont){'1'}else{'0'}) -NoNewline -Encoding utf8NoBOM
@@ -624,6 +671,7 @@ try {
         Install-Portable ajeetdsouza/zoxide ("v"+$Versions.ZOXIDE_VERSION) ("zoxide-"+$Versions.ZOXIDE_VERSION+'-x86_64-pc-windows-msvc.zip') 'zoxide' 'zoxide' $Versions.ZOXIDE_VERSION
     }
     Install-Portable twpayne/chezmoi ("v"+$Versions.CHEZMOI_VERSION) ("chezmoi_"+$Versions.CHEZMOI_VERSION+"_windows_$winGoArch.zip") 'chezmoi' 'chezmoi' $Versions.CHEZMOI_VERSION
+    Install-VelmBinary $winGoArch
 
     # Deploy a dedicated chezmoi source so existing dotfile managers are untouched.
     if(-not $DryRun){

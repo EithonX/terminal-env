@@ -4,6 +4,16 @@ All notable changes to velm are documented in this file.
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-08
+
+### Added
+- Dedicated `cli/velm-tui` crate (`ratatui` + `crossterm`) powering **`velm ui`** (bound to **`Alt+V`** in Zsh and PowerShell) and **`velm theme pick`**: a five-tab keyboard-first workbench palette unifying **Workspaces**, **Project Tasks**, **SSH Hosts**, **Live Theme Studio** (real-time OSC preview + WCAG/OKLCH/ANSI audit readout with clean `Esc` revert), and **System Status/Health/Drift**.
+- Native `velm` binary provisioning in `scripts/install-tools-unix.sh` (`~/.local/libexec/velm/velm`) and `install.ps1` (`~/.local/bin/velm.exe` with Windows rename-aside upgrades) supporting both pinned `VELM_BIN_VERSION` release downloads (with SHA-256 verification) and `VELM_LOCAL_BIN` local/CI overrides, with full transactional rollback and uninstall cleanup.
+- Bumped `schema_version` to `10` across templates, installers, and shell profiles.
+
+### Fixed
+- Accepted expected uninstalled exit code `1` alongside `0` in `rust-windows` CI smoke validation of `velm.exe doctor --quick --format json`.
+
 ## [1.3.0] - 2026-12-08
 
 ### Added

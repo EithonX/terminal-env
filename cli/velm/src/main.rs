@@ -25,6 +25,7 @@ use velm_core::theme::{
 };
 use velm_core::ui::{ColorMode, OutputFormat};
 use velm_core::version::{collect_version, format_compact, render_version};
+use velm_tui::{run_ui, UiAction, UiTab};
 use velm_core::ws::{discover_workspaces, open_workspace, pin_workspace, render_workspace_list, render_workspace_open, trust_workspace, unpin_workspace, untrust_workspace};
 
 const ROOT_HELP: &str = "\
@@ -34,6 +35,7 @@ Usage
   velm <command> [options]
 
 Commands
+  ui          Open interactive command palette & live Theme Studio (Alt+V)
   status      Show workbench overview, theme, and active workspace
   doctor      Check the environment
   update      Update managed configuration
@@ -87,6 +89,7 @@ fn run() -> CmdResult {
             println!("{}", format_compact(&paths));
             Ok(ExitCode::SUCCESS)
         }
+        "ui" => cmd_ui(raw_args),
         "status" => cmd_status(raw_args),
         "doctor" => cmd_doctor(raw_args),
         "deps" => cmd_deps(raw_args),
@@ -676,11 +679,12 @@ fn cmd_theme(args: Vec<String>) -> CmdResult {
         match arg {
             Short('h') | Long("help") => {
                 println!(
-                    "Usage: velm theme [status|list|set <name>|<name>|auto|check [name|path]] [options]\n\
+                    "Usage: velm theme [status|list|set <name>|<name>|pick|auto|check [name|path]] [options]\n\
        velm-theme [status|list|set <name>|<name>|auto|check [name|path]] [options]\n\n\
 Actions:\n  status                   Show the active theme and palette summary.\n  \
 list                     List all installed and user-local themes.\n  \
 <name>, set <name>       Apply a theme across managed terminal surfaces.\n  \
+pick                     Open the interactive live Theme Studio.\n  \
 auto                     Match the current OS light/dark appearance.\n  \
 check [name|path]        Audit themes for WCAG contrast, OKLCH hue separation, and ANSI poles.\n\n\
 Options:\n  --format human|plain|json\n  --color auto|always|never\n  \
@@ -728,6 +732,12 @@ Options:\n  --format human|plain|json\n  --color auto|always|never\n  \
                     .map_err(|e| (1, e.to_string()))?;
             }
             Ok(ExitCode::SUCCESS)
+        }
+        Some("pick") => {
+            if positionals.len() > 1 {
+                return Err(usage_err(format!("Unexpected argument: {}", positionals[1])));
+            }
+            return run_ui_tab(UiTab::Themes, None);
         }
         Some("auto") => {
             if positionals.len() > 1 {
@@ -1257,6 +1267,75 @@ Options:\n  --bootstrap              Bootstrap velm server profile on remote hos
         }
         Some(host) => {
             let code = connect_ssh(&paths, host, &extra_args).map_err(|e| (1, e))?;
+            Ok(ExitCode::from(code as u8))
+        }
+    }
+}
+
+fn cmd_ui(args: Vec<String>) -> CmdResult {
+    let mut initial_tab = UiTab::Workspaces;
+    let mut cwd: Option<PathBuf> = None;
+    let mut tab_set = false;
+    let mut parser = lexopt::Parser::from_args(args);
+
+    while let Some(arg) = parser.next().map_err(|e| usage_err(e.to_string()))? {
+        match arg {
+            Short('h') | Long("help") => {
+                println!(
+                    "Usage: velm ui [workspaces|tasks|ssh|themes|system] [options]\n\n\
+Opens the keyboard-first velm workbench palette & live Theme Studio (bound to Alt+V).\n\n\
+Options:\n  --cwd PATH              Inspect workspace/tasks from PATH.\n  \
+-h, --help              Show this help."
+                );
+                return Ok(ExitCode::SUCCESS);
+            }
+            Long("cwd") => {
+                let val = parser
+                    .value()
+                    .map_err(|_| usage_err("Missing value for --cwd."))?;
+                cwd = Some(PathBuf::from(val));
+            }
+            Value(v) => {
+                let s = v.to_string_lossy().into_owned();
+                if tab_set {
+                    return Err(usage_err(format!("Unexpected argument: {s}")));
+                }
+                initial_tab = UiTab::parse(&s).map_err(usage_err)?;
+                tab_set = true;
+            }
+            other => return Err(usage_err(format!("Unknown option: {}", other.unexpected()))),
+        }
+    }
+
+    run_ui_tab(initial_tab, cwd)
+}
+
+fn run_ui_tab(initial_tab: UiTab, cwd: Option<PathBuf>) -> CmdResult {
+    let paths = VelmPaths::resolve().map_err(|e| usage_err(e.to_string()))?;
+    let target_cwd = match cwd {
+        Some(p) => p,
+        None => env::current_dir().map_err(|e| usage_err(format!("Cannot read cwd: {e}")))?,
+    };
+    let action = run_ui(&paths, &target_cwd, initial_tab).map_err(usage_err)?;
+    match action {
+        UiAction::None => Ok(ExitCode::SUCCESS),
+        UiAction::ThemeApplied { name } => {
+            println!("Theme set · {name}");
+            Ok(ExitCode::SUCCESS)
+        }
+        UiAction::OpenWorkspace { path } => {
+            let report = open_workspace(&paths, &path, false).map_err(usage_err)?;
+            let mut stdout = io::stdout().lock();
+            render_workspace_open(&report, OutputFormat::Human, ColorMode::Auto, &paths, &mut stdout)
+                .map_err(|e| (1, e.to_string()))?;
+            Ok(ExitCode::SUCCESS)
+        }
+        UiAction::RunTask(task) => {
+            let code = execute_task(&task, &[], false).map_err(|e| (1, e))?;
+            Ok(ExitCode::from(code as u8))
+        }
+        UiAction::ConnectSsh { host } => {
+            let code = connect_ssh(&paths, &host, &[]).map_err(|e| (1, e))?;
             Ok(ExitCode::from(code as u8))
         }
     }

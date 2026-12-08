@@ -67,7 +67,7 @@ mv "$demo_home/.config/zsh/dot_zshrc" "$demo_home/.config/zsh/.zshrc"
 mv "$demo_home/.config/zsh/dot_zprofile" "$demo_home/.config/zsh/.zprofile"
 cat > "$demo_home/.config/zsh/conf.d/00-profile.zsh" <<'EOF'
 export VELM_PROFILE='workstation'
-export VELM_SCHEMA_VERSION='9'
+export VELM_SCHEMA_VERSION='10'
 if [[ -r "${XDG_CONFIG_HOME:-$HOME/.config}/velm/theme.zsh" ]]; then
   source "${XDG_CONFIG_HOME:-$HOME/.config}/velm/theme.zsh"
 fi
@@ -103,7 +103,7 @@ git -C "$demo_source" add .
 git -C "$demo_source" commit -qm 'release'
 
 printf 'workstation\n' > "$demo_home/.local/state/velm/profile"
-printf '9\n' > "$demo_home/.local/state/velm/schema-version"
+printf '10\n' > "$demo_home/.local/state/velm/schema-version"
 printf '%s\n' "$prev_rev" > "$demo_home/.local/state/velm/previous-commit"
 printf '%s\n' "$demo_home/.local/state/velm/backups/transactions/install-demo" > "$demo_home/.local/state/velm/original-backup"
 printf '1\n' > "$demo_home/.local/state/velm/welcomed"

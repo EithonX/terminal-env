@@ -81,7 +81,7 @@ BACKUP="$STATE/backups/transactions/install-$(date -u +%Y%m%dT%H%M%SZ)-$$"
 PREVIOUS_LAST_BACKUP=$(cat "$STATE/last-install-backup" 2>/dev/null || true)
 PREVIOUS_NO_FONT=$(cat "$STATE/no-font" 2>/dev/null || true)
 PREVIOUS_SCHEMA=$(cat "$STATE/schema-version" 2>/dev/null || true)
-SCHEMA_VERSION=9
+SCHEMA_VERSION=10
 LOCAL_BIN="$HOME/.local/bin"
 INSTALL_ACTIVE=0
 SAME_SOURCE=0
@@ -102,6 +102,7 @@ MANAGED_TARGETS=(
   "$STATE/compat-links"
   "$HOME/.local/share/velm/zsh-plugins"
   "$HOME/.local/lib/velm"
+  "$HOME/.local/libexec/velm"
   "$HOME/.cache/velm"
   "$SOURCE"
   "$HOME/.local/bin/oh-my-posh"

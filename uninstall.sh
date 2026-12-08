@@ -152,7 +152,7 @@ fi
 
 managed=(
   .zshenv .config/zsh .config/oh-my-posh .config/atuin .config/ghostty .config/tmux .config/lazygit .config/yazi .config/btop .config/velm .config/vivid/themes/velm.yml
-  .local/bin/velm .local/bin/velm-doctor .local/bin/velm-update .local/bin/velm-rollback .local/bin/velm-backup .local/bin/velm-deps .local/bin/velm-context .local/bin/velm-theme .local/lib/velm
+  .local/bin/velm .local/bin/velm-doctor .local/bin/velm-update .local/bin/velm-rollback .local/bin/velm-backup .local/bin/velm-deps .local/bin/velm-context .local/bin/velm-theme .local/lib/velm .local/libexec/velm
   .local/bin/oh-my-posh .local/bin/atuin .local/bin/fzf .local/bin/zoxide .local/bin/chezmoi
   .local/share/velm/source .local/share/velm/zsh-plugins .cache/velm
 )

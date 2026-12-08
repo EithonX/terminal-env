@@ -1,7 +1,7 @@
 velm:
   brand: velm
   cli: velm
-  schema_version: 9
+  schema_version: 10
   theme: obsidian-slate
   streaming_ms: 100
   font_family: MonaspiceNe Nerd Font

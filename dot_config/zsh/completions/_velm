@@ -17,6 +17,7 @@ _velm() {
   local curcontext="$curcontext" state line
   local -a commands
   commands=(
+    'ui:Open interactive workbench palette & Theme Studio'
     'status:Show workbench overview, theme, and active workspace'
     'doctor:Check the environment'
     'update:Update managed configuration'
@@ -47,7 +48,7 @@ _velm() {
       case "${line[1]}" in
         theme)
           if (( CURRENT == 2 )); then
-            local -a actions=('status:Show active theme' 'list:List available themes' 'set:Apply a theme' 'auto:Match OS light/dark appearance' 'check:Audit theme contrast and OKLCH separation')
+            local -a actions=('status:Show active theme' 'list:List available themes' 'set:Apply a theme' 'pick:Open live Theme Studio' 'auto:Match OS light/dark appearance' 'check:Audit theme contrast and OKLCH separation')
             _describe -t actions 'theme action' actions
             _velm_themes
           elif (( CURRENT == 3 )) && [[ ${line[2]} == set ]]; then
@@ -88,6 +89,14 @@ _velm() {
           ;;
         context)
           _arguments '--cwd[Target directory]:directory:_directories' '--format[Output format]:format:(human plain json)' '(-h --help)'{-h,--help}'[Show help]'
+          ;;
+        ui)
+          if (( CURRENT == 2 )); then
+            local -a ui_tabs=('workspaces:Browse & switch workspaces' 'tasks:Discover & run project tasks' 'ssh:Connect to SSH hosts' 'themes:Live Theme Studio' 'system:Workbench status & health')
+            _describe -t tabs 'ui tab' ui_tabs
+          else
+            _arguments '--cwd[Target directory]:directory:_directories' '(-h --help)'{-h,--help}'[Show help]'
+          fi
           ;;
         status)
           _arguments '--cwd[Target directory]:directory:_directories' '--format[Output format]:format:(human plain json)' '--color[Color mode]:mode:(auto always never)' '--quiet[Suppress output]' '(-h --help)'{-h,--help}'[Show help]'

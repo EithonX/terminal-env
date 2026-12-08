@@ -229,6 +229,6 @@ with tempfile.TemporaryDirectory(prefix='velm-install-output-') as td:
     assert backup.is_dir() and (backup / '.complete').is_file()
     assert (success_home / '.config/zsh/installer-fixture').read_text() == 'changed\n'
     assert (success_home / '.local/state/velm/no-font').read_text().strip() == '1'
-    assert (success_home / '.local/state/velm/schema-version').read_text().strip() == '9'
+    assert (success_home / '.local/state/velm/schema-version').read_text().strip() == '10'
 
 print('installer output: PASS')

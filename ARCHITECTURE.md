@@ -11,6 +11,12 @@ velm keeps shell behavior, package installation, and updates separate on purpose
 5. **The repo is the configuration source; `versions.env` is the dependency contract.**
 6. **Machine-local secrets and history never belong in Git.**
 
+## Native Rust core
+
+The `cli/` Cargo workspace splits into three crates: `velm-core` (pure-Rust command logic, zero C `-sys` dependencies, zero async runtime), `velm-tui` (`ratatui` interactive palette and live Theme Studio), and `velm` (thin `lexopt` binary). On Unix the native binary installs to `~/.local/libexec/velm/velm`; on Windows it installs to `~/.local/bin/velm.exe` using atomic rename-aside upgrades. Existing shell implementations remain as automatic fallbacks when the native binary is absent or `VELM_BACKEND=script` is set.
+
+Parent-shell mutations (`cd`, `reload-theme`, `title`) flow through a strictly bounded `VELM_DIRECTIVE_FILE` protocol evaluated only on exit `0` by the thin `velm()` shell wrapper in Zsh and PowerShell—never via `eval`. Static tool configurations (`ghostty`, `tmux`) remain managed by `chezmoi` while dynamic palette outputs live under `~/.config/velm/generated/`, preventing `velm update` and `velm rollback` from clobbering active themes.
+
 ## Ownership
 
 - `bootstrap.sh` / `bootstrap.ps1` — minimal network bootstrap: obtain Git if necessary, clone an updateable branch, and delegate.

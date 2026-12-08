@@ -1,8 +1,8 @@
 # velm
 
-Cross-platform terminal configuration for Windows, macOS, and Linux.
+Cross-platform terminal workbench for Windows, macOS, and Linux.
 
-PowerShell 7 on Windows, Zsh on macOS and Linux, with shared themes, history, fuzzy search, diagnostics, and transactional rollback.
+Native PowerShell 7 on Windows and Zsh on macOS/Linux, backed by a fast pure-Rust `velm` CLI with OKLCH-verified themes, project context, zero-config task running, workspaces, SSH guardrails, an interactive TUI palette (`Alt+V`), and transactional rollback.
 
 ![velm themes](docs/media/themes.svg)
 
@@ -27,7 +27,7 @@ Supports macOS (Homebrew) and Linux (`apt`, `dnf`, `pacman`, `zypper`). Headless
 Pin a release tag or override defaults via environment variables:
 
 ```sh
-VELM_TAG=v1.0.0 VELM_PROFILE=server curl -fsSL https://raw.githubusercontent.com/EithonX/velm/master/bootstrap.sh | bash
+VELM_TAG=v2.0.0 VELM_PROFILE=server curl -fsSL https://raw.githubusercontent.com/EithonX/velm/master/bootstrap.sh | bash
 ```
 
 To inspect before running, clone the repo and run `./install.sh --dry-run` or `.\install.ps1 -DryRun`.
@@ -35,21 +35,28 @@ To inspect before running, clone the repo and run `./install.sh --dry-run` or `.
 ## What you get
 
 - **Shells:** PowerShell 7 + PSReadLine (Windows); Zsh + history-first autosuggestions + `fzf-tab` (macOS/Linux).
-- **Prompt & search:** Oh My Posh (with >2s command duration, background jobs, and repo-bounded Node/Python/Go/Rust context), Atuin (`Ctrl+R`), `fzf` + `fd` + `bat` + `eza` previews, `zoxide`, and `delta`.
-- **Workbench:** Themed `lazygit`, `yazi` (`yy` cd-on-exit), `btop`, `tmux`, Ghostty, Windows Terminal fragment + tab icon, and optional cached `mise` activation.
-- **Themes:** `obsidian-slate`, `alabaster-slate`, `carbon-amber`, and `nordic-ink`, plus custom manifests in `~/.config/velm/local-themes/*.json`.
-- **Safety:** Standard commands stay untouched (`ls` is still `ls`, `rm` is still `rm`). Shell startup does zero network work, optional tools fail open, and installs/updates roll back automatically on failure.
+- **Interactive Workbench (`Alt+V`):** Five-tab Ratatui command palette (`velm ui`) unifying Workspaces, Project Tasks, SSH Hosts, Live Theme Studio (real-time OSC preview + WCAG/OKLCH audit, `Esc` to revert), and System Health/Drift.
+- **Project Intelligence:** Repo-bounded `velm context` (zero-fork `.git/HEAD`, parallel offline Node/Python/Go/Rust probes), zero-config `velm run` task runner (`package.json`, `Makefile`, `justfile`, `Cargo.toml`, `mise.toml`, `pyproject.toml`), and `velm ws` workspace switching with fail-closed SHA-256 trust for `.velm.toml` layouts.
+- **SSH Control Plane:** `velm ssh` (`~/.ssh/config` + `Include` parser, `prod`/`staging` session OSC guardrails with automatic restore on disconnect, and non-secret `velm ssh sync <host>` remote preference sync).
+- **Themes:** Four OKLCH-verified dark and light themes (`obsidian-slate`, `alabaster-slate`, `carbon-amber`, `nordic-ink`) + `~/.config/velm/local-themes/*.json`, atomic surface generation under `~/.config/velm/generated/`, native semantic `LS_COLORS`, `.tmTheme` generation, `velm theme auto`, and `velm theme check`.
+- **Safety:** Standard commands stay untouched (`ls` is still `ls`, `rm` is still `rm`). Shell startup does zero network work, optional tools fail open, and installs/updates/rollbacks remain fail-closed and reversible.
 
 Machine-local overrides survive updates in `~/.config/velm/local.{zsh,ps1,ghostty,tmux.conf}`.
 
 ## Everyday commands
 
 ```sh
-velm doctor                 # health check (--verbose, --format plain|json)
-velm theme list             # list built-in and local themes
-velm theme alabaster-slate  # switch theme live across terminal and tools
-velm keys                   # shortcut reference
-velm context                # inspect detected project runtimes and sources
+velm ui                     # interactive workbench palette & Theme Studio (Alt+V)
+velm status                 # one-screen workbench, theme, safety & workspace overview
+velm ws                     # discover, pin, and switch project workspaces
+velm run [task]             # discover and run repository tasks
+velm ssh [host]             # launch SSH hosts with prod/staging guardrails
+velm ssh sync <host>        # sync theme & non-secret prefs to a remote server
+velm theme pick             # open live Theme Studio (or: list | auto | check | <name>)
+velm context                # inspect detected project runtimes and provenance
+velm diff                   # inspect drift in static managed configuration files
+velm doctor                 # parallel health check (--verbose, --format plain|json)
+velm keys                   # environment-aware shortcut reference
 velm update --check         # check/apply Git config updates
 velm deps status            # compare installed binaries/plugins to versions.env
 velm deps sync              # reconcile pinned dependencies
@@ -64,6 +71,7 @@ velm version                # show release, revision, branch, and profile
 
 | Key | Action |
 |---|---|
+| `Alt+V` | Open `velm ui` interactive workbench palette & Theme Studio |
 | `←` / `→` | Move cursor; `→` at end-of-line accepts inline suggestion |
 | `Ctrl+←` / `Ctrl+→` | Move by word; `Ctrl+→` accepts next suggested word |
 | `↑` / `↓` | Prefix-aware history |

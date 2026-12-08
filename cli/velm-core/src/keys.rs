@@ -89,6 +89,12 @@ pub fn collect_keys() -> Vec<KeyEntry> {
             },
             KeyEntry {
                 section: "Workbench",
+                binding: "Alt+V",
+                action: "Open velm interactive palette & live Theme Studio",
+                available: true,
+            },
+            KeyEntry {
+                section: "Workbench",
                 binding: "yy",
                 action: "Open Yazi file manager and cd on exit",
                 available: has_yazi,
@@ -208,6 +214,12 @@ pub fn collect_keys() -> Vec<KeyEntry> {
                 binding: "Prefix + r",
                 action: "Reload tmux configuration",
                 available: has_tmux,
+            },
+            KeyEntry {
+                section: "Workbench",
+                binding: "Alt+V",
+                action: "Open velm interactive palette & live Theme Studio",
+                available: true,
             },
             KeyEntry {
                 section: "Workbench",

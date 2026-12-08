@@ -253,9 +253,38 @@ install_font(){
   )
 }
 
+
+install_velm_binary(){
+  local dest="$HOME/.local/libexec/velm/velm"
+  if [[ -n ${VELM_LOCAL_BIN:-} && -f ${VELM_LOCAL_BIN} ]]; then
+    if [[ $DRY_RUN == 1 ]]; then say "Would install native velm binary from $VELM_LOCAL_BIN"; return 0; fi
+    mkdir -p "${dest%/*}"
+    atomic_install_file "$VELM_LOCAL_BIN" "$dest" 0755
+    say "Installed native velm binary from $VELM_LOCAL_BIN"
+    return 0
+  fi
+  local want=${VELM_BIN_VERSION:-}
+  [[ -n $want ]] || return 0
+  if binary_matches_version "$dest" "$want"; then
+    say "velm native binary $want already installed"
+    return 0
+  fi
+  if [[ $DRY_RUN == 1 ]]; then say "Would install native velm binary v$want"; return 0; fi
+  mkdir -p "${dest%/*}"
+  local tmp asset
+  tmp=$(mktemp -d)
+  (
+    trap 'rm -rf "$tmp"' EXIT
+    asset="velm-v${want}-${OS}-${ARCH}.tar.gz"
+    download_release_asset EithonX/velm "v${want}" "$asset" "$tmp/$asset"
+    install_archive_binary "$tmp/$asset" velm "$dest"
+  )
+}
+
 install_system_packages
 install_github_tools
 install_chezmoi
+install_velm_binary
 install_font
 
 if [[ $DRY_RUN == 0 ]]; then

@@ -164,7 +164,7 @@ function Stop-ManagedOhMyPosh {
 
 $managed=@(
     '.config\oh-my-posh','.config\atuin','.config\lazygit','.config\yazi','.config\velm','.local\share\velm','.cache\velm',
-    '.local\bin\oh-my-posh.exe','.local\bin\atuin.exe','.local\bin\fzf.exe','.local\bin\zoxide.exe','.local\bin\chezmoi.exe'
+    '.local\bin\oh-my-posh.exe','.local\bin\atuin.exe','.local\bin\fzf.exe','.local\bin\zoxide.exe','.local\bin\chezmoi.exe','.local\bin\velm.exe','.local\bin\velm.exe.old'
 )
 $fragment=Join-Path $env:LOCALAPPDATA 'Microsoft\Windows Terminal\Fragments\velm'
 $rollbackRoot=Join-Path ([IO.Path]::GetTempPath()) ("velm-uninstall-"+[guid]::NewGuid())
