@@ -90,6 +90,9 @@ jobs:
           "$VELM_BIN_PATH" theme check "$PWD/dot_config/velm/themes/obsidian-slate.json" --format json | jq -e '.ok == true' >/dev/null
           "$VELM_BIN_PATH" run --list --cwd "$PWD/cli" --format json | jq -e '.tasks | length >= 4' >/dev/null
           "$VELM_BIN_PATH" run test --dry-run --cwd "$PWD/cli" --format json | jq -e '.source == "cargo" and .name == "test"' >/dev/null
+          "$VELM_BIN_PATH" ws list --format json | jq -e '.command == "ws" and .action == "list"' >/dev/null
+          "$VELM_BIN_PATH" ssh list --format json | jq -e '.command == "ssh" and .action == "list"' >/dev/null
+          "$VELM_BIN_PATH" ssh sync prod-test --dry-run --format json | jq -e '.status == "dry-run" and .host == "prod-test"' >/dev/null
       - name: Build preview binary (linux-amd64)
         shell: bash
         run: |
@@ -140,6 +143,10 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or $runObj.tasks.Count -lt 4) { throw 'velm.exe run --list failed' }
           $docObj = ((& $exe doctor --quick --format json) -join "`n") | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $docObj.command -ne 'doctor') { throw 'velm.exe doctor failed' }
+          $wsObj = ((& $exe ws list --format json) -join "`n") | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $wsObj.command -ne 'ws') { throw 'velm.exe ws list failed' }
+          $sshObj = ((& $exe ssh sync prod-test --dry-run --format json) -join "`n") | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $sshObj.status -ne 'dry-run') { throw 'velm.exe ssh sync dry-run failed' }
           $wtTmp = Join-Path ([IO.Path]::GetTempPath()) ('velm-wt-' + [guid]::NewGuid().ToString('N') + '.json')
           Set-Content -LiteralPath $wtTmp -Value "// comment`r`n{`r`n  `"theme`": `"dark`"`r`n}" -Encoding utf8NoBOM
           & $exe wt set-default '{f4fcbca4-728d-4e4d-a520-45a0e623d5ff}' --settings $wtTmp

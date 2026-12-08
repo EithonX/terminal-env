@@ -4,6 +4,13 @@ All notable changes to velm are documented in this file.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-08
+
+### Added
+- Bounded shell-directive protocol (`VELM_DIRECTIVE_FILE`) for Zsh and PowerShell supporting safe `cd`, `reload-theme`, and `title` parent-shell mutations with zero `eval` and zero overhead on read-only commands.
+- `velm ws` (`list`, `open`, `<name>`, `pin`, `unpin`, `trust`, `untrust`) workspace switcher with parallel Git repo discovery, live `velm context` runtime badges, fail-closed SHA-256 trust for `.velm.toml` workspace layouts (pure-Rust SHA-256, zero added crates), tmux session orchestration on Unix, and Windows Terminal multi-pane / in-tab switching on Windows.
+- `velm ssh` (`list`, `connect`, `<host>`, `sync`) SSH workbench with recursive `Include`-aware `~/.ssh/config` parsing, `~/.config/velm/hosts.toml` + heuristic `prod`/`staging`/`dev` visual guardrails (session-scoped OSC tint with guaranteed restore on disconnect), and strictly non-secret remote preference sync (`--bootstrap`, `--dry-run`, `--tag`).
+
 ## [1.2.0] - 2026-12-08
 
 ### Added

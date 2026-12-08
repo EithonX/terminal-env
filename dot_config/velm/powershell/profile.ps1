@@ -281,8 +281,36 @@ if (Test-Path -LiteralPath $velmCommandScript) {
     try { . $velmCommandScript } catch {}
 }
 function velm {
-    if (Get-Command Invoke-VelmCommand -ErrorAction SilentlyContinue) { Invoke-VelmCommand -CommandArgs @($args) }
-    else { throw 'Unified velm command is unavailable; run velm doctor.' }
+    if (-not (Get-Command Invoke-VelmCommand -ErrorAction SilentlyContinue)) {
+        throw 'Unified velm command is unavailable; run velm doctor.'
+    }
+    $sub = if ($args.Count -gt 0) { [string]$args[0] } else { '' }
+    if ($sub -in @('theme','ws','ssh','ui')) {
+        $dfile = Join-Path ([IO.Path]::GetTempPath()) ('velm-dir-' + [guid]::NewGuid().ToString('N'))
+        $prevDirective = $env:VELM_DIRECTIVE_FILE
+        try {
+            $env:VELM_DIRECTIVE_FILE = $dfile
+            Invoke-VelmCommand -CommandArgs @($args)
+            if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $dfile -PathType Leaf)) {
+                foreach ($line in Get-Content -LiteralPath $dfile -ErrorAction SilentlyContinue) {
+                    $parts = $line -split "`t", 2
+                    $kind = $parts[0]
+                    $val = if ($parts.Count -gt 1) { $parts[1] } else { '' }
+                    switch ($kind) {
+                        'cd' { if ($val -and (Test-Path -LiteralPath $val -PathType Container)) { Set-Location -LiteralPath $val } }
+                        'reload-theme' { if (Get-Command Invoke-VelmApplySessionTheme -ErrorAction SilentlyContinue) { try { Invoke-VelmApplySessionTheme } catch {} } }
+                        'title' { if ($val -and (Get-Command Set-VelmWindowTitle -ErrorAction SilentlyContinue)) { Set-VelmWindowTitle $val } }
+                    }
+                }
+            }
+        } finally {
+            if ($null -eq $prevDirective) { Remove-Item Env:VELM_DIRECTIVE_FILE -ErrorAction SilentlyContinue }
+            else { $env:VELM_DIRECTIVE_FILE = $prevDirective }
+            Remove-Item -LiteralPath $dfile -Force -ErrorAction SilentlyContinue
+        }
+    } else {
+        Invoke-VelmCommand -CommandArgs @($args)
+    }
 }
 try {
     Register-ArgumentCompleter -CommandName 'velm' -ScriptBlock {
@@ -291,7 +319,7 @@ try {
         $sub = if ($tokens.Count -ge 2) { $tokens[1] } else { '' }
         $candidates = @()
         if ($tokens.Count -le 2 -and ($tokens.Count -eq 1 -or $wordToComplete)) {
-            $candidates = @('status','doctor','update','deps','context','run','diff','theme','keys','backup','rollback','version')
+            $candidates = @('status','doctor','update','deps','context','ws','ssh','run','diff','theme','keys','backup','rollback','version')
         } elseif ($sub -eq 'theme') {
             $candidates = @('status','list','set','auto','check')
             foreach ($dir in @(
@@ -303,6 +331,10 @@ try {
                 }
             }
             $candidates = @($candidates | Select-Object -Unique | Sort-Object)
+        } elseif ($sub -eq 'ws') {
+            $candidates = @('list','open','pin','unpin','trust','untrust','--name','--format','--color','--quiet')
+        } elseif ($sub -eq 'ssh') {
+            $candidates = @('list','connect','sync','--bootstrap','--tag','--dry-run','--format','--color','--quiet')
         } elseif ($sub -eq 'deps') {
             $candidates = @('status','sync','check','--dry-run','--verbose','--format','--color','--quiet')
         } else {

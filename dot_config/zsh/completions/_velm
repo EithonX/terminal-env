@@ -22,6 +22,8 @@ _velm() {
     'update:Update managed configuration'
     'deps:Inspect or synchronize dependencies'
     'context:Explain project context and toolchains'
+    'ws:Discover, pin, and switch project workspaces'
+    'ssh:Launch SSH hosts with guardrails and sync remote preferences'
     'run:Discover and execute repository tasks'
     'diff:Inspect drift in managed configuration files'
     'theme:Inspect or switch the active color theme'
@@ -89,6 +91,22 @@ _velm() {
           ;;
         status)
           _arguments '--cwd[Target directory]:directory:_directories' '--format[Output format]:format:(human plain json)' '--color[Color mode]:mode:(auto always never)' '--quiet[Suppress output]' '(-h --help)'{-h,--help}'[Show help]'
+          ;;
+        ws)
+          if (( CURRENT == 2 )); then
+            local -a ws_actions=('list:List discovered workspaces' 'open:Switch to workspace' 'pin:Pin a directory' 'unpin:Remove pinned alias' 'trust:Trust .velm.toml layout' 'untrust:Revoke .velm.toml trust')
+            _describe -t actions 'ws action' ws_actions
+          else
+            _arguments '--name[Custom alias]:alias:' '--tmux[Use tmux session]' '--format[Output format]:format:(human plain json)' '--color[Color mode]:mode:(auto always never)' '--quiet[Suppress output]' '(-h --help)'{-h,--help}'[Show help]'
+          fi
+          ;;
+        ssh)
+          if (( CURRENT == 2 )); then
+            local -a ssh_actions=('list:List SSH hosts' 'connect:Connect with guardrails' 'sync:Sync non-secret preferences to host')
+            _describe -t actions 'ssh action' ssh_actions
+          else
+            _arguments '--bootstrap[Bootstrap velm server profile]' '--tag[Release tag]:tag:' '--dry-run[Preview sync plan]' '--format[Output format]:format:(human plain json)' '--color[Color mode]:mode:(auto always never)' '--quiet[Suppress output]' '(-h --help)'{-h,--help}'[Show help]'
+          fi
           ;;
         run)
           _arguments '(-l --list)'{-l,--list}'[List discovered tasks]' '--dry-run[Show resolved command]' '--cwd[Target directory]:directory:_directories' '--format[Output format]:format:(human plain json)' '--color[Color mode]:mode:(auto always never)' '--quiet[Suppress banner]' '(-h --help)'{-h,--help}'[Show help]'

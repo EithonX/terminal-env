@@ -1,6 +1,6 @@
 use std::env;
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -15,6 +15,7 @@ use velm_core::jsonc;
 use velm_core::keys::{collect_keys, render_keys};
 use velm_core::lifecycle::{run_rollback, run_update, RollbackOpts, UpdateOpts};
 use velm_core::paths::VelmPaths;
+use velm_core::ssh::{connect_ssh, discover_hosts, render_ssh_list, render_ssh_sync, sync_remote};
 use velm_core::status::{collect_status, render_status};
 use velm_core::tasks::{discover_tasks, execute_task, render_task_dry_run, render_task_list, resolve_task};
 use velm_core::theme::{
@@ -24,6 +25,7 @@ use velm_core::theme::{
 };
 use velm_core::ui::{ColorMode, OutputFormat};
 use velm_core::version::{collect_version, format_compact, render_version};
+use velm_core::ws::{discover_workspaces, open_workspace, pin_workspace, render_workspace_list, render_workspace_open, trust_workspace, unpin_workspace, untrust_workspace};
 
 const ROOT_HELP: &str = "\
 velm
@@ -37,6 +39,8 @@ Commands
   update      Update managed configuration
   deps        Inspect or synchronize dependencies
   context     Explain project context and toolchains
+  ws          Discover, pin, and switch project workspaces
+  ssh         Launch SSH hosts with guardrails and sync remote preferences
   run         Discover and execute repository tasks
   diff        Inspect drift in managed configuration files
   backup      Create a manual backup
@@ -87,6 +91,8 @@ fn run() -> CmdResult {
         "doctor" => cmd_doctor(raw_args),
         "deps" => cmd_deps(raw_args),
         "context" => cmd_context(raw_args),
+        "ws" => cmd_ws(raw_args),
+        "ssh" => cmd_ssh(raw_args),
         "run" => cmd_run(raw_args),
         "diff" => cmd_diff(raw_args),
         "backup" => cmd_backup(raw_args),
@@ -945,4 +951,313 @@ Inspect workspace context for PATH.\n  --format human|plain|json\n  --color auto
     let mut stdout = io::stdout().lock();
     render_status(&report, format, color, &paths, &mut stdout).map_err(|e| (1, e.to_string()))?;
     Ok(ExitCode::SUCCESS)
+}
+
+fn cmd_ws(args: Vec<String>) -> CmdResult {
+    let mut format = OutputFormat::Human;
+    let mut color = ColorMode::Auto;
+    let mut quiet = false;
+    let mut prefer_tmux = false;
+    let mut alias_opt: Option<String> = None;
+    let mut positionals: Vec<String> = Vec::new();
+    let mut parser = lexopt::Parser::from_args(args);
+
+    while let Some(arg) = parser.next().map_err(|e| usage_err(e.to_string()))? {
+        match arg {
+            Short('h') | Long("help") => {
+                println!(
+                    "Usage: velm ws [list|open <name>|<name>|pin [path]|unpin <name>|trust [path]|untrust [path]] [options]\n\n\
+Actions:\n  list                     Discover and list Git workspaces with runtime context badges.\n  \
+<name>, open <name>      Switch to a workspace (tmux session, WT layout, or shell cd directive).\n  \
+pin [path]               Pin a directory to ~/.config/velm/workspaces.toml.\n  \
+unpin <name>             Remove a pinned workspace alias.\n  \
+trust [path]             Record SHA-256 trust for a repo's .velm.toml layout.\n  \
+untrust [path]           Revoke trust for a repo's .velm.toml layout.\n\n\
+Options:\n  --name ALIAS             Custom alias when pinning a workspace.\n  \
+--tmux                   Prefer creating/attaching a tmux session on Unix.\n  \
+--format human|plain|json\n  --color auto|always|never\n  \
+--quiet                  Print no result output.\n  -h, --help               Show this help."
+                );
+                return Ok(ExitCode::SUCCESS);
+            }
+            Long("quiet") => quiet = true,
+            Long("tmux") => prefer_tmux = true,
+            Long("name") => {
+                let val = parser
+                    .value()
+                    .map_err(|_| usage_err("Missing value for --name."))?;
+                alias_opt = Some(val.to_string_lossy().into_owned());
+            }
+            Long("format") => {
+                let val = parser
+                    .value()
+                    .map_err(|_| usage_err("Missing value for --format."))?;
+                format = OutputFormat::parse(&val.to_string_lossy()).map_err(usage_err)?;
+            }
+            Long("color") => {
+                let val = parser
+                    .value()
+                    .map_err(|_| usage_err("Missing value for --color."))?;
+                color = ColorMode::parse(&val.to_string_lossy()).map_err(usage_err)?;
+            }
+            Value(v) => positionals.push(v.to_string_lossy().into_owned()),
+            other => return Err(usage_err(format!("Unknown option: {}", other.unexpected()))),
+        }
+    }
+
+    let paths = VelmPaths::resolve().map_err(|e| usage_err(e.to_string()))?;
+    let mut stdout = io::stdout().lock();
+
+    match positionals.first().map(String::as_str) {
+        None | Some("list") => {
+            let report = discover_workspaces(&paths);
+            if !quiet {
+                render_workspace_list(&report, format, color, &paths, &mut stdout)
+                    .map_err(|e| (1, e.to_string()))?;
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Some("pin") => {
+            let target = match positionals.get(1) {
+                Some(p) => PathBuf::from(p),
+                None => env::current_dir().map_err(|e| usage_err(e.to_string()))?,
+            };
+            let pinned = pin_workspace(&paths, &target, alias_opt.as_deref()).map_err(usage_err)?;
+            if !quiet {
+                let r = velm_core::ui::Renderer::new(format, color, &paths);
+                match format {
+                    OutputFormat::Json => {
+                        let _ = writeln!(
+                            stdout,
+                            "{{\"command\":\"ws\",\"action\":\"pin\",\"name\":\"{}\",\"path\":\"{}\"}}",
+                            pinned.name.replace('"', "\\\""),
+                            pinned.path.replace('\\', "\\\\").replace('"', "\\\"")
+                        );
+                    }
+                    OutputFormat::Plain => {
+                        let _ = writeln!(stdout, "workspace\tpinned\t{}\t{}", pinned.name, pinned.path);
+                    }
+                    OutputFormat::Human => {
+                        let _ = r.title(&mut stdout, "workspaces");
+                        let _ = r.row(&mut stdout, &pinned.name, &pinned.path, velm_core::ui::Tone::Accent);
+                        let _ = r.outcome(&mut stdout, velm_core::ui::Tone::Success, "Workspace pinned");
+                    }
+                }
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Some("unpin") => {
+            let Some(name) = positionals.get(1) else {
+                return Err(usage_err("Missing workspace alias for unpin."));
+            };
+            let removed = unpin_workspace(&paths, name).map_err(usage_err)?;
+            if !removed {
+                return Err(usage_err(format!("Pinned workspace not found: {name}")));
+            }
+            if !quiet {
+                let r = velm_core::ui::Renderer::new(format, color, &paths);
+                match format {
+                    OutputFormat::Json => {
+                        let _ = writeln!(
+                            stdout,
+                            "{{\"command\":\"ws\",\"action\":\"unpin\",\"name\":\"{}\"}}",
+                            name.replace('"', "\\\"")
+                        );
+                    }
+                    OutputFormat::Plain => {
+                        let _ = writeln!(stdout, "workspace\tunpinned\t{name}");
+                    }
+                    OutputFormat::Human => {
+                        let _ = r.outcome(&mut stdout, velm_core::ui::Tone::Success, &format!("Unpinned · {name}"));
+                    }
+                }
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Some("trust") => {
+            let target = match positionals.get(1) {
+                Some(p) => PathBuf::from(p),
+                None => env::current_dir().map_err(|e| usage_err(e.to_string()))?,
+            };
+            let (dir_str, hash) = trust_workspace(&paths, &target).map_err(usage_err)?;
+            if !quiet {
+                let r = velm_core::ui::Renderer::new(format, color, &paths);
+                let short: String = hash.chars().take(12).collect();
+                match format {
+                    OutputFormat::Json => {
+                        let _ = writeln!(
+                            stdout,
+                            "{{\"command\":\"ws\",\"action\":\"trust\",\"path\":\"{}\",\"sha256\":\"{hash}\"}}",
+                            dir_str.replace('\\', "\\\\").replace('"', "\\\"")
+                        );
+                    }
+                    OutputFormat::Plain => {
+                        let _ = writeln!(stdout, "workspace\ttrusted\t{dir_str}\t{hash}");
+                    }
+                    OutputFormat::Human => {
+                        let _ = r.title(&mut stdout, "workspaces");
+                        let _ = r.row(&mut stdout, "Trusted", &dir_str, velm_core::ui::Tone::Accent);
+                        let _ = r.row(&mut stdout, "Manifest", &format!("sha256:{short}"), velm_core::ui::Tone::Muted);
+                        let _ = r.outcome(&mut stdout, velm_core::ui::Tone::Success, "Workspace layout trusted");
+                    }
+                }
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Some("untrust") => {
+            let target = match positionals.get(1) {
+                Some(p) => PathBuf::from(p),
+                None => env::current_dir().map_err(|e| usage_err(e.to_string()))?,
+            };
+            let removed = untrust_workspace(&paths, &target).map_err(usage_err)?;
+            if !quiet {
+                let r = velm_core::ui::Renderer::new(format, color, &paths);
+                match format {
+                    OutputFormat::Json => {
+                        let _ = writeln!(
+                            stdout,
+                            "{{\"command\":\"ws\",\"action\":\"untrust\",\"removed\":{removed}}}"
+                        );
+                    }
+                    OutputFormat::Plain => {
+                        let _ = writeln!(stdout, "workspace\tuntrusted\t{}", u8::from(removed));
+                    }
+                    OutputFormat::Human => {
+                        let msg = if removed {
+                            "Workspace trust revoked"
+                        } else {
+                            "Workspace was not trusted"
+                        };
+                        let _ = r.outcome(&mut stdout, velm_core::ui::Tone::Text, msg);
+                    }
+                }
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Some("open") => {
+            let Some(target) = positionals.get(1) else {
+                return Err(usage_err("Missing workspace name or path for open."));
+            };
+            let report = open_workspace(&paths, target, prefer_tmux).map_err(usage_err)?;
+            if !quiet {
+                render_workspace_open(&report, format, color, &paths, &mut stdout)
+                    .map_err(|e| (1, e.to_string()))?;
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Some(target) => {
+            let report = open_workspace(&paths, target, prefer_tmux).map_err(usage_err)?;
+            if !quiet {
+                render_workspace_open(&report, format, color, &paths, &mut stdout)
+                    .map_err(|e| (1, e.to_string()))?;
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+    }
+}
+
+fn cmd_ssh(args: Vec<String>) -> CmdResult {
+    let mut pre_args: Vec<String> = Vec::new();
+    let mut extra_args: Vec<String> = Vec::new();
+    let mut seen_sep = false;
+    for a in args {
+        if !seen_sep && a == "--" {
+            seen_sep = true;
+            continue;
+        }
+        if seen_sep {
+            extra_args.push(a);
+        } else {
+            pre_args.push(a);
+        }
+    }
+
+    let mut format = OutputFormat::Human;
+    let mut color = ColorMode::Auto;
+    let mut quiet = false;
+    let mut bootstrap = false;
+    let mut dry_run = false;
+    let mut tag: Option<String> = None;
+    let mut positionals: Vec<String> = Vec::new();
+    let mut parser = lexopt::Parser::from_args(pre_args);
+
+    while let Some(arg) = parser.next().map_err(|e| usage_err(e.to_string()))? {
+        match arg {
+            Short('h') | Long("help") => {
+                println!(
+                    "Usage: velm ssh [list|connect <host>|<host>|sync <host>] [options] [-- <ssh args...>]\n\n\
+Actions:\n  list                     List hosts parsed from ~/.ssh/config with environment roles.\n  \
+<host>, connect <host>   Connect with tab title and prod/staging OSC guardrails.\n  \
+sync <host>              Sync active theme and safe non-secret preferences to a remote host.\n\n\
+Options:\n  --bootstrap              Bootstrap velm server profile on remote host if missing.\n  \
+--tag TAG                Pin release tag when bootstrapping.\n  \
+--dry-run                Preview remote sync plan without connecting.\n  \
+--format human|plain|json\n  --color auto|always|never\n  \
+--quiet                  Print no result output.\n  -h, --help               Show this help."
+                );
+                return Ok(ExitCode::SUCCESS);
+            }
+            Long("quiet") => quiet = true,
+            Long("bootstrap") => bootstrap = true,
+            Long("dry-run") => dry_run = true,
+            Long("tag") => {
+                let val = parser
+                    .value()
+                    .map_err(|_| usage_err("Missing value for --tag."))?;
+                tag = Some(val.to_string_lossy().into_owned());
+            }
+            Long("format") => {
+                let val = parser
+                    .value()
+                    .map_err(|_| usage_err("Missing value for --format."))?;
+                format = OutputFormat::parse(&val.to_string_lossy()).map_err(usage_err)?;
+            }
+            Long("color") => {
+                let val = parser
+                    .value()
+                    .map_err(|_| usage_err("Missing value for --color."))?;
+                color = ColorMode::parse(&val.to_string_lossy()).map_err(usage_err)?;
+            }
+            Value(v) => positionals.push(v.to_string_lossy().into_owned()),
+            other => return Err(usage_err(format!("Unknown option: {}", other.unexpected()))),
+        }
+    }
+
+    let paths = VelmPaths::resolve().map_err(|e| usage_err(e.to_string()))?;
+
+    match positionals.first().map(String::as_str) {
+        None | Some("list") => {
+            let report = discover_hosts(&paths);
+            if !quiet {
+                let mut stdout = io::stdout().lock();
+                render_ssh_list(&report, format, color, &paths, &mut stdout)
+                    .map_err(|e| (1, e.to_string()))?;
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Some("sync") => {
+            let Some(host) = positionals.get(1) else {
+                return Err(usage_err("Missing host for `velm ssh sync <host>`."));
+            };
+            let report = sync_remote(&paths, host, bootstrap, tag.as_deref(), dry_run, quiet)
+                .map_err(|e| (1, e))?;
+            if !quiet {
+                let mut stdout = io::stdout().lock();
+                render_ssh_sync(&report, format, color, &paths, &mut stdout)
+                    .map_err(|e| (1, e.to_string()))?;
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Some("connect") => {
+            let Some(host) = positionals.get(1) else {
+                return Err(usage_err("Missing host for `velm ssh connect <host>`."));
+            };
+            let code = connect_ssh(&paths, host, &extra_args).map_err(|e| (1, e))?;
+            Ok(ExitCode::from(code as u8))
+        }
+        Some(host) => {
+            let code = connect_ssh(&paths, host, &extra_args).map_err(|e| (1, e))?;
+            Ok(ExitCode::from(code as u8))
+        }
+    }
 }

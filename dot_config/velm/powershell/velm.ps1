@@ -11,6 +11,8 @@ Commands
   update      Update managed configuration
   deps        Inspect or synchronize dependencies
   context     Explain project context and toolchains
+  ws          Discover, pin, and switch project workspaces
+  ssh         Launch SSH hosts with guardrails and sync remote preferences
   run         Discover and execute repository tasks
   diff        Inspect drift in managed configuration files
   backup      Create a manual backup
@@ -289,7 +291,7 @@ function Invoke-VelmCommand {
             }
             return
         }
-        {$_ -in @('run','diff')} {
+        {$_ -in @('ws','ssh','run','diff')} {
             if(-not (Invoke-VelmNativeCommand -CommandArgs (@($command)+$rest))){
                 throw "velm $command requires the compiled native binary (~/.local/bin/velm.exe or `$env:VELM_BIN)."
             }

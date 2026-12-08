@@ -144,18 +144,47 @@ else
   alias ll='ls -lah'
 fi
 
-velm() {
-  command velm "$@"
-  local rc=$?
-  if (( rc == 0 )) && [[ ${1:-} == theme && ${2:-status} != status && ${2:-} != list && ${2:-} != check && ${2:-} != -h && ${2:-} != --help ]]; then
-    local cfg="${XDG_CONFIG_HOME:-$HOME/.config}/velm"
-    if [[ -r "$cfg/generated/theme.zsh" ]]; then
-      source "$cfg/generated/theme.zsh"
-      _velm_apply_shell_theme
-    elif [[ -r "$cfg/theme.zsh" ]]; then
-      source "$cfg/theme.zsh"
-      _velm_apply_shell_theme
-    fi
+_velm_reload_session_theme() {
+  local cfg="${XDG_CONFIG_HOME:-$HOME/.config}/velm"
+  if [[ -r "$cfg/generated/theme.zsh" ]]; then
+    source "$cfg/generated/theme.zsh"
+    _velm_apply_shell_theme
+  elif [[ -r "$cfg/theme.zsh" ]]; then
+    source "$cfg/theme.zsh"
+    _velm_apply_shell_theme
   fi
-  return $rc
+}
+
+velm() {
+  local sub=${1:-}
+  case "$sub" in
+    theme|ws|ssh|ui)
+      local dfile='' rc=0 applied_theme=0 kind val
+      dfile=$(mktemp -t velm-dir.XXXXXX 2>/dev/null) || dfile=''
+      if [[ -n $dfile ]]; then
+        VELM_DIRECTIVE_FILE="$dfile" command velm "$@"
+        rc=$?
+        if (( rc == 0 )) && [[ -s $dfile ]]; then
+          while IFS=$'	' read -r kind val; do
+            case "$kind" in
+              cd) [[ -n $val && -d $val ]] && builtin cd -- "$val" ;;
+              reload-theme) _velm_reload_session_theme; applied_theme=1 ;;
+              title) [[ -n $val ]] && (( $+functions[_velm_set_title] )) && _velm_set_title "$val" ;;
+            esac
+          done < "$dfile"
+        fi
+        rm -f -- "$dfile"
+      else
+        command velm "$@"
+        rc=$?
+      fi
+      if (( rc == 0 && applied_theme == 0 )) && [[ $sub == theme && ${2:-status} != status && ${2:-} != list && ${2:-} != check && ${2:-} != -h && ${2:-} != --help ]]; then
+        _velm_reload_session_theme
+      fi
+      return $rc
+      ;;
+    *)
+      command velm "$@"
+      ;;
+  esac
 }

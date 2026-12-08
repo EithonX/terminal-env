@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::color::{
     contrast_ratio, hue_distance, is_valid_hex, oklch, relative_luminance, AuditIssue, ThemeAudit,
 };
+use crate::directive;
 use crate::paths::{find_on_path, read_trimmed_file, VelmPaths};
 use crate::ui::{clean_text, parse_hex_rgb, ColorMode, OutputFormat, Renderer, Tone};
 
@@ -1128,6 +1129,7 @@ theme[process_start]=\"{}\"\ntheme[process_mid]=\"{}\"\ntheme[process_end]=\"{}\
 
     // Persist active theme state
     atomic_write(&state.join("theme"), &format!("{name}\n")).map_err(|e| e.to_string())?;
+    let _ = directive::emit_reload_theme();
 
     if emit_osc {
         emit_live_osc(&t);
