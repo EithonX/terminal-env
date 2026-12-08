@@ -98,13 +98,17 @@ assert re.search(r'^OH_MY_POSH_VERSION=\d+\.\d+\.\d+', v, re.M)
 assert re.search(r'^ZSH_AUTOSUGGESTIONS_REF=\S+', v, re.M)
 assert not (r/'executable_dot_local').exists()
 assert r'.\tests\smoke.ps1' in (r/'.github/PULL_REQUEST_TEMPLATE.md').read_text(encoding='utf-8')
+skip_dirs = {'.git', 'target', 'dist', 'dist-bin', 'dist-preview', '__pycache__', '.local-test', 'rendered'}
 for p in r.rglob('*'):
-    if not p.is_file() or '.git' in p.parts:
+    if not p.is_file():
         continue
-    if p.suffix in {'.ps1', '.png', '.gif', '.webp'}:
+    rel = p.relative_to(r)
+    if any(part in skip_dirs for part in rel.parts):
+        continue
+    if p.suffix in {'.ps1', '.png', '.gif', '.webp', '.pyc'}:
         continue
     if b'\r\n' in p.read_bytes():
-        raise AssertionError(f'Non-PowerShell file contains CRLF: {p.relative_to(r)}')
+        raise AssertionError(f'Non-PowerShell file contains CRLF: {rel}')
 unified = r/'dot_local/bin/executable_velm'
 assert unified.is_file() and unified.read_text().startswith('#!/usr/bin/env bash')
 helpers = sorted((r/'dot_local/bin').glob('executable_velm-*'))
@@ -242,8 +246,9 @@ ROOT_FOR_PY="$ROOT" python3 - <<'PY2' || bad 'PowerShell Set-Content safety'
 import os
 from pathlib import Path
 r=Path(os.environ['ROOT_FOR_PY'])
+skip_dirs = {'.git', 'target', 'dist', 'dist-bin', 'dist-preview', 'tests', '.local-test', 'rendered'}
 for p in r.rglob('*.ps1'):
-    if 'tests' in p.parts:
+    if any(part in skip_dirs for part in p.relative_to(r).parts):
         continue
     for no,line in enumerate(p.read_text(errors='ignore').splitlines(), 1):
         stripped=line.lstrip()

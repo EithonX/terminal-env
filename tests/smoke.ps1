@@ -5,7 +5,8 @@ $root = Split-Path -Parent $PSScriptRoot
 [void](Get-Content -LiteralPath (Join-Path $root 'dot_config\oh-my-posh\velm.omp.json') -Raw | ConvertFrom-Json)
 [void](Get-Content -LiteralPath (Join-Path $root 'dot_config\windows-terminal\velm.json') -Raw | ConvertFrom-Json)
 
-$files = Get-ChildItem -LiteralPath $root -Recurse -Filter '*.ps1' -File
+$skipPattern = '(?i)[\\/](?:\.git|target|dist|dist-bin|dist-preview|\.local-test|rendered)[\\/]'
+$files = @(Get-ChildItem -LiteralPath $root -Recurse -Filter '*.ps1' -File | Where-Object { $_.FullName -notmatch $skipPattern })
 $asts = @{}
 foreach ($file in $files) {
     $tokens = $null
@@ -45,6 +46,7 @@ foreach ($file in $files) {
 
 $unixTextFiles = @(
     Get-ChildItem -LiteralPath $root -Recurse -File | Where-Object {
+        $_.FullName -notmatch $skipPattern -and (
         $_.Name -like '*.sh' -or
         $_.Name -like '*.zsh' -or
         $_.Name -like '*.zsh.tmpl' -or
@@ -52,7 +54,7 @@ $unixTextFiles = @(
         $_.FullName -eq (Join-Path $root 'dot_zshenv.tmpl') -or
         $_.FullName -eq (Join-Path $root 'dot_config\zsh\dot_zprofile') -or
         $_.FullName -eq (Join-Path $root 'dot_config\zsh\dot_zshrc')
-    }
+    ) }
 )
 foreach ($file in $unixTextFiles) {
     if ([IO.File]::ReadAllBytes($file.FullName) -contains [byte]13) {
