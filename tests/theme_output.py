@@ -7,10 +7,11 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+RUST_BIN = os.environ.get('VELM_RUST_BIN', '').strip()
 THEME = ROOT / 'dot_local/bin/executable_velm-theme'
 BASH = shutil.which('bash')
-if not BASH:
-    raise SystemExit('theme output tests require bash')
+if not RUST_BIN and not BASH:
+    raise SystemExit('theme output tests require bash or VELM_RUST_BIN')
 
 
 def run_theme(home: Path, *args: str, extra_env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
@@ -19,6 +20,8 @@ def run_theme(home: Path, *args: str, extra_env: dict[str, str] | None = None) -
         'HOME': str(home),
         'XDG_CONFIG_HOME': str(home / '.config'),
         'XDG_CACHE_HOME': str(home / '.cache'),
+        'XDG_DATA_HOME': str(home / '.local/share'),
+        'XDG_STATE_HOME': str(home / '.local/state'),
         'TERM': 'xterm-256color',
         'COLUMNS': '80',
         'VELM_GHOSTTY_LIVE_RELOAD': '0',
@@ -26,7 +29,8 @@ def run_theme(home: Path, *args: str, extra_env: dict[str, str] | None = None) -
     env.pop('NO_COLOR', None)
     if extra_env:
         env.update(extra_env)
-    return subprocess.run([BASH, str(THEME), *args], env=env, text=True, capture_output=True)
+    cmd = [RUST_BIN, 'theme', *args] if RUST_BIN else [BASH, str(THEME), *args]
+    return subprocess.run(cmd, env=env, text=True, capture_output=True)
 
 
 catalog_names = sorted(p.stem for p in (ROOT / 'dot_config/velm/themes').glob('*.json'))
@@ -101,6 +105,25 @@ with tempfile.TemporaryDirectory(prefix='velm-theme-') as td:
     assert f'"{light_data["accent"]}"' in (cfg / 'lazygit/config.yml').read_text()
     assert f'fg = "{light_data["accent"]}"' in (cfg / 'yazi/theme.toml').read_text()
     assert f'theme[main_bg]="{light_data["bg"]}"' in (cfg / 'btop/themes/velm.theme').read_text()
+
+    if RUST_BIN:
+        # Native Rust engine also generates LS_COLORS + .tmTheme + supports check and auto.
+        ls_colors = (cfg / 'velm/generated/ls-colors').read_text()
+        assert 'di=1;38;2;' in ls_colors and '*.rs=38;2;' in ls_colors
+        tmtheme = (cfg / 'velm/generated/velm.tmTheme').read_text()
+        assert '<plist version="1.0">' in tmtheme and light_data['accent'] in tmtheme
+
+        checked = run_theme(home, 'check', '--format=json')
+        assert checked.returncode == 0, checked.stderr + checked.stdout
+        chk_payload = json.loads(checked.stdout)
+        assert chk_payload['ok'] is True and len(chk_payload['themes']) == len(catalog_names)
+
+        auto_dark = run_theme(home, 'auto', '--format=json', extra_env={'VELM_OS_APPEARANCE': 'dark'})
+        assert auto_dark.returncode == 0, auto_dark.stderr
+        assert json.loads(auto_dark.stdout)['theme'] == 'obsidian-slate'
+        auto_light = run_theme(home, 'auto', '--format=json', extra_env={'VELM_OS_APPEARANCE': 'light'})
+        assert auto_light.returncode == 0, auto_light.stderr
+        assert json.loads(auto_light.stdout)['theme'] == 'alabaster-slate'
 
     local_dir = cfg / 'velm/local-themes'
     local_dir.mkdir(parents=True)

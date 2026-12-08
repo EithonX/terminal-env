@@ -10,6 +10,7 @@ Usage
   velm <command> [options]
 
 Commands
+  status      Show workbench overview, theme, and active workspace
   doctor      Check the environment
   update      Update managed configuration
   deps        Inspect or synchronize dependencies
@@ -28,6 +29,87 @@ fail_usage(){
   printf '%s\n' "$1" >&2
   usage >&2
   exit 2
+}
+
+resolve_native_bin(){
+  [[ ${VELM_BACKEND:-auto} == script ]] && return 1
+  local candidate=${VELM_BIN:-"$HOME/.local/libexec/velm/velm"}
+  [[ -n $candidate && -x $candidate ]] || return 1
+  printf '%s\n' "$candidate"
+}
+
+run_native_or_fallback(){
+  local bin=''
+  if bin=$(resolve_native_bin); then
+    exec "$bin" "$@"
+  fi
+  return 1
+}
+
+status_command(){
+  run_native_or_fallback status "$@" || true
+  local format=human color=auto quiet=0
+  while (($#)); do
+    case "$1" in
+      --format) (($# >= 2)) || { printf '%s\n' 'Missing value for --format.' >&2; exit 2; }; format=$2; shift 2 ;;
+      --format=*) format=${1#*=}; shift ;;
+      --color) (($# >= 2)) || { printf '%s\n' 'Missing value for --color.' >&2; exit 2; }; color=$2; shift 2 ;;
+      --color=*) color=${1#*=}; shift ;;
+      --cwd) (($# >= 2)) || { printf '%s\n' 'Missing value for --cwd.' >&2; exit 2; }; shift 2 ;;
+      --cwd=*) shift ;;
+      --quiet) quiet=1; shift ;;
+      -h|--help)
+        cat <<'USAGE'
+Usage: velm status [options]
+
+Options:
+  --cwd PATH              Inspect workspace context for PATH.
+  --format human|plain|json
+  --color auto|always|never
+  --quiet                 Print no result output.
+  -h, --help              Show this help.
+USAGE
+        return 0 ;;
+      *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
+    esac
+  done
+  case "$format" in human|plain|json) ;; *) printf 'Invalid format: %s\n' "$format" >&2; exit 2 ;; esac
+  case "$color" in auto|always|never) ;; *) printf 'Invalid color mode: %s\n' "$color" >&2; exit 2 ;; esac
+  (( quiet )) && return 0
+
+  local ui_lib="$script_dir/../lib/velm/output.sh"
+  [[ -r $ui_lib ]] || { printf 'velm output library is missing: %s\n' "$ui_lib" >&2; exit 2; }
+  # shellcheck disable=SC1090
+  source "$ui_lib"
+  velm_ui_init "$format" "$color" || { printf '%s\n' 'Could not initialize output mode.' >&2; exit 2; }
+
+  local state="$HOME/.local/state/velm" source="$HOME/.local/share/velm/source"
+  local profile theme release deps_pending=0
+  profile=$(cat "$state/profile" 2>/dev/null || printf unknown)
+  theme=$(tr -d '[:space:]' < "$state/theme" 2>/dev/null || printf obsidian-slate)
+  release=$(tr -d '[:space:]' < "$source/VERSION" 2>/dev/null || true)
+  [[ -f "$state/deps-pending" ]] && deps_pending=1
+  profile=$(velm_ui_clean_text "$profile")
+  theme=$(velm_ui_clean_text "$theme")
+  release=$(velm_ui_clean_text "$release")
+
+  case "$format" in
+    human)
+      velm_ui_title status
+      velm_ui_row Profile "$profile"
+      [[ -n $release ]] && velm_ui_row Release "$release" accent
+      velm_ui_row Theme "$theme"
+      if (( deps_pending )); then velm_ui_attention warn Dependencies 'manifest changed; run velm deps sync'
+      else velm_ui_row Dependencies synchronized success
+      fi
+      ;;
+    plain)
+      printf 'status\tenv\t%s\t%s\t%s\n' "$profile" "$release" "$theme"
+      ;;
+    json)
+      printf '{"command":"status","profile":%s,"release":%s,"theme":%s,"deps_pending":%s}\n'         "$(velm_ui_json_string "$profile")" "$(velm_ui_json_string "$release")"         "$(velm_ui_json_string "$theme")" "$([[ $deps_pending == 1 ]] && printf true || printf false)"
+      ;;
+  esac
 }
 
 resolve_command(){
@@ -216,9 +298,15 @@ compact_version(){
 (($#)) || { usage; exit 0; }
 case "$1" in
   -h|--help|help) usage; exit 0 ;;
-  -V|--version) compact_version; exit 0 ;;
-  doctor|update|context|backup|rollback|theme)
+  -V|--version) run_native_or_fallback "$1" || true; compact_version; exit 0 ;;
+  status)
+    shift; status_command "$@" ;;
+  doctor|update|backup|rollback)
     command=$1; shift; run_command "$command" "$@" ;;
+  context|theme)
+    command=$1; shift
+    run_native_or_fallback "$command" "$@" || true
+    run_command "$command" "$@" ;;
   deps)
     shift
     if (($# == 0)); then set -- status
@@ -227,8 +315,12 @@ case "$1" in
     run_command deps "$@"
     ;;
   keys)
-    shift; keys_command "$@" ;;
+    shift
+    run_native_or_fallback keys "$@" || true
+    keys_command "$@" ;;
   version)
-    shift; version_command "$@" ;;
+    shift
+    run_native_or_fallback version "$@" || true
+    version_command "$@" ;;
   *) fail_usage "Unknown command: $1" ;;
 esac

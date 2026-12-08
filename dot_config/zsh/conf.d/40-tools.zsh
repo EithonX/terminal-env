@@ -36,7 +36,11 @@ _velm_apply_shell_theme() {
   fi
 
   if [[ ${TERM:-} != dumb && -z ${NO_COLOR:-} ]]; then
-    [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/velm/ls-colors" ]] && export LS_COLORS="$(<"${XDG_CACHE_HOME:-$HOME/.cache}/velm/ls-colors")"
+    if [[ -r "${XDG_CONFIG_HOME:-$HOME/.config}/velm/generated/ls-colors" ]]; then
+      export LS_COLORS="$(<"${XDG_CONFIG_HOME:-$HOME/.config}/velm/generated/ls-colors")"
+    elif [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/velm/ls-colors" ]]; then
+      export LS_COLORS="$(<"${XDG_CACHE_HOME:-$HOME/.cache}/velm/ls-colors")"
+    fi
     if (( $+functions[fzf-tab-complete] )); then
       zstyle ':fzf-tab:*' fzf-flags --style=minimal --height=~60% --min-height=10+ --layout=reverse --info=inline-right --no-separator --pointer=› --marker=+ --preview-window=right,55%,border-left --color="${VELM_FZF_COLOR:-bg+:#151b22,bg:#0a0e13,spinner:#707c88,hl:#7cc4e4,fg:#e6ebf0,header:#707c88,info:#707c88,pointer:#7cc4e4,marker:#7cc4e4,prompt:#7cc4e4,hl+:#7cc4e4,border:#28323d,label:#a2acb7}"
     fi
@@ -143,7 +147,7 @@ fi
 velm() {
   command velm "$@"
   local rc=$?
-  if (( rc == 0 )) && [[ ${1:-} == theme && ${2:-status} != status && ${2:-} != list && ${2:-} != -h && ${2:-} != --help ]]; then
+  if (( rc == 0 )) && [[ ${1:-} == theme && ${2:-status} != status && ${2:-} != list && ${2:-} != check && ${2:-} != -h && ${2:-} != --help ]]; then
     local cfg="${XDG_CONFIG_HOME:-$HOME/.config}/velm"
     if [[ -r "$cfg/generated/theme.zsh" ]]; then
       source "$cfg/generated/theme.zsh"

@@ -291,9 +291,9 @@ try {
         $sub = if ($tokens.Count -ge 2) { $tokens[1] } else { '' }
         $candidates = @()
         if ($tokens.Count -le 2 -and ($tokens.Count -eq 1 -or $wordToComplete)) {
-            $candidates = @('doctor','update','deps','context','theme','keys','backup','rollback','version')
+            $candidates = @('status','doctor','update','deps','context','theme','keys','backup','rollback','version')
         } elseif ($sub -eq 'theme') {
-            $candidates = @('status','list','set')
+            $candidates = @('status','list','set','auto','check')
             foreach ($dir in @(
                 (Join-Path $HOME '.config\velm\themes'),
                 (Join-Path $HOME '.config\velm\local-themes')

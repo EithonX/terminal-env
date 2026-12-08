@@ -4,6 +4,17 @@ All notable changes to velm are documented in this file.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-08
+
+### Added
+- Compiled pure-Rust `velm` CLI workspace (`cli/velm-core` + `cli/velm`) implementing `status`, `context`, `theme`, `keys`, `version`, and `wt set-default` with zero C `-sys` dependencies.
+- `velm status` one-screen workbench dashboard summarizing release/revision, active theme, dependency sync/backup safety state, and active workspace toolchain context.
+- `velm theme check [name|path]` perceptual color linter validating WCAG contrast ratios, OKLCH hue separation, and appearance-aware ANSI pole invariants on built-in and `local-themes/*.json` manifests.
+- `velm theme auto` OS light/dark appearance sync (Windows Registry, macOS `AppleInterfaceStyle`, Linux `gsettings`, plus `~/.config/velm/appearance.toml` preferences).
+- Native Rust semantic `LS_COLORS` generator (`~/.config/velm/generated/ls-colors`) and TextMate `.tmTheme` generation (`~/.config/velm/generated/velm.tmTheme`) alongside full multi-surface atomic switching.
+- Hybrid native-binary dispatch on Unix (`~/.local/libexec/velm/velm`) and Windows (`~/.local/bin/velm.exe`) with automatic script fallback and `VELM_BACKEND=script` escape hatch.
+- Cached Rust CI parity checks (`context_resolver.py`, `theme_output.py`), downloadable Windows/Linux preview binaries, and 6-target native static GitHub Release builds (`linux-amd64`, `linux-arm64`, `windows-amd64`, `windows-arm64`, `darwin-arm64`, `darwin-amd64`).
+
 ## [1.0.1] - 2026-12-08
 
 ### Changed

@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to dry-run package (e.g. v1.0.0)'
+        description: 'Release tag to dry-run package (e.g. v1.1.0)'
         required: true
-        default: 'v1.0.0-rc.1'
+        default: 'v1.1.0-rc.1'
 
 permissions:
   contents: read
@@ -33,16 +33,107 @@ jobs:
           bash ./tests/smoke.sh --source-only
           python3 ./tests/docs_quality.py
 
-  publish:
-    name: Build release artifacts and publish
+  build-binaries:
+    name: build / ${{ matrix.asset }}
     needs: [verify]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            asset: linux-amd64
+            archive: tar.gz
+            musl: true
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+            asset: linux-arm64
+            archive: tar.gz
+            musl: true
+          - os: macos-15
+            target: aarch64-apple-darwin
+            asset: darwin-arm64
+            archive: tar.gz
+            musl: false
+          - os: macos-15
+            target: x86_64-apple-darwin
+            asset: darwin-amd64
+            archive: tar.gz
+            musl: false
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            asset: windows-amd64
+            archive: zip
+            musl: false
+          - os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            asset: windows-arm64
+            archive: zip
+            musl: false
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install musl tools (Linux static linking)
+        if: matrix.musl
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: cli
+          key: release-${{ matrix.asset }}
+      - name: Build release binary (Unix)
+        if: matrix.archive == 'tar.gz'
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          tag="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          cargo build --manifest-path cli/Cargo.toml --release --target "${{ matrix.target }}" --bin velm
+          mkdir -p dist-bin
+          stage=$(mktemp -d)
+          cp "cli/target/${{ matrix.target }}/release/velm" "$stage/velm"
+          chmod 0755 "$stage/velm"
+          tar -C "$stage" -czf "dist-bin/velm-${tag}-${{ matrix.asset }}.tar.gz" velm
+          rm -rf "$stage"
+          ls -lh dist-bin/
+      - name: Build release binary (Windows)
+        if: matrix.archive == 'zip'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = "${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          cargo build --manifest-path cli/Cargo.toml --release --target "${{ matrix.target }}" --bin velm
+          New-Item -ItemType Directory -Force -Path dist-bin | Out-Null
+          $bin = "cli\target\${{ matrix.target }}\release\velm.exe"
+          Compress-Archive -LiteralPath $bin -DestinationPath "dist-bin\velm-$tag-${{ matrix.asset }}.zip" -Force
+          Get-ChildItem dist-bin
+      - name: Upload target archive
+        uses: actions/upload-artifact@v7
+        with:
+          name: bin-${{ matrix.asset }}
+          path: dist-bin/*
+
+  publish:
+    name: Package release bundle and publish
+    needs: [verify, build-binaries]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v7
-      - name: Package versioned release archives and checksums
+      - name: Download built target binaries
+        uses: actions/download-artifact@v7
+        with:
+          pattern: bin-*
+          path: dist
+          merge-multiple: true
+      - name: Package versioned source archives and checksums
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -70,4 +161,7 @@ jobs:
           tag="${GITHUB_REF_NAME}"
           prerelease_flag=()
           if [[ $tag == *-* ]]; then prerelease_flag=(--prerelease); fi
-          gh release create "$tag" dist/*             --title "velm $tag"             --generate-notes             "${prerelease_flag[@]}"
+          gh release create "$tag" dist/* \
+            --title "velm $tag" \
+            --generate-notes \
+            "${prerelease_flag[@]}"

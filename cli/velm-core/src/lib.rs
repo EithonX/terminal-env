@@ -1,7 +1,10 @@
+pub mod color;
 pub mod context;
 pub mod git_info;
+pub mod jsonc;
 pub mod keys;
 pub mod paths;
 pub mod status;
+pub mod theme;
 pub mod ui;
 pub mod version;

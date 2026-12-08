@@ -17,6 +17,7 @@ _velm() {
   local curcontext="$curcontext" state line
   local -a commands
   commands=(
+    'status:Show workbench overview, theme, and active workspace'
     'doctor:Check the environment'
     'update:Update managed configuration'
     'deps:Inspect or synchronize dependencies'
@@ -42,7 +43,7 @@ _velm() {
       case "${line[1]}" in
         theme)
           if (( CURRENT == 2 )); then
-            local -a actions=('status:Show active theme' 'list:List available themes' 'set:Apply a theme')
+            local -a actions=('status:Show active theme' 'list:List available themes' 'set:Apply a theme' 'auto:Match OS light/dark appearance' 'check:Audit theme contrast and OKLCH separation')
             _describe -t actions 'theme action' actions
             _velm_themes
           elif (( CURRENT == 3 )) && [[ ${line[2]} == set ]]; then
@@ -83,6 +84,9 @@ _velm() {
           ;;
         context)
           _arguments '--cwd[Target directory]:directory:_directories' '--format[Output format]:format:(human plain json)' '(-h --help)'{-h,--help}'[Show help]'
+          ;;
+        status)
+          _arguments '--cwd[Target directory]:directory:_directories' '--format[Output format]:format:(human plain json)' '--color[Color mode]:mode:(auto always never)' '--quiet[Suppress output]' '(-h --help)'{-h,--help}'[Show help]'
           ;;
         keys|version)
           _arguments '--format[Output format]:format:(human plain json)' '--color[Color mode]:mode:(auto always never)' '--quiet[Suppress output]' '(-h --help)'{-h,--help}'[Show help]'

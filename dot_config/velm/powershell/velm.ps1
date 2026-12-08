@@ -6,6 +6,7 @@ Usage
   velm <command> [options]
 
 Commands
+  status      Show workbench overview, theme, and active workspace
   doctor      Check the environment
   update      Update managed configuration
   deps        Inspect or synchronize dependencies
@@ -18,6 +19,82 @@ Commands
 
 Run `velm <command> --help` for details.
 '@
+}
+
+function Resolve-VelmNativeBinary {
+    if ($env:VELM_BACKEND -eq 'script') { return $null }
+    $candidate = if ($env:VELM_BIN) { $env:VELM_BIN } else { Join-Path $HOME '.local\bin\velm.exe' }
+    if ($candidate -and (Test-Path -LiteralPath $candidate -PathType Leaf)) { return $candidate }
+    return $null
+}
+
+function Invoke-VelmNativeCommand {
+    param([string[]]$CommandArgs)
+    $bin = Resolve-VelmNativeBinary
+    if (-not $bin) { return $false }
+    $global:LASTEXITCODE = 0
+    & $bin @CommandArgs
+    $script:VelmCommandExitCode = if ($LASTEXITCODE -is [int]) { [int]$LASTEXITCODE } else { 0 }
+    if ($script:VelmCommandExitCode -eq 0 -and $CommandArgs.Count -ge 2 -and $CommandArgs[0] -eq 'theme' -and $CommandArgs[1] -notin @('status','list','check','-h','--help')) {
+        if (Get-Command Invoke-VelmApplySessionTheme -ErrorAction SilentlyContinue) {
+            try { Invoke-VelmApplySessionTheme } catch {}
+        }
+    }
+    return $true
+}
+
+function Invoke-VelmStatusCommand {
+    param([string[]]$CommandArgs)
+    if (Invoke-VelmNativeCommand -CommandArgs (@('status') + $CommandArgs)) { return }
+    $format='human';$color='auto';$quiet=$false
+    for($i=0;$i -lt $CommandArgs.Count;$i++){
+        $arg=[string]$CommandArgs[$i]
+        if($arg -in @('-h','--help','-?')){
+            Write-Output @'
+Usage: velm status [options]
+
+Options:
+  --cwd PATH              Inspect workspace context for PATH.
+  --format human|plain|json
+  --color auto|always|never
+  --quiet                 Print no result output.
+  -h, --help              Show this help.
+'@
+            return
+        }
+        if($arg -in @('--quiet','-Quiet')){$quiet=$true;continue}
+        if($arg -in @('--cwd','-Cwd')){if($i+1 -ge $CommandArgs.Count){throw "Missing value for $arg."};$i++;continue}
+        if($arg -like '--cwd=*'){continue}
+        if($arg -in @('--format','-Format')){if($i+1 -ge $CommandArgs.Count){throw "Missing value for $arg."};$i++;$format=[string]$CommandArgs[$i];continue}
+        if($arg -like '--format=*'){$format=$arg.Substring(9);continue}
+        if($arg -in @('--color','-Color')){if($i+1 -ge $CommandArgs.Count){throw "Missing value for $arg."};$i++;$color=[string]$CommandArgs[$i];continue}
+        if($arg -like '--color=*'){$color=$arg.Substring(8);continue}
+        throw "Unknown option: $arg"
+    }
+    $format=$format.ToLowerInvariant();$color=$color.ToLowerInvariant()
+    if($format -notin @('human','plain','json')){throw "Invalid format: $format"}
+    if($color -notin @('auto','always','never')){throw "Invalid color mode: $color"}
+    if($quiet){return}
+    . (Join-Path $PSScriptRoot 'output.ps1')
+    Initialize-VelmUI -Format $format -ColorMode $color
+    $state=Join-Path $HOME '.local\state\velm'
+    $source=Join-Path $HOME '.local\share\velm\source'
+    $managedProfile=if(Test-Path -LiteralPath (Join-Path $state 'profile')){([string](Get-Content -LiteralPath (Join-Path $state 'profile') -Raw)).Trim()}else{'unknown'}
+    $activeTheme=if(Test-Path -LiteralPath (Join-Path $state 'theme')){([string](Get-Content -LiteralPath (Join-Path $state 'theme') -Raw)).Trim()}else{'obsidian-slate'}
+    $release=if(Test-Path -LiteralPath (Join-Path $source 'VERSION')){([string](Get-Content -LiteralPath (Join-Path $source 'VERSION') -Raw)).Trim()}else{''}
+    $depsPending=Test-Path -LiteralPath (Join-Path $state 'deps-pending')
+    if($format -eq 'json'){
+        [pscustomobject]@{command='status';profile=$managedProfile;release=$release;theme=$activeTheme;deps_pending=[bool]$depsPending}|ConvertTo-Json -Compress
+    }elseif($format -eq 'plain'){
+        Write-Output "status`tenv`t$managedProfile`t$release`t$activeTheme"
+    }else{
+        Write-VelmTitle status
+        Write-VelmRow Profile $managedProfile
+        if($release){Write-VelmRow Release $release accent}
+        Write-VelmRow Theme $activeTheme
+        if($depsPending){Write-VelmAttention warn Dependencies 'manifest changed; run velm deps sync'}
+        else{Write-VelmRow Dependencies synchronized success}
+    }
 }
 
 function Resolve-VelmCommandScript {
@@ -187,10 +264,11 @@ function Invoke-VelmCommand {
         '-h' {Show-VelmRootHelp;return}
         '--help' {Show-VelmRootHelp;return}
         'help' {Show-VelmRootHelp;return}
-        '-V' {Write-VelmCompactVersion;return}
-        '--version' {Write-VelmCompactVersion;return}
-        'keys' {Invoke-VelmKeysCommand -CommandArgs $rest;return}
-        'version' {Invoke-VelmVersionCommand -CommandArgs $rest;return}
+        '-V' {if(-not (Invoke-VelmNativeCommand -CommandArgs @('-V'))){Write-VelmCompactVersion};return}
+        '--version' {if(-not (Invoke-VelmNativeCommand -CommandArgs @('--version'))){Write-VelmCompactVersion};return}
+        'status' {Invoke-VelmStatusCommand -CommandArgs $rest;return}
+        'keys' {if(-not (Invoke-VelmNativeCommand -CommandArgs (@('keys')+$rest))){Invoke-VelmKeysCommand -CommandArgs $rest};return}
+        'version' {if(-not (Invoke-VelmNativeCommand -CommandArgs (@('version')+$rest))){Invoke-VelmVersionCommand -CommandArgs $rest};return}
         'deps' {
             if($rest.Count -eq 0){$rest=@('status')}
             elseif($rest[0] -eq 'check'){
@@ -201,7 +279,13 @@ function Invoke-VelmCommand {
             Invoke-VelmDelegatedCommand -Name deps -CommandArgs $rest
             return
         }
-        {$_ -in @('doctor','update','context','backup','rollback','theme')} {
+        {$_ -in @('context','theme')} {
+            if(-not (Invoke-VelmNativeCommand -CommandArgs (@($command)+$rest))){
+                Invoke-VelmDelegatedCommand -Name $command -CommandArgs $rest
+            }
+            return
+        }
+        {$_ -in @('doctor','update','backup','rollback')} {
             Invoke-VelmDelegatedCommand -Name $command -CommandArgs $rest
             return
         }
