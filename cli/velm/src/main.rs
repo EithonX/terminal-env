@@ -252,7 +252,6 @@ Options:\n  --dry-run                Show sync work without changing dependencie
                 );
                 return Ok(ExitCode::SUCCESS);
             }
-            Long("yes") => yes = true,
             Long("dry-run") => dry_run = true,
             Long("verbose") => verbose = true,
             Long("quiet") => quiet = true,
@@ -381,7 +380,7 @@ fn cmd_update(args: Vec<String>) -> CmdResult {
                 println!(
                     "Usage: velm update [options]\n       velm-update [options]\n\n\
 Options:\n  --check                 Check for a source update without applying it.\n  \
-  --force                 Overwrite locally modified managed files.\n  \
+--force                 Overwrite locally modified managed files.\n  \
 --remote NAME           Use a specific configured Git remote.\n  \
 --branch NAME           Use a specific branch.\n  --format human|plain|json\n  \
 --color auto|always|never\n  --quiet                 Print no result output.\n  \
@@ -1025,6 +1024,7 @@ unpin <name>             Remove a pinned workspace alias.\n  \
 trust [path]             Record SHA-256 trust for a repo's .velm.toml layout.\n  \
 untrust [path]           Revoke trust for a repo's .velm.toml layout.\n\n\
 Options:\n  --name ALIAS             Custom alias when pinning a workspace.\n  \
+--yes                    Confirm layout commands when trusting .velm.toml.\n  \
 --tmux                   Prefer creating/attaching a tmux session on Unix.\n  \
 --format human|plain|json\n  --color auto|always|never\n  \
 --quiet                  Print no result output.\n  -h, --help               Show this help."
@@ -1177,6 +1177,7 @@ Actions:\n  list                     List hosts parsed from ~/.ssh/config with e
 sync <host>              Sync active theme and safe non-secret preferences to a remote host.\n\n\
 Options:\n  --bootstrap              Bootstrap velm server profile on remote host if missing.\n  \
 --tag TAG                Pin release tag when bootstrapping.\n  \
+--yes                    Confirm syncing to a prod host without prompting.\n  \
 --dry-run                Preview remote sync plan without connecting.\n  \
 --format human|plain|json\n  --color auto|always|never\n  \
 --quiet                  Print no result output.\n  -h, --help               Show this help."
@@ -1185,6 +1186,7 @@ Options:\n  --bootstrap              Bootstrap velm server profile on remote hos
             }
             Long("quiet") => quiet = true,
             Long("bootstrap") => bootstrap = true,
+            Long("yes") => yes = true,
             Long("dry-run") => dry_run = true,
             Long("tag") => {
                 let val = parser
