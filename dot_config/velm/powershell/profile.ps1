@@ -350,9 +350,9 @@ try {
         } elseif ($sub -eq 'ui') {
             $candidates = @('workspaces','tasks','ssh','themes','system','--cwd','--help')
         } elseif ($sub -eq 'ws') {
-            $candidates = @('list','open','pin','unpin','trust','untrust','--name','--format','--color','--quiet')
+            $candidates = @('list','open','pin','unpin','trust','untrust','--name','--yes','--format','--color','--quiet')
         } elseif ($sub -eq 'ssh') {
-            $candidates = @('list','connect','sync','--bootstrap','--tag','--dry-run','--format','--color','--quiet')
+            $candidates = @('list','connect','sync','--bootstrap','--tag','--dry-run','--yes','--format','--color','--quiet')
         } elseif ($sub -eq 'deps') {
             $candidates = @('status','sync','check','--dry-run','--verbose','--format','--color','--quiet')
         } else {

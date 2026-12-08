@@ -328,7 +328,7 @@ pub fn render_diff(
                     out,
                     Tone::Success,
                     &format!(
-                        "{} Clean · {} managed files match installed source",
+                        "{} No managed drift · {} files",
                         r.glyphs.ok, report.summary.checked
                     ),
                 );
@@ -385,10 +385,7 @@ pub fn render_diff(
                         report.summary.checked, report.summary.modified, report.summary.missing
                     ),
                 )?;
-                r.hint(
-                    out,
-                    "Move personal tweaks into ~/.config/velm/local.* or run `velm update`",
-                )
+                r.hint(out, "Move personal tweaks to ~/.config/velm/local.* or run `velm update --force`")
             } else {
                 r.outcome(
                     out,

@@ -163,7 +163,9 @@ function Stop-ManagedOhMyPosh {
 }
 
 $managed=@(
-    '.config\oh-my-posh','.config\atuin','.config\lazygit','.config\yazi','.config\velm','.local\share\velm','.cache\velm',
+    '.config\oh-my-posh','.config\atuin','.config\lazygit','.config\yazi',
+    '.config\velm\chezmoi.toml','.config\velm\theme.json','.config\velm\themes','.config\velm\generated','.config\velm\powershell',
+    '.local\share\velm','.cache\velm',
     '.local\bin\oh-my-posh.exe','.local\bin\atuin.exe','.local\bin\fzf.exe','.local\bin\zoxide.exe','.local\bin\chezmoi.exe','.local\bin\velm.exe','.local\bin\velm.exe.old'
 )
 $fragment=Join-Path $env:LOCALAPPDATA 'Microsoft\Windows Terminal\Fragments\velm'
@@ -283,6 +285,11 @@ Remove-Item -LiteralPath (Join-Path $State 'no-font') -Force -ErrorAction Silent
 Remove-Item -LiteralPath (Join-Path $State 'no-terminal-config') -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath (Join-Path $State 'theme') -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath (Join-Path $State 'schema-version') -Force -ErrorAction SilentlyContinue
+$velmCfgDir = Join-Path $HOME '.config\velm'
+if ((Test-Path -LiteralPath $velmCfgDir -PathType Container) -and (@(Get-ChildItem -LiteralPath $velmCfgDir -Force -ErrorAction SilentlyContinue).Count -eq 0)) {
+    Remove-Item -LiteralPath $velmCfgDir -Force -ErrorAction SilentlyContinue
+}
+Remove-Item -LiteralPath (Join-Path $State 'prompt-layout') -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath (Join-Path $State 'welcomed') -Force -ErrorAction SilentlyContinue
 
 Write-UninstallResult uninstalled $restoreAvailable

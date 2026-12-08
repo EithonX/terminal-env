@@ -10,7 +10,9 @@ use serde::{Deserialize, Serialize};
 use crate::paths::{canonicalize_clean, find_on_path, VelmPaths};
 use crate::sha256::glob_match;
 use crate::theme::{active_theme_name, is_valid_theme_name, load_manifest, resolve_theme_file};
-use crate::ui::{clean_text, ColorMode, OutputFormat, Renderer, Tone};
+use crate::backup::utc_stamp;
+use crate::ui::{clean_text, ColorMode, OutputFormat, Palette, Renderer, Tone};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct HostsConfig {
@@ -468,12 +470,25 @@ pub fn connect_ssh(
 
     if let Some(env_name) = role.as_deref() {
         if env_name == "prod" || env_name == "staging" {
-            eprintln!("▲ velm ssh · {host} ({env_name} guardrail active)");
+            let r = Renderer::with_tty(
+                OutputFormat::Human,
+                ColorMode::Auto,
+                io::stderr().is_terminal(),
+                Palette::load(paths),
+            );
+            let tone = if env_name == "prod" { Tone::Danger } else { Tone::Warning };
+            let mut stderr = io::stderr().lock();
+            let _ = writeln!(
+                stderr,
+                "{}",
+                r.style(tone, &format!("{} ssh · {host} ({env_name})", r.glyphs.warn))
+            );
         }
     }
 
     let _guard = OscSessionGuard::enter(paths, host, tint.as_deref(), accent.as_deref());
     let status = Command::new(ssh_bin)
+        .arg("--")
         .arg(host)
         .args(extra_args)
         .status()
@@ -520,6 +535,7 @@ pub fn sync_remote(
     bootstrap: bool,
     tag: Option<&str>,
     dry_run: bool,
+    yes: bool,
     quiet: bool,
 ) -> Result<SshSyncReport, String> {
     if host.is_empty() || host.starts_with('-') {
@@ -552,21 +568,55 @@ pub fn sync_remote(
         });
     }
 
+    let hosts_cfg = load_hosts_config(paths);
+    let known = discover_hosts(paths);
+    let matched = known.hosts.iter().find(|h| h.alias == host);
+    let role = match matched {
+        Some(h) => h.env_role.clone(),
+        None => classify_host(host, None, &hosts_cfg).0,
+    };
+    if role.as_deref() == Some("prod") && !yes {
+        if quiet || !io::stdin().is_terminal() {
+            return Err(format!(
+                "Refusing to sync to prod host '{host}' without --yes."
+            ));
+        }
+        eprint!("Sync preferences to prod host '{host}'? [y/N] ");
+        let _ = io::stderr().flush();
+        let mut reply = String::new();
+        let _ = io::stdin().read_line(&mut reply);
+        if !matches!(reply.trim().to_ascii_lowercase().as_str(), "y" | "yes") {
+            return Err("Cancelled.".to_string());
+        }
+    }
+
     let ssh_bin = find_on_path("ssh").ok_or_else(|| "ssh client not found on PATH.".to_string())?;
+    let r = Renderer::with_tty(
+        OutputFormat::Human,
+        ColorMode::Auto,
+        io::stderr().is_terminal(),
+        Palette::load(paths),
+    );
 
     if bootstrap {
+        let url_ref = tag.unwrap_or("master");
         let tag_env = match tag {
             Some(t) => format!("VELM_TAG='{t}' "),
             None => String::new(),
         };
         let remote_cmd = format!(
-            "if [ ! -x \"$HOME/.local/bin/velm\" ]; then curl -fsSL https://raw.githubusercontent.com/EithonX/velm/master/bootstrap.sh | {tag_env}VELM_PROFILE=server bash -s -- --profile server --no-font; fi"
+            "if [ ! -x \"$HOME/.local/bin/velm\" ]; then curl -fsSL https://raw.githubusercontent.com/EithonX/velm/{url_ref}/bootstrap.sh | {tag_env}VELM_PROFILE=server bash -s -- --profile server --no-font; fi"
         );
         if !quiet {
-            eprintln!("→ Ensuring velm server profile on {host}...");
+            let mut stderr = io::stderr().lock();
+            let _ = writeln!(
+                stderr,
+                "{}",
+                r.style(Tone::Muted, &format!("{} bootstrap {host} (server)", r.glyphs.arrow))
+            );
         }
         let status = Command::new(&ssh_bin)
-            .args([host, &remote_cmd])
+            .args(["--", host, &remote_cmd])
             .status()
             .map_err(|e| format!("SSH bootstrap failed: {e}"))?;
         if !status.success() {
@@ -575,8 +625,18 @@ pub fn sync_remote(
     }
 
     if !is_valid_theme_name(&active_theme) {
-        return Err(format!("Active theme name is invalid for remote sync: {active_theme}"));
+        return Err(format!(
+            "Active theme name is invalid for remote sync: {active_theme}"
+        ));
     }
+
+    let stamp = utc_stamp(
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0),
+    );
+    let bak_root = format!(".local/state/velm/backups/ssh-sync-{stamp}");
 
     for (rel, local_path) in &payload {
         if rel.contains("..") || rel.chars().any(char::is_control) {
@@ -590,12 +650,22 @@ pub fn sync_remote(
             .unwrap_or_else(|| ".config/velm".to_string());
         let parent_q = posix_single_quote(&parent);
         let rel_q = posix_single_quote(rel);
-        let remote_cmd = format!("mkdir -p \"$HOME\"/{parent_q} && cat > \"$HOME\"/{rel_q}");
+        let bak_parent_q = posix_single_quote(&format!("{bak_root}/{parent}"));
+        let bak_rel_q = posix_single_quote(&format!("{bak_root}/{rel}"));
+        // Snapshot any pre-existing remote override before atomic replacement.
+        let remote_cmd = format!(
+            "mkdir -p \"$HOME\"/{parent_q} && if [ -f \"$HOME\"/{rel_q} ]; then mkdir -p \"$HOME\"/{bak_parent_q} && cp -p \"$HOME\"/{rel_q} \"$HOME\"/{bak_rel_q}; fi && tmp=\"$HOME\"/{rel_q}.velm-tmp.$$ && cat > \"$tmp\" && mv -f \"$tmp\" \"$HOME\"/{rel_q}"
+        );
         if !quiet {
-            eprintln!("→ Syncing {rel} -> {host}:~/{rel}");
+            let mut stderr = io::stderr().lock();
+            let _ = writeln!(
+                stderr,
+                "{}",
+                r.style(Tone::Muted, &format!("{} {rel} -> {host}:~/{rel}", r.glyphs.arrow))
+            );
         }
         let mut child = Command::new(&ssh_bin)
-            .args([host, &remote_cmd])
+            .args(["--", host, &remote_cmd])
             .stdin(Stdio::piped())
             .spawn()
             .map_err(|e| format!("Failed to start ssh upload: {e}"))?;
@@ -616,10 +686,15 @@ pub fn sync_remote(
         "if [ -x \"$HOME/.local/bin/velm\" ]; then \"$HOME/.local/bin/velm\" theme '{active_theme}' --quiet; fi"
     );
     if !quiet {
-        eprintln!("→ Applying theme '{active_theme}' on {host}...");
+        let mut stderr = io::stderr().lock();
+        let _ = writeln!(
+            stderr,
+            "{}",
+            r.style(Tone::Muted, &format!("{} theme '{active_theme}' on {host}", r.glyphs.arrow))
+        );
     }
     let status = Command::new(&ssh_bin)
-        .args([host, &theme_cmd])
+        .args(["--", host, &theme_cmd])
         .status()
         .map_err(|e| format!("Failed to apply remote theme: {e}"))?;
     if !status.success() {
@@ -669,7 +744,7 @@ pub fn render_ssh_list(
             r.title(out, "ssh")?;
             if report.hosts.is_empty() {
                 r.outcome(out, Tone::Muted, "No SSH hosts found in ~/.ssh/config.")?;
-                return r.hint(out, "Add Host blocks to ~/.ssh/config or pass `velm ssh <user@host>`");
+                return r.hint(out, "velm ssh <user@host>");
             }
             r.section(out, "Hosts")?;
             for h in &report.hosts {
@@ -697,7 +772,7 @@ pub fn render_ssh_list(
                 r.row(out, &h.alias, &format!("{badge}{target}"), tone)?;
             }
             writeln!(out)?;
-            r.hint(out, "Connect with `velm ssh <host>` or sync preferences with `velm ssh sync <host>`")
+            r.hint(out, "velm ssh <host> · velm ssh sync <host>")
         }
     }
 }

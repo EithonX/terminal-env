@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 use std::env;
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -691,6 +693,16 @@ pub fn resolve_auto_theme_name(paths: &VelmPaths) -> (String, &'static str) {
     (chosen, appearance)
 }
 
+static ATOMIC_NONCE: AtomicU64 = AtomicU64::new(0);
+
+fn next_nonce() -> u64 {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0);
+    nanos ^ ATOMIC_NONCE.fetch_add(1, Ordering::Relaxed).wrapping_mul(0x9E37_79B9)
+}
+
 pub fn atomic_write(dest: &Path, content: &str) -> io::Result<()> {
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent)?;
@@ -699,18 +711,65 @@ pub fn atomic_write(dest: &Path, content: &str) -> io::Result<()> {
         .file_name()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_else(|| "file".to_string());
-    let tmp = dest.with_file_name(format!(".{file_name}.tmp.{}", std::process::id()));
-    fs::write(&tmp, content.as_bytes())?;
-    match fs::rename(&tmp, dest) {
-        Ok(()) => Ok(()),
-        Err(_) => {
-            // Windows rename over an existing file can fail; replace cleanly.
-            let _ = fs::remove_file(dest);
-            let res = fs::rename(&tmp, dest);
-            if res.is_err() {
-                let _ = fs::remove_file(&tmp);
+    let pid = std::process::id();
+
+    let mut tmp = None;
+    let mut file = None;
+    for _ in 0..8 {
+        let candidate = dest.with_file_name(format!(".{file_name}.tmp.{pid}.{:x}", next_nonce()));
+        match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(f) => {
+                tmp = Some(candidate);
+                file = Some(f);
+                break;
             }
-            res
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(err) => return Err(err),
+        }
+    }
+    let (tmp_path, mut tmp_file) = match (tmp, file) {
+        (Some(p), Some(f)) => (p, f),
+        _ => return Err(io::Error::other("could not allocate temporary file")),
+    };
+
+    if let Err(err) = tmp_file
+        .write_all(content.as_bytes())
+        .and_then(|()| tmp_file.sync_all())
+    {
+        drop(tmp_file);
+        let _ = fs::remove_file(&tmp_path);
+        return Err(err);
+    }
+    drop(tmp_file);
+
+    match fs::rename(&tmp_path, dest) {
+        Ok(()) => Ok(()),
+        Err(first_err) => {
+            if !dest.exists() {
+                let _ = fs::remove_file(&tmp_path);
+                return Err(first_err);
+            }
+            // Backup-aside preserves dest if the replacement rename fails on Windows.
+            let backup = dest.with_file_name(format!(".{file_name}.bak.{pid}.{:x}", next_nonce()));
+            if let Err(bak_err) = fs::rename(dest, &backup) {
+                let _ = fs::remove_file(&tmp_path);
+                return Err(bak_err);
+            }
+            match fs::rename(&tmp_path, dest) {
+                Ok(()) => {
+                    let _ = fs::remove_file(&backup);
+                    Ok(())
+                }
+                Err(rename_err) => {
+                    let _ = fs::rename(&backup, dest);
+                    let _ = fs::remove_file(&tmp_path);
+                    Err(rename_err)
+                }
+            }
         }
     }
 }
@@ -1447,7 +1506,12 @@ pub fn render_status(
             let r = Renderer::new(OutputFormat::Human, color, paths);
             r.title(out, "theme")?;
             r.row(out, "Active", &format!("{active} ({label})"), Tone::Accent)?;
+            let layout = active_prompt_layout(paths);
+            let syntax = read_trimmed_file(&paths.velm_generated().join("bat-theme"))
+                .unwrap_or_else(|| "ansi".to_string());
             r.row(out, "Appearance", &appearance, Tone::Text)?;
+            r.row(out, "Layout", layout.as_str(), Tone::Text)?;
+            r.row(out, "Syntax", &syntax, Tone::Muted)?;
             if !bg.is_empty() && !accent.is_empty() {
                 r.row(out, "Palette", &format!("bg {bg} · accent {accent}"), Tone::Text)?;
             }
@@ -1578,6 +1642,36 @@ pub fn render_audits(
                     &format!("{total_errors} contrast/perceptual error(s) found"),
                 )
             }
+        }
+    }
+}
+
+
+pub fn render_layout(
+    layout: PromptLayout,
+    format: OutputFormat,
+    color: ColorMode,
+    paths: &VelmPaths,
+    out: &mut impl Write,
+) -> io::Result<()> {
+    match format {
+        OutputFormat::Json => {
+            let payload = serde_json::json!({
+                "command": "theme",
+                "action": "layout",
+                "layout": layout.as_str(),
+            });
+            writeln!(
+                out,
+                "{}",
+                serde_json::to_string(&payload).map_err(io::Error::other)?
+            )
+        }
+        OutputFormat::Plain => writeln!(out, "theme\tlayout\t{}", layout.as_str()),
+        OutputFormat::Human => {
+            let r = Renderer::new(OutputFormat::Human, color, paths);
+            r.title(out, "theme layout")?;
+            r.row(out, "Prompt", layout.as_str(), Tone::Accent)
         }
     }
 }

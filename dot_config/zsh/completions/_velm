@@ -79,7 +79,7 @@ _velm() {
           _arguments '--quick[Skip slower checks]' '--verbose[Show all passing checks]' '--format[Output format]:format:(human plain json)' '--color[Color mode]:mode:(auto always never)' '--quiet[Suppress output]' '(-h --help)'{-h,--help}'[Show help]'
           ;;
         update)
-          _arguments '--check[Check for updates without applying]' '--remote[Git remote]:remote:' '--branch[Git branch]:branch:' '--format[Output format]:format:(human plain json)' '--color[Color mode]:mode:(auto always never)' '--quiet[Suppress output]' '(-h --help)'{-h,--help}'[Show help]'
+          _arguments '--check[Check for updates without applying]' '--force[Overwrite modified managed files]' '--remote[Git remote]:remote:' '--branch[Git branch]:branch:' '--format[Output format]:format:(human plain json)' '--color[Color mode]:mode:(auto always never)' '--quiet[Suppress output]' '(-h --help)'{-h,--help}'[Show help]'
           ;;
         rollback)
           _arguments '--yes[Skip confirmation]' '--dry-run[Show rollback plan]' '--format[Output format]:format:(human plain json)' '--color[Color mode]:mode:(auto always never)' '--quiet[Suppress output]' '(-h --help)'{-h,--help}'[Show help]'
@@ -106,7 +106,7 @@ _velm() {
             local -a ws_actions=('list:List discovered workspaces' 'open:Switch to workspace' 'pin:Pin a directory' 'unpin:Remove pinned alias' 'trust:Trust .velm.toml layout' 'untrust:Revoke .velm.toml trust')
             _describe -t actions 'ws action' ws_actions
           else
-            _arguments '--name[Custom alias]:alias:' '--tmux[Use tmux session]' '--format[Output format]:format:(human plain json)' '--color[Color mode]:mode:(auto always never)' '--quiet[Suppress output]' '(-h --help)'{-h,--help}'[Show help]'
+            _arguments '--name[Custom alias]:alias:' '--yes[Confirm layout commands]' '--tmux[Use tmux session]' '--format[Output format]:format:(human plain json)' '--color[Color mode]:mode:(auto always never)' '--quiet[Suppress output]' '(-h --help)'{-h,--help}'[Show help]'
           fi
           ;;
         ssh)
@@ -114,7 +114,7 @@ _velm() {
             local -a ssh_actions=('list:List SSH hosts' 'connect:Connect with guardrails' 'sync:Sync non-secret preferences to host')
             _describe -t actions 'ssh action' ssh_actions
           else
-            _arguments '--bootstrap[Bootstrap velm server profile]' '--tag[Release tag]:tag:' '--dry-run[Preview sync plan]' '--format[Output format]:format:(human plain json)' '--color[Color mode]:mode:(auto always never)' '--quiet[Suppress output]' '(-h --help)'{-h,--help}'[Show help]'
+            _arguments '--bootstrap[Bootstrap velm server profile]' '--tag[Release tag]:tag:' '--yes[Confirm prod sync]' '--dry-run[Preview sync plan]' '--format[Output format]:format:(human plain json)' '--color[Color mode]:mode:(auto always never)' '--quiet[Suppress output]' '(-h --help)'{-h,--help}'[Show help]'
           fi
           ;;
         run)

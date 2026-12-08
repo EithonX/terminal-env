@@ -7,6 +7,7 @@ use std::process::{Command, Stdio};
 
 use serde::Serialize;
 
+use crate::diff::collect_diff;
 use crate::doctor::run_doctor;
 use crate::paths::{find_on_path, read_trimmed_file, VelmPaths};
 use crate::theme::{apply_theme, atomic_write};
@@ -15,6 +16,7 @@ use crate::ui::{clean_text, ColorMode, OutputFormat, Renderer, Tone};
 #[derive(Debug, Clone)]
 pub struct UpdateOpts {
     pub check_only: bool,
+    pub force: bool,
     pub remote: Option<String>,
     pub branch: Option<String>,
     pub format: OutputFormat,
@@ -404,6 +406,26 @@ pub fn run_update(
                 .map_err(|e| (1, e.to_string()))?;
         }
         return Ok(());
+    }
+
+    if !opts.force {
+        if let Ok(diff_rep) = collect_diff(paths, false) {
+            let modified: Vec<String> = diff_rep
+                .entries
+                .into_iter()
+                .filter(|e| e.status == "modified")
+                .map(|e| e.target)
+                .collect();
+            if !modified.is_empty() {
+                return Err((
+                    2,
+                    format!(
+                        "Managed files have local edits ({}). Inspect with `velm diff` or pass --force to overwrite.",
+                        modified.join(", ")
+                    ),
+                ));
+            }
+        }
     }
 
     let apply_res = (|| -> Result<(), String> {

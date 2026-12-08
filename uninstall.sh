@@ -151,7 +151,8 @@ if (( ! yes )); then
 fi
 
 managed=(
-  .zshenv .config/zsh .config/oh-my-posh .config/atuin .config/ghostty .config/tmux .config/lazygit .config/yazi .config/btop .config/velm .config/vivid/themes/velm.yml
+  .zshenv .config/zsh .config/oh-my-posh .config/atuin .config/ghostty .config/tmux .config/lazygit .config/yazi .config/btop .config/vivid/themes/velm.yml
+  .config/velm/chezmoi.toml .config/velm/theme.json .config/velm/theme.zsh .config/velm/themes .config/velm/generated
   .local/bin/velm .local/bin/velm-doctor .local/bin/velm-update .local/bin/velm-rollback .local/bin/velm-backup .local/bin/velm-deps .local/bin/velm-context .local/bin/velm-theme .local/lib/velm .local/libexec/velm
   .local/bin/oh-my-posh .local/bin/atuin .local/bin/fzf .local/bin/zoxide .local/bin/chezmoi
   .local/share/velm/source .local/share/velm/zsh-plugins .cache/velm
@@ -223,7 +224,8 @@ if (( restored )); then
   done
   rm -f -- "$STATE/original-backup" "$STATE/last-install-backup" 2>/dev/null || printf '%s\n' 'Could not clear restore-point state; review the state directory manually.' >&2
 fi
-rm -f -- "$STATE/no-font" "$STATE/compat-links" "$STATE/theme" "$STATE/schema-version" "$STATE/welcomed" 2>/dev/null || true
+rmdir "$HOME/.config/velm" 2>/dev/null || true
+rm -f -- "$STATE/no-font" "$STATE/compat-links" "$STATE/theme" "$STATE/prompt-layout" "$STATE/schema-version" "$STATE/welcomed" 2>/dev/null || true
 if [[ -n $orig_shell && -x $orig_shell && ${SHELL:-} != "$orig_shell" ]]; then
   if [[ $EUID -eq 0 ]]; then chsh -s "$orig_shell" "$LOGIN_USER" 2>/dev/null || true
   elif (( ! quiet )); then printf 'To restore the old login shell: chsh -s %s\n' "$(clean_text "$orig_shell")" >&2

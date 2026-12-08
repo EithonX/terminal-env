@@ -28,8 +28,8 @@ use velm_core::ssh::{discover_hosts, SshHost};
 use velm_core::status::{collect_status, StatusReport};
 use velm_core::tasks::{discover_tasks, TaskEntry};
 use velm_core::theme::{
-    active_theme_name, apply_theme, audit_theme, list_catalog, load_manifest,
-    resolve_auto_theme_name, resolve_theme_file, ThemeManifest,
+    active_prompt_layout, active_theme_name, apply_theme, audit_theme, list_catalog,
+    load_manifest, resolve_auto_theme_name, resolve_theme_file, ThemeManifest,
 };
 use velm_core::ui::{parse_hex_rgb, Palette};
 use velm_core::ws::{discover_workspaces_fast, WorkspaceEntry};
@@ -852,10 +852,10 @@ fn draw_footer(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
         ])
     } else {
         let hint = match app.tab {
-            UiTab::Workspaces => " ↑↓ select · Enter switch · / filter · r refresh · 1-5 tabs · q quit",
-            UiTab::Tasks => " ↑↓ select · Enter run task · / filter · r refresh · 1-5 tabs · q quit",
-            UiTab::Ssh => " ↑↓ select · Enter connect · / filter · r refresh · 1-5 tabs · q quit",
-            UiTab::Themes => " ↑↓ live preview · a match OS · Enter apply · Esc revert & quit",
+            UiTab::Workspaces => " ↑↓ move · Enter switch · / filter · r refresh · 1-5 · q quit",
+            UiTab::Tasks => " ↑↓ move · Enter run · / filter · r refresh · 1-5 · q quit",
+            UiTab::Ssh => " ↑↓ move · Enter connect · / filter · r refresh · 1-5 · q quit",
+            UiTab::Themes => " ↑↓ preview · a OS theme · Enter apply · Esc revert",
             UiTab::System => " r refresh · 1-5 tabs · Tab next · q quit",
         };
         Line::from(Span::styled(hint, Style::default().fg(c.muted)))
@@ -1273,9 +1273,21 @@ fn draw_system(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
             ),
         ]),
         Line::from(vec![
+            Span::styled("Engine    ", Style::default().fg(c.soft)),
+            Span::styled(
+                format!("native {}", env!("CARGO_PKG_VERSION")),
+                Style::default().fg(c.muted),
+            ),
+        ]),
+        Line::from(vec![
             Span::styled("Theme     ", Style::default().fg(c.soft)),
             Span::styled(
-                format!("{} ({})", st.theme.name, st.theme.appearance),
+                format!(
+                    "{} ({} · {})",
+                    st.theme.name,
+                    st.theme.appearance,
+                    active_prompt_layout(&app.paths).as_str()
+                ),
                 Style::default().fg(c.text),
             ),
         ]),

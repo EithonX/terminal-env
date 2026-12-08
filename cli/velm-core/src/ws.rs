@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::fs;
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::thread;
@@ -167,7 +167,12 @@ pub fn is_manifest_trusted(paths: &VelmPaths, dir: &Path) -> bool {
     store.entries.get(&key).is_some_and(|h| h == &hash)
 }
 
-pub fn trust_workspace(paths: &VelmPaths, dir: &Path) -> Result<(String, String), String> {
+pub fn trust_workspace(
+    paths: &VelmPaths,
+    dir: &Path,
+    yes: bool,
+    quiet: bool,
+) -> Result<(String, String, Vec<String>), String> {
     let canon = canonicalize_clean(dir)
         .map_err(|_| format!("Workspace directory does not exist: {}", dir.display()))?;
     let manifest = canon.join(".velm.toml");
@@ -175,15 +180,43 @@ pub fn trust_workspace(paths: &VelmPaths, dir: &Path) -> Result<(String, String)
         .map_err(|_| format!("No .velm.toml found in {}", canon.display()))?;
     let raw = String::from_utf8(bytes.clone())
         .map_err(|_| format!("{} is not valid UTF-8", manifest.display()))?;
-    let _: WorkspaceManifest = toml::from_str(&raw)
+    let parsed: WorkspaceManifest = toml::from_str(&raw)
         .map_err(|e| format!("Invalid .velm.toml in {}: {e}", canon.display()))?;
+
+    let commands: Vec<String> = parsed
+        .layout
+        .iter()
+        .filter_map(|p| p.command.as_deref().map(str::trim))
+        .filter(|c| !c.is_empty())
+        .map(clean_text)
+        .collect();
+
+    if !commands.is_empty() && !yes {
+        if quiet || !io::stdin().is_terminal() {
+            return Err(format!(
+                ".velm.toml defines {} layout command(s); review it and rerun with --yes.",
+                commands.len()
+            ));
+        }
+        eprintln!("Layout commands in {}:", manifest.display());
+        for cmd in &commands {
+            eprintln!("  {cmd}");
+        }
+        eprint!("Trust these commands? [y/N] ");
+        let _ = io::stderr().flush();
+        let mut reply = String::new();
+        let _ = io::stdin().read_line(&mut reply);
+        if !matches!(reply.trim().to_ascii_lowercase().as_str(), "y" | "yes") {
+            return Err("Cancelled.".to_string());
+        }
+    }
 
     let hash = sha256_hex(&bytes);
     let key = canon.to_string_lossy().into_owned();
     let mut store = load_trust_store(paths);
     store.entries.insert(key.clone(), hash.clone());
     save_trust_store(paths, &store)?;
-    Ok((key, hash))
+    Ok((key, hash, commands))
 }
 
 pub fn untrust_workspace(paths: &VelmPaths, dir: &Path) -> Result<bool, String> {
@@ -526,7 +559,7 @@ pub fn open_workspace(
                         if let Some(cmd) = &pane.command {
                             if !cmd.trim().is_empty() {
                                 let _ = Command::new("tmux")
-                                    .args(["send-keys", "-t", &slug, cmd, "C-m"])
+                                    .args(["send-keys", "-t", &slug, "--", cmd, "C-m"])
                                     .status();
                             }
                         }
@@ -660,10 +693,7 @@ pub fn render_workspace_list(
             r.title(out, "workspaces")?;
             if report.workspaces.is_empty() {
                 r.outcome(out, Tone::Muted, "No Git workspaces discovered.")?;
-                return r.hint(
-                    out,
-                    "Pin a repo with `velm ws pin .` or configure roots in ~/.config/velm/workspaces.toml",
-                );
+                return r.hint(out, "velm ws pin .");
             }
             r.section(out, "Workspaces")?;
             for w in &report.workspaces {
@@ -699,7 +729,7 @@ pub fn render_workspace_list(
                 r.row(out, &w.name, &detail, tone)?;
             }
             writeln!(out)?;
-            r.hint(out, "Switch with `velm ws <name>` or trust a layout with `velm ws trust`")
+            r.hint(out, "velm ws <name> · velm ws trust")
         }
     }
 }
@@ -903,7 +933,7 @@ mod tests {
 
         fs::write(proj.join(".velm.toml"), "name = \"api\"\n").unwrap();
         assert!(!is_manifest_trusted(&paths, &proj));
-        let (_, hash1) = trust_workspace(&paths, &proj).unwrap();
+        let (_, hash1, _) = trust_workspace(&paths, &proj, true, true).unwrap();
         assert_eq!(hash1.len(), 64);
         assert!(is_manifest_trusted(&paths, &proj));
 

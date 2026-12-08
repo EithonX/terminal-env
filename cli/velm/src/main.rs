@@ -21,8 +21,8 @@ use velm_core::tasks::{discover_tasks, execute_task, render_task_dry_run, render
 use velm_core::theme::{
     self, active_prompt_layout, apply_theme, atomic_write, audit_theme, list_catalog,
     load_manifest, render_applied, render_audits, render_list,
-    render_status as render_theme_status, resolve_auto_theme_name, resolve_theme_file,
-    set_prompt_layout, PromptLayout,
+    render_layout, render_status as render_theme_status, resolve_auto_theme_name,
+    resolve_theme_file, set_prompt_layout, PromptLayout,
 };
 use velm_core::ui::{ColorMode, OutputFormat};
 use velm_core::version::{collect_version, format_compact, render_version};
@@ -252,6 +252,7 @@ Options:\n  --dry-run                Show sync work without changing dependencie
                 );
                 return Ok(ExitCode::SUCCESS);
             }
+            Long("yes") => yes = true,
             Long("dry-run") => dry_run = true,
             Long("verbose") => verbose = true,
             Long("quiet") => quiet = true,
@@ -365,6 +366,7 @@ Without --format, stdout remains the created archive path for compatibility."
 fn cmd_update(args: Vec<String>) -> CmdResult {
     let mut opts = UpdateOpts {
         check_only: false,
+        force: false,
         remote: None,
         branch: None,
         format: OutputFormat::Human,
@@ -379,6 +381,7 @@ fn cmd_update(args: Vec<String>) -> CmdResult {
                 println!(
                     "Usage: velm update [options]\n       velm-update [options]\n\n\
 Options:\n  --check                 Check for a source update without applying it.\n  \
+  --force                 Overwrite locally modified managed files.\n  \
 --remote NAME           Use a specific configured Git remote.\n  \
 --branch NAME           Use a specific branch.\n  --format human|plain|json\n  \
 --color auto|always|never\n  --quiet                 Print no result output.\n  \
@@ -387,6 +390,7 @@ Options:\n  --check                 Check for a source update without applying i
                 return Ok(ExitCode::SUCCESS);
             }
             Long("check") => opts.check_only = true,
+            Long("force") => opts.force = true,
             Long("quiet") => opts.quiet = true,
             Long("remote") => {
                 let val = parser
@@ -569,7 +573,7 @@ Options:\n  --list                  List discovered tasks without executing.\n  
         return Ok(ExitCode::SUCCESS);
     }
 
-    let code = execute_task(task, &extra_args, quiet).map_err(|e| (1, e))?;
+    let code = execute_task(&paths, task, &extra_args, quiet).map_err(|e| (1, e))?;
     Ok(exit_code_from_i32(code))
 }
 
@@ -770,20 +774,8 @@ Options:\n  --format human|plain|json\n  --color auto|always|never\n  \
             };
             if !quiet {
                 let mut stdout = io::stdout().lock();
-                match format {
-                    OutputFormat::Json => {
-                        println!(
-                            "{{\"command\":\"theme\",\"action\":\"layout\",\"layout\":\"{}\"}}",
-                            current.as_str()
-                        );
-                    }
-                    OutputFormat::Plain => println!("theme\tlayout\t{}", current.as_str()),
-                    OutputFormat::Human => {
-                        let r = velm_core::ui::Renderer::new(OutputFormat::Human, color, &paths);
-                        let _ = r.title(&mut stdout, "theme layout");
-                        let _ = r.row(&mut stdout, "Prompt", current.as_str(), velm_core::ui::Tone::Accent);
-                    }
-                }
+                render_layout(current, format, color, &paths, &mut stdout)
+                    .map_err(|e| (1, e.to_string()))?;
             }
             Ok(ExitCode::SUCCESS)
         }
@@ -1015,6 +1007,7 @@ fn cmd_ws(args: Vec<String>) -> CmdResult {
     let mut format = OutputFormat::Human;
     let mut color = ColorMode::Auto;
     let mut quiet = false;
+    let mut yes = false;
     let mut prefer_tmux = false;
     let mut alias_opt: Option<String> = None;
     let mut positionals: Vec<String> = Vec::new();
@@ -1039,6 +1032,7 @@ Options:\n  --name ALIAS             Custom alias when pinning a workspace.\n  \
                 return Ok(ExitCode::SUCCESS);
             }
             Long("quiet") => quiet = true,
+            Long("yes") => yes = true,
             Long("tmux") => prefer_tmux = true,
             Long("name") => {
                 let val = parser
@@ -1106,7 +1100,7 @@ Options:\n  --name ALIAS             Custom alias when pinning a workspace.\n  \
                 Some(p) => PathBuf::from(p),
                 None => env::current_dir().map_err(|e| usage_err(e.to_string()))?,
             };
-            let (dir_str, hash) = trust_workspace(&paths, &target).map_err(usage_err)?;
+            let (dir_str, hash, _) = trust_workspace(&paths, &target, yes, quiet).map_err(usage_err)?;
             if !quiet {
                 render_workspace_trust(&dir_str, &hash, format, color, &paths, &mut stdout)
                     .map_err(|e| (1, e.to_string()))?;
@@ -1168,6 +1162,7 @@ fn cmd_ssh(args: Vec<String>) -> CmdResult {
     let mut quiet = false;
     let mut bootstrap = false;
     let mut dry_run = false;
+    let mut yes = false;
     let mut tag: Option<String> = None;
     let mut positionals: Vec<String> = Vec::new();
     let mut parser = lexopt::Parser::from_args(pre_args);
@@ -1230,7 +1225,7 @@ Options:\n  --bootstrap              Bootstrap velm server profile on remote hos
             let Some(host) = positionals.get(1) else {
                 return Err(usage_err("Missing host for `velm ssh sync <host>`."));
             };
-            let report = sync_remote(&paths, host, bootstrap, tag.as_deref(), dry_run, quiet)
+            let report = sync_remote(&paths, host, bootstrap, tag.as_deref(), dry_run, yes, quiet)
                 .map_err(|e| (1, e))?;
             if !quiet {
                 let mut stdout = io::stdout().lock();
@@ -1312,7 +1307,7 @@ fn run_ui_tab(initial_tab: UiTab, cwd: Option<PathBuf>) -> CmdResult {
             Ok(ExitCode::SUCCESS)
         }
         UiAction::RunTask(task) => {
-            let code = execute_task(&task, &[], false).map_err(|e| (1, e))?;
+            let code = execute_task(&paths, &task, &[], false).map_err(|e| (1, e))?;
             Ok(exit_code_from_i32(code))
         }
         UiAction::ConnectSsh { host } => {

@@ -1,13 +1,13 @@
 use std::fs;
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde::Serialize;
 
 use crate::git_info::discover_repo;
-use crate::paths::{canonicalize_clean, path_inside, VelmPaths};
-use crate::ui::{clean_text, display_safe, ColorMode, OutputFormat, Renderer, Tone};
+use crate::paths::{canonicalize_clean, find_on_path, path_inside, VelmPaths};
+use crate::ui::{clean_text, display_safe, ColorMode, OutputFormat, Palette, Renderer, Tone};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct TaskEntry {
@@ -17,6 +17,10 @@ pub struct TaskEntry {
     pub description: String,
     pub file: String,
     pub dir: String,
+    #[serde(skip_serializing)]
+    pub program: String,
+    #[serde(skip_serializing)]
+    pub args: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -88,15 +92,23 @@ fn nearest(dirs: &[PathBuf], name: &str) -> Option<PathBuf> {
     dirs.iter().map(|d| d.join(name)).find(|p| p.is_file())
 }
 
-fn detect_node_pm(dir: &Path) -> (&'static str, &'static str) {
+fn detect_node_pm(dir: &Path) -> (&'static str, &'static str, &'static [&'static str]) {
     if dir.join("pnpm-lock.yaml").is_file() {
-        ("pnpm", "pnpm run")
+        ("pnpm", "pnpm", &["run"])
     } else if dir.join("bun.lock").is_file() || dir.join("bun.lockb").is_file() {
-        ("bun", "bun run")
+        ("bun", "bun", &["run"])
     } else if dir.join("yarn.lock").is_file() {
-        ("yarn", "yarn")
+        ("yarn", "yarn", &[])
     } else {
-        ("npm", "npm run")
+        ("npm", "npm", &["run"])
+    }
+}
+
+fn format_display_command(program: &str, args: &[String]) -> String {
+    if args.is_empty() {
+        program.to_string()
+    } else {
+        format!("{program} {}", args.join(" "))
     }
 }
 
@@ -111,18 +123,26 @@ fn collect_package_json(path: &Path, out: &mut Vec<TaskEntry>) {
         return;
     };
     let dir = path.parent().unwrap_or(Path::new("."));
-    let (source, runner) = detect_node_pm(dir);
+    let (source, prog, base_args) = detect_node_pm(dir);
     let file_str = path.to_string_lossy().into_owned();
     let dir_str = dir.to_string_lossy().into_owned();
     for (name, val) in scripts {
+        if name.trim().is_empty() || name.chars().any(char::is_control) {
+            continue;
+        }
         if let Some(body) = val.as_str() {
+            let mut args: Vec<String> = base_args.iter().map(|s| (*s).to_string()).collect();
+            args.push(name.clone());
+            let command = format_display_command(prog, &args);
             out.push(TaskEntry {
                 name: name.clone(),
                 source,
-                command: format!("{runner} {name}"),
+                command,
                 description: clean_text(body),
                 file: file_str.clone(),
                 dir: dir_str.clone(),
+                program: prog.to_string(),
+                args,
             });
         }
     }
@@ -150,6 +170,7 @@ fn collect_makefile(path: &Path, out: &mut Vec<TaskEntry>) {
         if target.is_empty()
             || target.starts_with('.')
             || target.starts_with('_')
+            || target.starts_with('-')
             || target.contains('%')
             || target.contains('$')
             || target.contains(' ')
@@ -160,6 +181,7 @@ fn collect_makefile(path: &Path, out: &mut Vec<TaskEntry>) {
             .split_once("##")
             .map(|(_, d)| clean_text(d.trim()))
             .unwrap_or_default();
+        let args = vec![target.to_string()];
         out.push(TaskEntry {
             name: target.to_string(),
             source: "make",
@@ -167,6 +189,8 @@ fn collect_makefile(path: &Path, out: &mut Vec<TaskEntry>) {
             description: desc,
             file: file_str.clone(),
             dir: dir_str.clone(),
+            program: "make".to_string(),
+            args,
         });
     }
 }
@@ -213,10 +237,11 @@ fn collect_justfile(path: &Path, out: &mut Vec<TaskEntry>) {
             pending_doc.clear();
             continue;
         };
-        if name.is_empty() || name.starts_with('_') {
+        if name.is_empty() || name.starts_with('_') || name.starts_with('-') {
             pending_doc.clear();
             continue;
         }
+        let args = vec![name.to_string()];
         out.push(TaskEntry {
             name: name.to_string(),
             source: "just",
@@ -224,6 +249,8 @@ fn collect_justfile(path: &Path, out: &mut Vec<TaskEntry>) {
             description: std::mem::take(&mut pending_doc),
             file: file_str.clone(),
             dir: dir_str.clone(),
+            program: "just".to_string(),
+            args,
         });
     }
 }
@@ -240,25 +267,43 @@ fn collect_cargo(path: &Path, out: &mut Vec<TaskEntry>) {
     let dir_str = dir.to_string_lossy().into_owned();
 
     let is_workspace = doc.get("workspace").is_some();
-    let ws_flag = if is_workspace { " --workspace" } else { "" };
-    for (name, cmd, desc) in [
-        ("build", format!("cargo build{ws_flag}"), "Compile crate(s)"),
-        ("test", format!("cargo test{ws_flag}"), "Run unit and integration tests"),
-        ("check", format!("cargo check{ws_flag}"), "Type-check without codegen"),
-        (
-            "clippy",
-            format!("cargo clippy{ws_flag} --all-targets -- -D warnings"),
-            "Run Clippy lints",
-        ),
-        ("fmt", "cargo fmt --check".to_string(), "Verify formatting"),
-    ] {
+    let specs: &[(&str, &[&str], &str)] = if is_workspace {
+        &[
+            ("build", &["build", "--workspace"], "Compile workspace crates"),
+            ("test", &["test", "--workspace"], "Run workspace tests"),
+            ("check", &["check", "--workspace"], "Type-check workspace"),
+            (
+                "clippy",
+                &["clippy", "--workspace", "--all-targets", "--", "-D", "warnings"],
+                "Run Clippy lints",
+            ),
+            ("fmt", &["fmt", "--check"], "Verify formatting"),
+        ]
+    } else {
+        &[
+            ("build", &["build"], "Compile crate"),
+            ("test", &["test"], "Run unit and integration tests"),
+            ("check", &["check"], "Type-check without codegen"),
+            (
+                "clippy",
+                &["clippy", "--all-targets", "--", "-D", "warnings"],
+                "Run Clippy lints",
+            ),
+            ("fmt", &["fmt", "--check"], "Verify formatting"),
+        ]
+    };
+    for &(name, raw_args, desc) in specs {
+        let args: Vec<String> = raw_args.iter().map(|s| (*s).to_string()).collect();
+        let command = format_display_command("cargo", &args);
         out.push(TaskEntry {
             name: name.to_string(),
             source: "cargo",
-            command: cmd,
+            command,
             description: desc.to_string(),
             file: file_str.clone(),
             dir: dir_str.clone(),
+            program: "cargo".to_string(),
+            args,
         });
     }
 }
@@ -288,6 +333,7 @@ fn collect_mise_tasks(path: &Path, out: &mut Vec<TaskEntry>) {
                 .unwrap_or_default(),
             _ => String::new(),
         };
+        let args = vec!["run".to_string(), name.clone()];
         out.push(TaskEntry {
             name: name.clone(),
             source: "mise",
@@ -295,6 +341,8 @@ fn collect_mise_tasks(path: &Path, out: &mut Vec<TaskEntry>) {
             description: desc,
             file: file_str.clone(),
             dir: dir_str.clone(),
+            program: "mise".to_string(),
+            args,
         });
     }
 }
@@ -327,6 +375,7 @@ fn collect_pyproject_tasks(path: &Path, out: &mut Vec<TaskEntry>) {
                     .unwrap_or_default(),
                 _ => String::new(),
             };
+            let args = vec![name.clone()];
             out.push(TaskEntry {
                 name: name.clone(),
                 source: "poe",
@@ -334,6 +383,8 @@ fn collect_pyproject_tasks(path: &Path, out: &mut Vec<TaskEntry>) {
                 description: desc,
                 file: file_str.clone(),
                 dir: dir_str.clone(),
+                program: "poe".to_string(),
+                args,
             });
         }
     }
@@ -361,7 +412,7 @@ pub fn resolve_task<'a>(
     match matches.as_slice() {
         [one] => Ok(one),
         [] => Err(format!(
-            "Unknown task: {selector}\nRun `velm run --list` to view available project tasks."
+            "Unknown task: {selector}\nRun `velm run --list` to view available tasks."
         )),
         many => {
             let choices: Vec<String> = many
@@ -369,7 +420,7 @@ pub fn resolve_task<'a>(
                 .map(|t| format!("{}:{}", t.source, t.name))
                 .collect();
             Err(format!(
-                "Task '{selector}' is defined in multiple sources ({}). Specify one explicitly, e.g. `velm run {}`.",
+                "Task '{selector}' exists in multiple sources ({}). Run `velm run {}`.",
                 choices.join(", "),
                 choices[0]
             ))
@@ -377,62 +428,49 @@ pub fn resolve_task<'a>(
     }
 }
 
-fn escape_shell_arg(arg: &str) -> String {
-    let needs_quote = arg.is_empty()
-        || arg.chars().any(|c| {
-            c.is_whitespace()
-                || matches!(
-                    c,
-                    '\'' | '"' | '$' | '`' | ';' | '&' | '|' | '<' | '>' | '(' | ')' | '[' | ']' | '*' | '?' | '#'
-                )
-        });
-    if !needs_quote {
-        return arg.to_string();
-    }
-    #[cfg(windows)]
-    {
-        format!("'{}'", arg.replace('\'', "''"))
-    }
-    #[cfg(not(windows))]
-    {
-        format!("'{}'", arg.replace('\'', "'\\''"))
-    }
-}
-
 pub fn execute_task(
+    paths: &VelmPaths,
     task: &TaskEntry,
     extra_args: &[String],
     quiet: bool,
 ) -> Result<i32, String> {
-    let full_cmd = if extra_args.is_empty() {
-        task.command.clone()
-    } else {
-        let escaped: Vec<String> = extra_args
-            .iter()
-            .map(String::as_str)
-            .map(escape_shell_arg)
-            .collect();
-        format!("{} {}", task.command, escaped.join(" "))
-    };
+    // Resolve runner via PATH so Windows .cmd shims (npm.cmd, pnpm.cmd, yarn.cmd) execute directly without a shell.
+    let program = find_on_path(&task.program)
+        .ok_or_else(|| format!("Task runner '{}' is not available on PATH.", task.program))?;
 
     if !quiet {
-        eprintln!("→ {}  ({})", full_cmd, task.source);
+        let r = Renderer::with_tty(
+            OutputFormat::Human,
+            ColorMode::Auto,
+            io::stderr().is_terminal(),
+            Palette::load(paths),
+        );
+        let display = if extra_args.is_empty() {
+            task.command.clone()
+        } else {
+            format!("{} {}", task.command, extra_args.join(" "))
+        };
+        let mut stderr = io::stderr().lock();
+        let _ = writeln!(
+            stderr,
+            "{}  {}",
+            r.style(Tone::Accent, &format!("{} {}", r.glyphs.arrow, display)),
+            r.style(Tone::Muted, &format!("({})", task.source))
+        );
     }
 
-    #[cfg(windows)]
-    let status = Command::new("pwsh")
-        .args(["-NoLogo", "-NoProfile", "-Command", &full_cmd])
+    let mut cmd = Command::new(&program);
+    cmd.args(&task.args);
+    if !extra_args.is_empty() {
+        if matches!(task.source, "npm" | "pnpm") {
+            cmd.arg("--");
+        }
+        cmd.args(extra_args);
+    }
+    let status = cmd
         .current_dir(&task.dir)
         .status()
-        .map_err(|e| format!("Failed to execute task: {e}"))?;
-
-    #[cfg(not(windows))]
-    let status = Command::new("sh")
-        .args(["-c", &full_cmd])
-        .current_dir(&task.dir)
-        .status()
-        .map_err(|e| format!("Failed to execute task: {e}"))?;
-
+        .map_err(|e| format!("Failed to execute {}: {e}", task.program))?;
     Ok(status.code().unwrap_or(1))
 }
 
@@ -479,11 +517,7 @@ pub fn render_task_list(
             r.title(out, "run")?;
             r.meta(out, &display_safe(&report.root))?;
             if report.tasks.is_empty() {
-                return r.outcome(
-                    out,
-                    Tone::Muted,
-                    "No project tasks discovered in this workspace.",
-                );
+                return r.outcome(out, Tone::Muted, "No project tasks found.");
             }
             let mut last_src = "";
             for t in &report.tasks {
@@ -502,7 +536,7 @@ pub fn render_task_list(
                 r.row(out, &t.name, &val, Tone::Text)?;
             }
             writeln!(out)?;
-            r.hint(out, "Run `velm run <task>` or `velm run <source>:<task>`")
+            r.hint(out, "velm run <task> · velm run <source>:<task>")
         }
     }
 }
@@ -567,7 +601,9 @@ mod tests {
         let report = discover_tasks(&dir).unwrap();
         assert!(report.tasks.iter().any(|t| t.source == "pnpm" && t.name == "dev"));
         assert!(report.tasks.iter().any(|t| t.source == "make" && t.name == "lint"));
-        assert!(resolve_task(&report.tasks, "dev").is_ok());
+        let dev = resolve_task(&report.tasks, "dev").unwrap();
+        assert_eq!(dev.program, "pnpm");
+        assert_eq!(dev.args, vec!["run", "dev"]);
         // `test` exists in both pnpm and make -> must refuse silent guess!
         assert!(resolve_task(&report.tasks, "test").is_err());
         assert_eq!(

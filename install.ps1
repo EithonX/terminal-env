@@ -566,7 +566,7 @@ function Restore-Transaction {
     Warn 'Installation failed; restoring managed files from the transaction snapshot.'
     try { Stop-ManagedOhMyPosh -Quiet } catch { Warn $_.Exception.Message }
     $targets=@(
-      (Join-Path $HOME '.config\velm'),(Join-Path $HOME '.config\oh-my-posh'),(Join-Path $HOME '.config\atuin'),(Join-Path $HOME '.config\lazygit'),(Join-Path $HOME '.config\yazi'),(Join-Path $State 'fonts'),
+      (Join-Path $HOME '.config\velm\chezmoi.toml'),(Join-Path $HOME '.config\velm\theme.json'),(Join-Path $HOME '.config\velm\themes'),(Join-Path $HOME '.config\velm\generated'),(Join-Path $HOME '.config\velm\powershell'),(Join-Path $HOME '.config\oh-my-posh'),(Join-Path $HOME '.config\atuin'),(Join-Path $HOME '.config\lazygit'),(Join-Path $HOME '.config\yazi'),(Join-Path $State 'fonts'),
       (Join-Path $Bin 'oh-my-posh.exe'),(Join-Path $Bin 'atuin.exe'),(Join-Path $Bin 'fzf.exe'),(Join-Path $Bin 'zoxide.exe'),(Join-Path $Bin 'chezmoi.exe'),(Join-Path $Bin 'velm.exe'),(Join-Path $Bin 'velm.exe.old')
     )
     if(-not $SameSource){ $targets += $Source }
@@ -634,7 +634,7 @@ try {
     if(-not $DryRun){Write-InstallStage Apply}
     Ensure-Directory $State; Ensure-Directory $Backup; Ensure-Directory $Bin; Ensure-Directory (Split-Path $Config)
     if(-not $DryRun){
-        Backup-Path (Join-Path $HOME '.config\velm')
+        foreach($vSub in 'chezmoi.toml','theme.json','themes','generated','powershell'){ Backup-Path (Join-Path $HOME ('.config\velm\' + $vSub)) }
         Backup-Path (Join-Path $HOME '.config\oh-my-posh')
         Backup-Path (Join-Path $HOME '.config\atuin')
         Backup-Path (Join-Path $HOME '.config\lazygit')

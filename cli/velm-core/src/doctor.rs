@@ -492,6 +492,24 @@ pub fn run_doctor(paths: &VelmPaths, quick: bool) -> DoctorReport {
         checks.push(c);
     }
 
+    #[cfg(windows)]
+    if profile != "minimal" {
+        for (id, cmd, label) in [
+            ("eza", "eza", "eza"),
+            ("bat", "bat", "bat"),
+            ("fd", "fd", "fd"),
+            ("rg", "rg", "ripgrep"),
+            ("delta", "delta", "delta"),
+            ("lazygit", "lazygit", "lazygit"),
+            ("yazi", "yazi", "yazi"),
+        ] {
+            if let Some(bin) = find_on_path(cmd) {
+                let ver = probe_tool_version(&bin);
+                checks.push(make_check(id, CheckStatus::Pass, "Tools", label, &ver, "", true));
+            }
+        }
+    }
+
     #[cfg(not(windows))]
     {
         let plugin_root = paths.data_root.join("velm").join("zsh-plugins");
@@ -1021,6 +1039,11 @@ pub fn render_doctor(
             let r = Renderer::new(OutputFormat::Human, color, paths);
             r.title(out, "doctor")?;
             if report.summary.warning == 0 && report.summary.failure == 0 && !verbose {
+                let theme = read_trimmed_file(&paths.velm_state().join("theme"))
+                    .unwrap_or_else(|| "obsidian-slate".to_string());
+                r.row(out, "Profile", &report.profile, Tone::Text)?;
+                r.row(out, "Engine", &format!("native {}", env!("CARGO_PKG_VERSION")), Tone::Accent)?;
+                r.row(out, "Theme", &theme, Tone::Text)?;
                 return r.outcome(
                     out,
                     Tone::Success,
@@ -1099,20 +1122,26 @@ pub fn render_doctor(
                         "{} checks · {} warnings · {} failures",
                         report.summary.checks, report.summary.warning, report.summary.failure
                     ),
-                )
+                )?;
             } else if issues > 0 {
                 r.outcome(
                     out,
                     Tone::Warning,
                     &format!("{} checks · {issues} need attention", report.summary.checks),
-                )
+                )?;
             } else {
                 r.outcome(
                     out,
                     Tone::Success,
                     &format!("{} checks · healthy", report.summary.checks),
-                )
+                )?;
             }
+            if report.checks.iter().any(|c| c.id == "deps_manifest" && c.status != "pass") {
+                r.hint(out, "velm deps sync")?;
+            } else if report.checks.iter().any(|c| c.id == "active_theme" && c.status != "pass") {
+                r.hint(out, "velm theme obsidian-slate")?;
+            }
+            Ok(())
         }
     }
 }

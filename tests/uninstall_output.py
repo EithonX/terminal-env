@@ -30,7 +30,7 @@ def run_uninstall(home: Path, *args: str, extra_env: dict[str, str] | None = Non
 def make_restore_point(home: Path) -> Path:
     state = home / '.local/state/velm'
     backup = state / 'backups/transactions/install-original'
-    original = backup / '.config/velm/original.txt'
+    original = backup / '.config/velm/theme.json'
     original.parent.mkdir(parents=True)
     original.write_text('before\n')
     state.mkdir(parents=True, exist_ok=True)
@@ -42,7 +42,7 @@ with tempfile.TemporaryDirectory(prefix='velm-uninstall-output-') as td:
     base = Path(td)
 
     missing_home = base / 'missing-home'
-    managed = missing_home / '.config/velm/managed.txt'
+    managed = missing_home / '.config/velm/theme.json'
     managed.parent.mkdir(parents=True)
     managed.write_text('keep\n')
     missing = run_uninstall(missing_home, '--yes', '--format=json')
@@ -51,7 +51,7 @@ with tempfile.TemporaryDirectory(prefix='velm-uninstall-output-') as td:
     assert managed.read_text() == 'keep\n'
 
     broken_home = base / 'broken-home'
-    broken_managed = broken_home / '.config/velm/managed.txt'
+    broken_managed = broken_home / '.config/velm/theme.json'
     broken_managed.parent.mkdir(parents=True)
     broken_managed.write_text('keep\n')
     state = broken_home / '.local/state/velm'
@@ -63,7 +63,7 @@ with tempfile.TemporaryDirectory(prefix='velm-uninstall-output-') as td:
     assert broken_managed.read_text() == 'keep\n'
 
     dry_home = base / 'dry-home'
-    dry_managed = dry_home / '.config/velm/managed.txt'
+    dry_managed = dry_home / '.config/velm/theme.json'
     dry_managed.parent.mkdir(parents=True)
     dry_managed.write_text('managed\n')
     dry = run_uninstall(dry_home, '--no-restore', '--dry-run', '--format=json', '--color=always')
@@ -96,7 +96,7 @@ with tempfile.TemporaryDirectory(prefix='velm-uninstall-output-') as td:
     assert no_color.returncode == 0 and '\x1b[' not in no_color.stdout
 
     confirm_home = base / 'confirm-home'
-    confirm_managed = confirm_home / '.config/velm/managed.txt'
+    confirm_managed = confirm_home / '.config/velm/theme.json'
     confirm_managed.parent.mkdir(parents=True)
     confirm_managed.write_text('keep\n')
     make_restore_point(confirm_home)
@@ -112,7 +112,7 @@ with tempfile.TemporaryDirectory(prefix='velm-uninstall-output-') as td:
 
     failure_home = base / 'failure-home'
     failure_backup = make_restore_point(failure_home)
-    failure_managed = failure_home / '.config/velm/managed.txt'
+    failure_managed = failure_home / '.config/velm/theme.json'
     failure_managed.parent.mkdir(parents=True, exist_ok=True)
     failure_managed.write_text('managed\n')
     fake_bin = base / 'fake-bin'
@@ -140,7 +140,7 @@ with tempfile.TemporaryDirectory(prefix='velm-uninstall-output-') as td:
 
     restore_home = base / 'restore-home'
     backup = make_restore_point(restore_home)
-    current = restore_home / '.config/velm/managed.txt'
+    current = restore_home / '.config/velm/chezmoi.toml'
     current.parent.mkdir(parents=True, exist_ok=True)
     current.write_text('managed\n')
     source = restore_home / '.local/share/velm/source'
@@ -168,7 +168,7 @@ with tempfile.TemporaryDirectory(prefix='velm-uninstall-output-') as td:
     assert restored_payload['restore_available'] is True
     assert restored_payload['restored'] is True
     assert restored_payload['backup'] == str(backup)
-    assert (restore_home / '.config/velm/original.txt').read_text() == 'before\n'
+    assert (restore_home / '.config/velm/theme.json').read_text() == 'before\n'
     assert not current.exists()
     assert not source.exists()
     assert history.read_text() == 'history\n'
@@ -179,9 +179,13 @@ with tempfile.TemporaryDirectory(prefix='velm-uninstall-output-') as td:
     assert '\x1b[' not in restored.stdout
 
     remove_home = base / 'remove-home'
-    remove_managed = remove_home / '.config/velm/managed.txt'
+    remove_managed = remove_home / '.config/velm/theme.json'
     remove_managed.parent.mkdir(parents=True)
     remove_managed.write_text('managed\n')
+    user_local = remove_home / '.config/velm/local.zsh'
+    user_local.write_text('alias k=kubectl\n')
+    user_ws = remove_home / '.config/velm/workspaces.toml'
+    user_ws.write_text('roots = ["~/work"]\n')
     remove_history = remove_home / '.local/share/atuin/history.db'
     remove_history.parent.mkdir(parents=True)
     remove_history.write_text('history\n')
@@ -207,6 +211,8 @@ with tempfile.TemporaryDirectory(prefix='velm-uninstall-output-') as td:
     assert removed.returncode == 0, removed.stderr
     assert removed.stdout == 'uninstall\tuninstalled\t0\t0\t\n'
     assert not remove_managed.exists()
+    assert user_local.read_text() == 'alias k=kubectl\n'
+    assert user_ws.read_text() == 'roots = ["~/work"]\n'
     assert not remove_vivid.exists()
     assert not compat_link.is_symlink()
     assert user_fd.read_text() == 'user-owned-binary\n'
@@ -216,7 +222,7 @@ with tempfile.TemporaryDirectory(prefix='velm-uninstall-output-') as td:
     assert remove_manual.read_text() == 'backup\n'
 
     quiet_home = base / 'quiet-home'
-    quiet_managed = quiet_home / '.config/velm/managed.txt'
+    quiet_managed = quiet_home / '.config/velm/theme.json'
     quiet_managed.parent.mkdir(parents=True)
     quiet_managed.write_text('managed\n')
     quiet = run_uninstall(quiet_home, '--no-restore', '--yes', '--quiet')

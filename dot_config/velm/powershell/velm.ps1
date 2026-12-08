@@ -34,23 +34,24 @@ function Resolve-VelmNativeBinary {
 }
 
 function Invoke-VelmNativeCommand {
-    param([string[]]$CommandArgs)
-    $bin = Resolve-VelmNativeBinary
-    if (-not $bin) { return $false }
+    param(
+        [Parameter(Mandatory=$true)][string]$Binary,
+        [string[]]$CommandArgs = @()
+    )
     $global:LASTEXITCODE = 0
-    & $bin @CommandArgs
+    & $Binary @CommandArgs
     $script:VelmCommandExitCode = if ($LASTEXITCODE -is [int]) { [int]$LASTEXITCODE } else { 0 }
-    if (-not $env:VELM_DIRECTIVE_FILE -and $script:VelmCommandExitCode -eq 0 -and $CommandArgs.Count -ge 2 -and $CommandArgs[0] -eq 'theme' -and $CommandArgs[1] -notin @('status','list','check','-h','--help')) {
+    if (-not $env:VELM_DIRECTIVE_FILE -and $script:VelmCommandExitCode -eq 0 -and $CommandArgs.Count -ge 2 -and $CommandArgs[0] -eq 'theme' -and $CommandArgs[1] -notin @('status','list','check','layout','-h','--help')) {
         if (Get-Command Invoke-VelmApplySessionTheme -ErrorAction SilentlyContinue) {
             try { Invoke-VelmApplySessionTheme } catch {}
         }
     }
-    return $true
 }
 
 function Invoke-VelmStatusCommand {
     param([string[]]$CommandArgs)
-    if (Invoke-VelmNativeCommand -CommandArgs (@('status') + $CommandArgs)) { return }
+    $nativeBin = Resolve-VelmNativeBinary
+    if ($nativeBin) { Invoke-VelmNativeCommand -Binary $nativeBin -CommandArgs (@('status') + $CommandArgs); return }
     $format='human';$color='auto';$quiet=$false
     for($i=0;$i -lt $CommandArgs.Count;$i++){
         $arg=[string]$CommandArgs[$i]
@@ -271,11 +272,31 @@ function Invoke-VelmCommand {
         '-h' {Show-VelmRootHelp;return}
         '--help' {Show-VelmRootHelp;return}
         'help' {Show-VelmRootHelp;return}
-        '-V' {if(-not (Invoke-VelmNativeCommand -CommandArgs @('-V'))){Write-VelmCompactVersion};return}
-        '--version' {if(-not (Invoke-VelmNativeCommand -CommandArgs @('--version'))){Write-VelmCompactVersion};return}
+        '-V' {
+            $nativeBin = Resolve-VelmNativeBinary
+            if($nativeBin){Invoke-VelmNativeCommand -Binary $nativeBin -CommandArgs @('-V')}
+            else{Write-VelmCompactVersion}
+            return
+        }
+        '--version' {
+            $nativeBin = Resolve-VelmNativeBinary
+            if($nativeBin){Invoke-VelmNativeCommand -Binary $nativeBin -CommandArgs @('--version')}
+            else{Write-VelmCompactVersion}
+            return
+        }
         'status' {Invoke-VelmStatusCommand -CommandArgs $rest;return}
-        'keys' {if(-not (Invoke-VelmNativeCommand -CommandArgs (@('keys')+$rest))){Invoke-VelmKeysCommand -CommandArgs $rest};return}
-        'version' {if(-not (Invoke-VelmNativeCommand -CommandArgs (@('version')+$rest))){Invoke-VelmVersionCommand -CommandArgs $rest};return}
+        'keys' {
+            $nativeBin = Resolve-VelmNativeBinary
+            if($nativeBin){Invoke-VelmNativeCommand -Binary $nativeBin -CommandArgs (@('keys')+$rest)}
+            else{Invoke-VelmKeysCommand -CommandArgs $rest}
+            return
+        }
+        'version' {
+            $nativeBin = Resolve-VelmNativeBinary
+            if($nativeBin){Invoke-VelmNativeCommand -Binary $nativeBin -CommandArgs (@('version')+$rest)}
+            else{Invoke-VelmVersionCommand -CommandArgs $rest}
+            return
+        }
         'deps' {
             if($rest.Count -eq 0){$rest=@('status')}
             elseif($rest[0] -eq 'check'){
@@ -283,21 +304,21 @@ function Invoke-VelmCommand {
                 if($rest.Count -gt 1){$tail=@($rest[1..($rest.Count-1)])}
                 $rest=@('status')+$tail
             }
-            if(-not (Invoke-VelmNativeCommand -CommandArgs (@('deps')+$rest))){
-                Invoke-VelmDelegatedCommand -Name deps -CommandArgs $rest
-            }
+            $nativeBin = Resolve-VelmNativeBinary
+            if($nativeBin){Invoke-VelmNativeCommand -Binary $nativeBin -CommandArgs (@('deps')+$rest)}
+            else{Invoke-VelmDelegatedCommand -Name deps -CommandArgs $rest}
             return
         }
         {$_ -in @('doctor','update','backup','rollback','context','theme')} {
-            if(-not (Invoke-VelmNativeCommand -CommandArgs (@($command)+$rest))){
-                Invoke-VelmDelegatedCommand -Name $command -CommandArgs $rest
-            }
+            $nativeBin = Resolve-VelmNativeBinary
+            if($nativeBin){Invoke-VelmNativeCommand -Binary $nativeBin -CommandArgs (@($command)+$rest)}
+            else{Invoke-VelmDelegatedCommand -Name $command -CommandArgs $rest}
             return
         }
         {$_ -in @('ui','ws','ssh','run','diff')} {
-            if(-not (Invoke-VelmNativeCommand -CommandArgs (@($command)+$rest))){
-                throw "velm $command requires the compiled native binary (~/.local/bin/velm.exe or `$env:VELM_BIN)."
-            }
+            $nativeBin = Resolve-VelmNativeBinary
+            if($nativeBin){Invoke-VelmNativeCommand -Binary $nativeBin -CommandArgs (@($command)+$rest)}
+            else{throw "velm $command requires the compiled native binary (~/.local/bin/velm.exe or `$env:VELM_BIN)."}
             return
         }
         default {throw "Unknown command: $command`nRun 'velm --help' for usage."}

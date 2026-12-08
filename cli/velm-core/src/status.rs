@@ -5,6 +5,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::context::{resolve_context, ContextReport};
+use crate::diff::collect_diff;
 use crate::paths::{read_trimmed_file, VelmPaths};
 use crate::ui::{clean_text, ColorMode, OutputFormat, Renderer, Tone};
 use crate::version::{collect_version, VersionReport};
@@ -29,6 +30,7 @@ pub struct SafetySummary {
     pub deps_pending: bool,
     pub transaction_backups: usize,
     pub manual_backups: usize,
+    pub drifted_files: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -51,6 +53,9 @@ pub fn collect_status(paths: &VelmPaths, cwd: &Path) -> StatusReport {
     let deps_pending = state.join("deps-pending").is_file();
     let tx_count = count_entries(&state.join("backups").join("transactions"), "install-", true);
     let manual_count = count_entries(&state.join("backups").join("manual"), "manual-", false);
+    let drifted_files = collect_diff(paths, false)
+        .map(|d| d.summary.modified + d.summary.missing)
+        .unwrap_or(0);
     let context = resolve_context(cwd, false).ok();
 
     StatusReport {
@@ -64,6 +69,7 @@ pub fn collect_status(paths: &VelmPaths, cwd: &Path) -> StatusReport {
             deps_pending,
             transaction_backups: tx_count,
             manual_backups: manual_count,
+            drifted_files,
         },
         context,
     }
@@ -200,6 +206,7 @@ pub fn render_status(
                 (true, true) => "uninstalled".to_string(),
             };
             r.row(out, "Release", &ver_label, Tone::Accent)?;
+            r.row(out, "Engine", &format!("native {}", env!("CARGO_PKG_VERSION")), Tone::Muted)?;
             let origin = if report.theme.local { " · local" } else { "" };
             r.row(
                 out,
@@ -229,6 +236,16 @@ pub fn render_status(
                 "{} tx · {} manual",
                 report.safety.transaction_backups, report.safety.manual_backups
             );
+            if report.safety.drifted_files > 0 {
+                r.attention(
+                    out,
+                    false,
+                    "Drift",
+                    &format!("{} file(s) differ from source", report.safety.drifted_files),
+                )?;
+            } else {
+                r.row(out, "Drift", &format!("{} clean", r.glyphs.ok), Tone::Success)?;
+            }
             r.row(out, "Backups", &backup_text, Tone::Muted)?;
 
             if let Some(ctx) = &report.context {
@@ -266,14 +283,14 @@ pub fn render_status(
 
             if report.safety.deps_pending {
                 writeln!(out)?;
-                r.hint(out, "Run `velm deps sync` to reconcile pinned dependencies")?;
+                r.hint(out, "velm deps sync")?;
             } else if report
                 .context
                 .as_ref()
                 .is_some_and(|c| c.prompt.state == "warning")
             {
                 writeln!(out)?;
-                r.hint(out, "Run `velm context` to inspect runtime provenance")?;
+                r.hint(out, "velm context")?;
             }
             Ok(())
         }
