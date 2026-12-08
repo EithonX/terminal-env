@@ -377,6 +377,28 @@ pub fn resolve_task<'a>(
     }
 }
 
+fn escape_shell_arg(arg: &str) -> String {
+    let needs_quote = arg.is_empty()
+        || arg.chars().any(|c| {
+            c.is_whitespace()
+                || matches!(
+                    c,
+                    '\'' | '"' | '$' | '`' | ';' | '&' | '|' | '<' | '>' | '(' | ')' | '[' | ']' | '*' | '?' | '#'
+                )
+        });
+    if !needs_quote {
+        return arg.to_string();
+    }
+    #[cfg(windows)]
+    {
+        format!("'{}'", arg.replace('\'', "''"))
+    }
+    #[cfg(not(windows))]
+    {
+        format!("'{}'", arg.replace('\'', "'\\''"))
+    }
+}
+
 pub fn execute_task(
     task: &TaskEntry,
     extra_args: &[String],
@@ -387,13 +409,8 @@ pub fn execute_task(
     } else {
         let escaped: Vec<String> = extra_args
             .iter()
-            .map(|a| {
-                if a.contains(char::is_whitespace) || a.contains('\'') || a.contains('"') {
-                    format!("'{}'", a.replace('\'', "'\\''"))
-                } else {
-                    a.clone()
-                }
-            })
+            .map(String::as_str)
+            .map(escape_shell_arg)
             .collect();
         format!("{} {}", task.command, escaped.join(" "))
     };

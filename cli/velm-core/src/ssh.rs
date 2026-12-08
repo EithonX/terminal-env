@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::paths::{canonicalize_clean, find_on_path, VelmPaths};
 use crate::sha256::glob_match;
-use crate::theme::{active_theme_name, load_manifest, resolve_theme_file};
+use crate::theme::{active_theme_name, is_valid_theme_name, load_manifest, resolve_theme_file};
 use crate::ui::{clean_text, ColorMode, OutputFormat, Renderer, Tone};
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -514,6 +514,10 @@ pub fn collect_sync_payload(paths: &VelmPaths) -> Vec<(String, PathBuf)> {
     items
 }
 
+fn posix_single_quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "'\\''"))
+}
+
 pub fn sync_remote(
     paths: &VelmPaths,
     host: &str,
@@ -560,7 +564,7 @@ pub fn sync_remote(
             None => String::new(),
         };
         let remote_cmd = format!(
-            "if [ ! -x \"$HOME/.local/bin/velm\" ]; then {tag_env}VELM_PROFILE=server curl -fsSL https://raw.githubusercontent.com/EithonX/velm/master/bootstrap.sh | bash -s -- --profile server --no-font; fi"
+            "if [ ! -x \"$HOME/.local/bin/velm\" ]; then curl -fsSL https://raw.githubusercontent.com/EithonX/velm/master/bootstrap.sh | {tag_env}VELM_PROFILE=server bash -s -- --profile server --no-font; fi"
         );
         if !quiet {
             eprintln!("→ Ensuring velm server profile on {host}...");
@@ -574,15 +578,24 @@ pub fn sync_remote(
         }
     }
 
+    if !is_valid_theme_name(&active_theme) {
+        return Err(format!("Active theme name is invalid for remote sync: {active_theme}"));
+    }
+
     // Push non-secret preference files over SSH stdin cleanly (no scp/rsync dependency).
     for (rel, local_path) in &payload {
+        if rel.contains("..") || rel.chars().any(char::is_control) {
+            return Err(format!("Refusing to sync unsafe relative path: {rel}"));
+        }
         let bytes = fs::read(local_path)
             .map_err(|e| format!("Could not read {}: {e}", local_path.display()))?;
         let parent = Path::new(rel)
             .parent()
             .map(|p| p.to_string_lossy().replace('\\', "/"))
             .unwrap_or_else(|| ".config/velm".to_string());
-        let remote_cmd = format!("mkdir -p \"$HOME/{parent}\" && cat > \"$HOME/{rel}\"");
+        let parent_q = posix_single_quote(&parent);
+        let rel_q = posix_single_quote(rel);
+        let remote_cmd = format!("mkdir -p \"$HOME\"/{parent_q} && cat > \"$HOME\"/{rel_q}");
         if !quiet {
             eprintln!("→ Syncing {rel} -> {host}:~/{rel}");
         }

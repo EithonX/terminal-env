@@ -267,6 +267,16 @@ fn scan_root(dir: &Path, depth: usize, max_depth: usize, out: &mut Vec<PathBuf>)
 }
 
 pub fn discover_workspaces(paths: &VelmPaths) -> WorkspaceListReport {
+    discover_workspaces_with_context(paths, true)
+}
+
+/// Fast discovery skipping runtime version probes (pure filesystem `.git/HEAD`
+/// + `.velm.toml` SHA-256) so interactive TUI startup stays <15ms.
+pub fn discover_workspaces_fast(paths: &VelmPaths) -> WorkspaceListReport {
+    discover_workspaces_with_context(paths, false)
+}
+
+fn discover_workspaces_with_context(paths: &VelmPaths, probe_context: bool) -> WorkspaceListReport {
     let cfg = load_config(paths);
     let trust_store = load_trust_store(paths);
     let max_depth = cfg.max_depth.unwrap_or(2).clamp(1, 5);
@@ -324,9 +334,13 @@ pub fn discover_workspaces(paths: &VelmPaths) -> WorkspaceListReport {
                 scope.spawn(move || {
                     let branch = discover_repo(&dir, true)
                         .and_then(|r| r.branch.or(r.commit));
-                    let (ctx_text, ctx_state) = match resolve_context(&dir, true) {
-                        Ok(c) => (c.prompt.text, c.prompt.state),
-                        Err(_) => (String::new(), "normal".to_string()),
+                    let (ctx_text, ctx_state) = if probe_context {
+                        match resolve_context(&dir, true) {
+                            Ok(c) => (c.prompt.text, c.prompt.state),
+                            Err(_) => (String::new(), "normal".to_string()),
+                        }
+                    } else {
+                        (String::new(), "normal".to_string())
                     };
                     let path_str = dir.to_string_lossy().into_owned();
                     let m_hash = manifest_hash(&dir);
@@ -554,7 +568,7 @@ pub fn open_workspace(
                 session_name.to_string(),
             ];
             if let Some(cmd) = m.layout[0].command.as_deref().filter(|c| !c.trim().is_empty()) {
-                wt_args.extend(["pwsh.exe".into(), "-NoExit".into(), "-Command".into(), cmd.into()]);
+                wt_args.extend(["pwsh.exe".into(), "-NoExit".into(), "-Command".into(), cmd.replace(';', r"\;")]);
             }
             for pane in &m.layout[1..] {
                 wt_args.push(";".into());
@@ -566,7 +580,7 @@ pub fn open_workspace(
                 });
                 wt_args.extend(["-d".into(), entry.path.clone()]);
                 if let Some(cmd) = pane.command.as_deref().filter(|c| !c.trim().is_empty()) {
-                    wt_args.extend(["pwsh.exe".into(), "-NoExit".into(), "-Command".into(), cmd.into()]);
+                    wt_args.extend(["pwsh.exe".into(), "-NoExit".into(), "-Command".into(), cmd.replace(';', r"\;")]);
                 }
             }
             let status = Command::new("wt.exe")
@@ -720,6 +734,138 @@ pub fn render_workspace_open(
                     &format!("{} {} ({})", r.glyphs.arrow, report.name, report.mode),
                 )
             }
+        }
+    }
+}
+
+
+pub fn render_workspace_pin(
+    pinned: &PinnedWorkspace,
+    format: OutputFormat,
+    color: ColorMode,
+    paths: &VelmPaths,
+    out: &mut impl Write,
+) -> io::Result<()> {
+    match format {
+        OutputFormat::Json => {
+            let payload = serde_json::json!({
+                "command": "ws",
+                "action": "pin",
+                "name": pinned.name,
+                "path": pinned.path,
+            });
+            writeln!(
+                out,
+                "{}",
+                serde_json::to_string(&payload).map_err(io::Error::other)?
+            )
+        }
+        OutputFormat::Plain => writeln!(
+            out,
+            "workspace\tpinned\t{}\t{}",
+            pinned.name,
+            display_safe(&pinned.path)
+        ),
+        OutputFormat::Human => {
+            let r = Renderer::new(OutputFormat::Human, color, paths);
+            r.title(out, "workspaces")?;
+            r.row(out, &pinned.name, &display_safe(&pinned.path), Tone::Accent)?;
+            r.outcome(out, Tone::Success, "Workspace pinned")
+        }
+    }
+}
+
+pub fn render_workspace_unpin(
+    name: &str,
+    format: OutputFormat,
+    color: ColorMode,
+    paths: &VelmPaths,
+    out: &mut impl Write,
+) -> io::Result<()> {
+    match format {
+        OutputFormat::Json => {
+            let payload = serde_json::json!({
+                "command": "ws",
+                "action": "unpin",
+                "name": name,
+            });
+            writeln!(
+                out,
+                "{}",
+                serde_json::to_string(&payload).map_err(io::Error::other)?
+            )
+        }
+        OutputFormat::Plain => writeln!(out, "workspace\tunpinned\t{}", clean_text(name)),
+        OutputFormat::Human => {
+            let r = Renderer::new(OutputFormat::Human, color, paths);
+            r.outcome(out, Tone::Success, &format!("Unpinned · {}", clean_text(name)))
+        }
+    }
+}
+
+pub fn render_workspace_trust(
+    dir_str: &str,
+    hash: &str,
+    format: OutputFormat,
+    color: ColorMode,
+    paths: &VelmPaths,
+    out: &mut impl Write,
+) -> io::Result<()> {
+    match format {
+        OutputFormat::Json => {
+            let payload = serde_json::json!({
+                "command": "ws",
+                "action": "trust",
+                "path": dir_str,
+                "sha256": hash,
+            });
+            writeln!(
+                out,
+                "{}",
+                serde_json::to_string(&payload).map_err(io::Error::other)?
+            )
+        }
+        OutputFormat::Plain => writeln!(out, "workspace\ttrusted\t{}\t{hash}", display_safe(dir_str)),
+        OutputFormat::Human => {
+            let r = Renderer::new(OutputFormat::Human, color, paths);
+            let short: String = hash.chars().take(12).collect();
+            r.title(out, "workspaces")?;
+            r.row(out, "Trusted", &display_safe(dir_str), Tone::Accent)?;
+            r.row(out, "Manifest", &format!("sha256:{short}"), Tone::Muted)?;
+            r.outcome(out, Tone::Success, "Workspace layout trusted")
+        }
+    }
+}
+
+pub fn render_workspace_untrust(
+    removed: bool,
+    format: OutputFormat,
+    color: ColorMode,
+    paths: &VelmPaths,
+    out: &mut impl Write,
+) -> io::Result<()> {
+    match format {
+        OutputFormat::Json => {
+            let payload = serde_json::json!({
+                "command": "ws",
+                "action": "untrust",
+                "removed": removed,
+            });
+            writeln!(
+                out,
+                "{}",
+                serde_json::to_string(&payload).map_err(io::Error::other)?
+            )
+        }
+        OutputFormat::Plain => writeln!(out, "workspace\tuntrusted\t{}", u8::from(removed)),
+        OutputFormat::Human => {
+            let r = Renderer::new(OutputFormat::Human, color, paths);
+            let msg = if removed {
+                "Workspace trust revoked"
+            } else {
+                "Workspace was not trusted"
+            };
+            r.outcome(out, Tone::Text, msg)
         }
     }
 }

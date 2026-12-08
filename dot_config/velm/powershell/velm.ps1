@@ -40,7 +40,7 @@ function Invoke-VelmNativeCommand {
     $global:LASTEXITCODE = 0
     & $bin @CommandArgs
     $script:VelmCommandExitCode = if ($LASTEXITCODE -is [int]) { [int]$LASTEXITCODE } else { 0 }
-    if ($script:VelmCommandExitCode -eq 0 -and $CommandArgs.Count -ge 2 -and $CommandArgs[0] -eq 'theme' -and $CommandArgs[1] -notin @('status','list','check','-h','--help')) {
+    if (-not $env:VELM_DIRECTIVE_FILE -and $script:VelmCommandExitCode -eq 0 -and $CommandArgs.Count -ge 2 -and $CommandArgs[0] -eq 'theme' -and $CommandArgs[1] -notin @('status','list','check','-h','--help')) {
         if (Get-Command Invoke-VelmApplySessionTheme -ErrorAction SilentlyContinue) {
             try { Invoke-VelmApplySessionTheme } catch {}
         }
@@ -262,6 +262,7 @@ function Write-VelmCompactVersion {
 
 function Invoke-VelmCommand {
     param([string[]]$CommandArgs)
+    $script:VelmCommandExitCode = 0
     if($CommandArgs.Count -eq 0){Show-VelmRootHelp;return}
     $command=[string]$CommandArgs[0]
     $rest=@()

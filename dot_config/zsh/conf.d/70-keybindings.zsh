@@ -36,6 +36,10 @@ if [[ -t 0 && -t 1 && ${TERM:-} != dumb ]] && (( $+commands[velm] )); then
   velm-ui-widget() {
     zle -I
     velm ui </dev/tty
+    local _velm_precmd
+    for _velm_precmd in "${precmd_functions[@]}"; do
+      "$_velm_precmd"
+    done
     zle reset-prompt
   }
   zle -N velm-ui-widget

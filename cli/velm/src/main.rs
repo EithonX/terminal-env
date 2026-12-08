@@ -1,6 +1,6 @@
 use std::env;
 use std::fs;
-use std::io::{self, Write};
+use std::io;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -26,7 +26,11 @@ use velm_core::theme::{
 use velm_core::ui::{ColorMode, OutputFormat};
 use velm_core::version::{collect_version, format_compact, render_version};
 use velm_tui::{run_ui, UiAction, UiTab};
-use velm_core::ws::{discover_workspaces, open_workspace, pin_workspace, render_workspace_list, render_workspace_open, trust_workspace, unpin_workspace, untrust_workspace};
+use velm_core::ws::{
+    discover_workspaces, open_workspace, pin_workspace, render_workspace_list,
+    render_workspace_open, render_workspace_pin, render_workspace_trust, render_workspace_unpin,
+    render_workspace_untrust, trust_workspace, unpin_workspace, untrust_workspace,
+};
 
 const ROOT_HELP: &str = "\
 velm
@@ -69,6 +73,16 @@ type CmdResult = Result<ExitCode, (u8, String)>;
 
 fn usage_err(msg: impl Into<String>) -> (u8, String) {
     (2, msg.into())
+}
+
+fn exit_code_from_i32(code: i32) -> ExitCode {
+    if code == 0 {
+        ExitCode::SUCCESS
+    } else if (1..=255).contains(&code) {
+        ExitCode::from(code as u8)
+    } else {
+        ExitCode::FAILURE
+    }
 }
 
 fn run() -> CmdResult {
@@ -553,7 +567,7 @@ Options:\n  --list                  List discovered tasks without executing.\n  
     }
 
     let code = execute_task(task, &extra_args, quiet).map_err(|e| (1, e))?;
-    Ok(ExitCode::from(code as u8))
+    Ok(exit_code_from_i32(code))
 }
 
 fn cmd_diff(args: Vec<String>) -> CmdResult {
@@ -737,7 +751,7 @@ Options:\n  --format human|plain|json\n  --color auto|always|never\n  \
             if positionals.len() > 1 {
                 return Err(usage_err(format!("Unexpected argument: {}", positionals[1])));
             }
-            return run_ui_tab(UiTab::Themes, None);
+            run_ui_tab(UiTab::Themes, None)
         }
         Some("auto") => {
             if positionals.len() > 1 {
@@ -1034,25 +1048,8 @@ Options:\n  --name ALIAS             Custom alias when pinning a workspace.\n  \
             };
             let pinned = pin_workspace(&paths, &target, alias_opt.as_deref()).map_err(usage_err)?;
             if !quiet {
-                let r = velm_core::ui::Renderer::new(format, color, &paths);
-                match format {
-                    OutputFormat::Json => {
-                        let _ = writeln!(
-                            stdout,
-                            "{{\"command\":\"ws\",\"action\":\"pin\",\"name\":\"{}\",\"path\":\"{}\"}}",
-                            pinned.name.replace('"', "\\\""),
-                            pinned.path.replace('\\', "\\\\").replace('"', "\\\"")
-                        );
-                    }
-                    OutputFormat::Plain => {
-                        let _ = writeln!(stdout, "workspace\tpinned\t{}\t{}", pinned.name, pinned.path);
-                    }
-                    OutputFormat::Human => {
-                        let _ = r.title(&mut stdout, "workspaces");
-                        let _ = r.row(&mut stdout, &pinned.name, &pinned.path, velm_core::ui::Tone::Accent);
-                        let _ = r.outcome(&mut stdout, velm_core::ui::Tone::Success, "Workspace pinned");
-                    }
-                }
+                render_workspace_pin(&pinned, format, color, &paths, &mut stdout)
+                    .map_err(|e| (1, e.to_string()))?;
             }
             Ok(ExitCode::SUCCESS)
         }
@@ -1065,22 +1062,8 @@ Options:\n  --name ALIAS             Custom alias when pinning a workspace.\n  \
                 return Err(usage_err(format!("Pinned workspace not found: {name}")));
             }
             if !quiet {
-                let r = velm_core::ui::Renderer::new(format, color, &paths);
-                match format {
-                    OutputFormat::Json => {
-                        let _ = writeln!(
-                            stdout,
-                            "{{\"command\":\"ws\",\"action\":\"unpin\",\"name\":\"{}\"}}",
-                            name.replace('"', "\\\"")
-                        );
-                    }
-                    OutputFormat::Plain => {
-                        let _ = writeln!(stdout, "workspace\tunpinned\t{name}");
-                    }
-                    OutputFormat::Human => {
-                        let _ = r.outcome(&mut stdout, velm_core::ui::Tone::Success, &format!("Unpinned · {name}"));
-                    }
-                }
+                render_workspace_unpin(name, format, color, &paths, &mut stdout)
+                    .map_err(|e| (1, e.to_string()))?;
             }
             Ok(ExitCode::SUCCESS)
         }
@@ -1091,26 +1074,8 @@ Options:\n  --name ALIAS             Custom alias when pinning a workspace.\n  \
             };
             let (dir_str, hash) = trust_workspace(&paths, &target).map_err(usage_err)?;
             if !quiet {
-                let r = velm_core::ui::Renderer::new(format, color, &paths);
-                let short: String = hash.chars().take(12).collect();
-                match format {
-                    OutputFormat::Json => {
-                        let _ = writeln!(
-                            stdout,
-                            "{{\"command\":\"ws\",\"action\":\"trust\",\"path\":\"{}\",\"sha256\":\"{hash}\"}}",
-                            dir_str.replace('\\', "\\\\").replace('"', "\\\"")
-                        );
-                    }
-                    OutputFormat::Plain => {
-                        let _ = writeln!(stdout, "workspace\ttrusted\t{dir_str}\t{hash}");
-                    }
-                    OutputFormat::Human => {
-                        let _ = r.title(&mut stdout, "workspaces");
-                        let _ = r.row(&mut stdout, "Trusted", &dir_str, velm_core::ui::Tone::Accent);
-                        let _ = r.row(&mut stdout, "Manifest", &format!("sha256:{short}"), velm_core::ui::Tone::Muted);
-                        let _ = r.outcome(&mut stdout, velm_core::ui::Tone::Success, "Workspace layout trusted");
-                    }
-                }
+                render_workspace_trust(&dir_str, &hash, format, color, &paths, &mut stdout)
+                    .map_err(|e| (1, e.to_string()))?;
             }
             Ok(ExitCode::SUCCESS)
         }
@@ -1121,26 +1086,8 @@ Options:\n  --name ALIAS             Custom alias when pinning a workspace.\n  \
             };
             let removed = untrust_workspace(&paths, &target).map_err(usage_err)?;
             if !quiet {
-                let r = velm_core::ui::Renderer::new(format, color, &paths);
-                match format {
-                    OutputFormat::Json => {
-                        let _ = writeln!(
-                            stdout,
-                            "{{\"command\":\"ws\",\"action\":\"untrust\",\"removed\":{removed}}}"
-                        );
-                    }
-                    OutputFormat::Plain => {
-                        let _ = writeln!(stdout, "workspace\tuntrusted\t{}", u8::from(removed));
-                    }
-                    OutputFormat::Human => {
-                        let msg = if removed {
-                            "Workspace trust revoked"
-                        } else {
-                            "Workspace was not trusted"
-                        };
-                        let _ = r.outcome(&mut stdout, velm_core::ui::Tone::Text, msg);
-                    }
-                }
+                render_workspace_untrust(removed, format, color, &paths, &mut stdout)
+                    .map_err(|e| (1, e.to_string()))?;
             }
             Ok(ExitCode::SUCCESS)
         }
@@ -1263,11 +1210,11 @@ Options:\n  --bootstrap              Bootstrap velm server profile on remote hos
                 return Err(usage_err("Missing host for `velm ssh connect <host>`."));
             };
             let code = connect_ssh(&paths, host, &extra_args).map_err(|e| (1, e))?;
-            Ok(ExitCode::from(code as u8))
+            Ok(exit_code_from_i32(code))
         }
         Some(host) => {
             let code = connect_ssh(&paths, host, &extra_args).map_err(|e| (1, e))?;
-            Ok(ExitCode::from(code as u8))
+            Ok(exit_code_from_i32(code))
         }
     }
 }
@@ -1332,11 +1279,11 @@ fn run_ui_tab(initial_tab: UiTab, cwd: Option<PathBuf>) -> CmdResult {
         }
         UiAction::RunTask(task) => {
             let code = execute_task(&task, &[], false).map_err(|e| (1, e))?;
-            Ok(ExitCode::from(code as u8))
+            Ok(exit_code_from_i32(code))
         }
         UiAction::ConnectSsh { host } => {
             let code = connect_ssh(&paths, &host, &[]).map_err(|e| (1, e))?;
-            Ok(ExitCode::from(code as u8))
+            Ok(exit_code_from_i32(code))
         }
     }
 }

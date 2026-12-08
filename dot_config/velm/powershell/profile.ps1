@@ -136,6 +136,12 @@ if (Get-Module PSReadLine) {
     try { Set-PSReadLineKeyHandler -Chord Ctrl+RightArrow -Function ForwardWord } catch {}
     try { Set-PSReadLineKeyHandler -Key UpArrow -Function HistorySearchBackward } catch {}
     try { Set-PSReadLineKeyHandler -Key DownArrow -Function HistorySearchForward } catch {}
+    try { Set-PSReadLineKeyHandler -Chord Alt+v -ScriptBlock {
+        if (Get-Command velm -ErrorAction SilentlyContinue) {
+            try { velm ui } catch {}
+            [Microsoft.PowerShell.PSConsoleReadLine]::InvokePrompt()
+        }
+    } } catch {}
 }
 Invoke-VelmApplySessionTheme
 try { . (Join-Path $PSScriptRoot 'editing.ps1') } catch {}
@@ -222,12 +228,6 @@ if ((Get-Command fzf -ErrorAction SilentlyContinue) -and (Get-Command fd -ErrorA
             [Microsoft.PowerShell.PSConsoleReadLine]::Insert($insert)
         }
     } } catch {}
-    try { Set-PSReadLineKeyHandler -Chord Alt+v -ScriptBlock {
-        if (Get-Command velm -ErrorAction SilentlyContinue) {
-            try { velm ui } catch {}
-            [Microsoft.PowerShell.PSConsoleReadLine]::InvokePrompt()
-        }
-    } } catch {}
     try { Set-PSReadLineKeyHandler -Chord Alt+c -ScriptBlock {
         $fzfArgs = @('--no-multi')
         if ($script:VelmHasEza) {
@@ -296,8 +296,10 @@ function velm {
         $prevDirective = $env:VELM_DIRECTIVE_FILE
         try {
             $env:VELM_DIRECTIVE_FILE = $dfile
+            $global:LASTEXITCODE = 0
+            $script:VelmCommandExitCode = 0
             Invoke-VelmCommand -CommandArgs @($args)
-            if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $dfile -PathType Leaf)) {
+            if ($script:VelmCommandExitCode -eq 0 -and (Test-Path -LiteralPath $dfile -PathType Leaf)) {
                 foreach ($line in Get-Content -LiteralPath $dfile -ErrorAction SilentlyContinue) {
                     $parts = $line -split "`t", 2
                     $kind = $parts[0]

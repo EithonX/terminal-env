@@ -1,6 +1,6 @@
 use std::env;
 use std::io::{self, IsTerminal, Stdout, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use ratatui::backend::CrosstermBackend;
@@ -18,7 +18,7 @@ use ratatui::{Frame, Terminal};
 use velm_core::color::ThemeAudit;
 use velm_core::diff::{collect_diff, DiffReport};
 use velm_core::doctor::{run_doctor, DoctorReport};
-use velm_core::paths::VelmPaths;
+use velm_core::paths::{read_trimmed_file, VelmPaths};
 use velm_core::ssh::{discover_hosts, SshHost};
 use velm_core::status::{collect_status, StatusReport};
 use velm_core::tasks::{discover_tasks, TaskEntry};
@@ -27,7 +27,7 @@ use velm_core::theme::{
     ThemeManifest,
 };
 use velm_core::ui::{parse_hex_rgb, Palette};
-use velm_core::ws::{discover_workspaces, WorkspaceEntry};
+use velm_core::ws::{discover_workspaces_fast, WorkspaceEntry};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UiTab {
@@ -186,35 +186,45 @@ impl TuiColors {
     }
 }
 
+struct SystemData {
+    status: StatusReport,
+    doctor: DoctorReport,
+    diff: Option<DiffReport>,
+}
+
 struct AppState {
+    paths: VelmPaths,
+    cwd: PathBuf,
+    profile: String,
     tab: UiTab,
     filter: String,
     filtering: bool,
     selected: usize,
-    workspaces: Vec<WorkspaceEntry>,
-    tasks: Vec<TaskEntry>,
-    hosts: Vec<SshHost>,
-    themes: Vec<ThemeItem>,
+    workspaces: Option<Vec<WorkspaceEntry>>,
+    tasks: Option<Vec<TaskEntry>>,
+    hosts: Option<Vec<SshHost>>,
+    themes: Option<Vec<ThemeItem>>,
+    system: Option<SystemData>,
     active_theme: String,
-    status: StatusReport,
-    doctor: DoctorReport,
-    diff: Option<DiffReport>,
     base_colors: TuiColors,
     colors: TuiColors,
     preview_dirty: bool,
     osc_enabled: bool,
     original_manifest: Option<ThemeManifest>,
+    committed_manifest: Option<ThemeManifest>,
     notice: Option<String>,
 }
 
 impl AppState {
-    fn load(paths: &VelmPaths, cwd: &Path, initial_tab: UiTab) -> Self {
+    fn new(paths: &VelmPaths, cwd: &Path, initial_tab: UiTab) -> Self {
         let no_color = env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty());
         let in_tmux = env::var_os("TMUX").is_some_and(|v| !v.is_empty());
         let osc_enabled = !no_color
             && !in_tmux
             && env::var("VELM_LIVE_OSC").ok().as_deref() != Some("0");
 
+        let profile = read_trimmed_file(&paths.velm_state().join("profile"))
+            .unwrap_or_else(|| "unknown".to_string());
         let active_theme = active_theme_name(paths);
         let original_manifest = resolve_theme_file(paths, &active_theme)
             .and_then(|(f, _)| load_manifest(&f).ok());
@@ -224,58 +234,105 @@ impl AppState {
             None => TuiColors::from_palette(&Palette::load(paths), no_color),
         };
 
-        let workspaces = discover_workspaces(paths).workspaces;
-        let tasks = discover_tasks(cwd).map(|r| r.tasks).unwrap_or_default();
-        let hosts = discover_hosts(paths).hosts;
-        let themes: Vec<ThemeItem> = list_catalog(paths)
-            .into_iter()
-            .filter_map(|c| {
-                let manifest = load_manifest(&c.path).ok()?;
-                let audit = audit_theme(&manifest);
-                Some(ThemeItem {
-                    name: c.name,
-                    local: c.local,
-                    manifest,
-                    audit,
-                })
-            })
-            .collect();
-
-        let status = collect_status(paths, cwd);
-        let doctor = run_doctor(paths, true);
-        let diff = collect_diff(paths, false).ok();
-
         let mut app = Self {
+            paths: paths.clone(),
+            cwd: cwd.to_path_buf(),
+            profile,
             tab: initial_tab,
             filter: String::new(),
             filtering: false,
             selected: 0,
-            workspaces,
-            tasks,
-            hosts,
-            themes,
+            workspaces: None,
+            tasks: None,
+            hosts: None,
+            themes: None,
+            system: None,
             active_theme,
-            status,
-            doctor,
-            diff,
             colors: base_colors.clone(),
             base_colors,
             preview_dirty: false,
             osc_enabled,
             original_manifest,
+            committed_manifest: None,
             notice: None,
         };
+        app.ensure_tab_loaded(initial_tab, false);
         if initial_tab == UiTab::Themes {
-            if let Some(pos) = app.themes.iter().position(|t| t.name == app.active_theme) {
+            if let Some(pos) = app
+                .themes_slice()
+                .iter()
+                .position(|t| t.name == app.active_theme)
+            {
                 app.selected = pos;
             }
         }
         app
     }
 
+    fn ensure_tab_loaded(&mut self, tab: UiTab, force: bool) {
+        match tab {
+            UiTab::Workspaces if force || self.workspaces.is_none() => {
+                self.workspaces = Some(discover_workspaces_fast(&self.paths).workspaces);
+            }
+            UiTab::Tasks if force || self.tasks.is_none() => {
+                self.tasks = Some(
+                    discover_tasks(&self.cwd)
+                        .map(|r| r.tasks)
+                        .unwrap_or_default(),
+                );
+            }
+            UiTab::Ssh if force || self.hosts.is_none() => {
+                self.hosts = Some(discover_hosts(&self.paths).hosts);
+            }
+            UiTab::Themes if force || self.themes.is_none() => {
+                let items: Vec<ThemeItem> = list_catalog(&self.paths)
+                    .into_iter()
+                    .filter_map(|c| {
+                        let manifest = load_manifest(&c.path).ok()?;
+                        let audit = audit_theme(&manifest);
+                        Some(ThemeItem {
+                            name: c.name,
+                            local: c.local,
+                            manifest,
+                            audit,
+                        })
+                    })
+                    .collect();
+                self.themes = Some(items);
+            }
+            UiTab::System if force || self.system.is_none() => {
+                let status = collect_status(&self.paths, &self.cwd);
+                let doctor = run_doctor(&self.paths, true);
+                let diff = collect_diff(&self.paths, false).ok();
+                self.system = Some(SystemData {
+                    status,
+                    doctor,
+                    diff,
+                });
+            }
+            _ => {}
+        }
+    }
+
+    fn workspaces_slice(&self) -> &[WorkspaceEntry] {
+        self.workspaces.as_deref().unwrap_or(&[])
+    }
+
+    fn tasks_slice(&self) -> &[TaskEntry] {
+        self.tasks.as_deref().unwrap_or(&[])
+    }
+
+    fn hosts_slice(&self) -> &[SshHost] {
+        self.hosts.as_deref().unwrap_or(&[])
+    }
+
+    fn themes_slice(&self) -> &[ThemeItem] {
+        self.themes.as_deref().unwrap_or(&[])
+    }
+
     fn filtered_workspace_indices(&self) -> Vec<usize> {
         let q = self.filter.to_ascii_lowercase();
-        self.workspaces
+        self.workspaces_slice()
             .iter()
             .enumerate()
             .filter(|(_, w)| {
@@ -292,7 +349,7 @@ impl AppState {
 
     fn filtered_task_indices(&self) -> Vec<usize> {
         let q = self.filter.to_ascii_lowercase();
-        self.tasks
+        self.tasks_slice()
             .iter()
             .enumerate()
             .filter(|(_, t)| {
@@ -307,7 +364,7 @@ impl AppState {
 
     fn filtered_host_indices(&self) -> Vec<usize> {
         let q = self.filter.to_ascii_lowercase();
-        self.hosts
+        self.hosts_slice()
             .iter()
             .enumerate()
             .filter(|(_, h)| {
@@ -326,7 +383,7 @@ impl AppState {
 
     fn filtered_theme_indices(&self) -> Vec<usize> {
         let q = self.filter.to_ascii_lowercase();
-        self.themes
+        self.themes_slice()
             .iter()
             .enumerate()
             .filter(|(_, t)| {
@@ -381,8 +438,13 @@ impl AppState {
         self.filtering = false;
         self.selected = 0;
         self.notice = None;
+        self.ensure_tab_loaded(next_tab, false);
         if next_tab == UiTab::Themes {
-            if let Some(pos) = self.themes.iter().position(|t| t.name == self.active_theme) {
+            if let Some(pos) = self
+                .themes_slice()
+                .iter()
+                .position(|t| t.name == self.active_theme)
+            {
                 self.selected = pos;
             }
         }
@@ -390,7 +452,8 @@ impl AppState {
 
     fn selected_theme(&self) -> Option<&ThemeItem> {
         let idxs = self.filtered_theme_indices();
-        idxs.get(self.selected).and_then(|&i| self.themes.get(i))
+        idxs.get(self.selected)
+            .and_then(|&i| self.themes_slice().get(i))
     }
 
     fn sync_theme_preview(&mut self) {
@@ -417,6 +480,12 @@ impl AppState {
             }
             self.preview_dirty = false;
         }
+    }
+}
+
+impl Drop for AppState {
+    fn drop(&mut self) {
+        self.revert_osc();
     }
 }
 
@@ -476,7 +545,7 @@ pub fn run_ui(paths: &VelmPaths, cwd: &Path, initial_tab: UiTab) -> Result<UiAct
         return Err("velm ui is disabled when TERM=dumb.".to_string());
     }
 
-    let mut app = AppState::load(paths, cwd, initial_tab);
+    let mut app = AppState::new(paths, cwd, initial_tab);
     let mut guard =
         TerminalGuard::enter().map_err(|e| format!("Could not initialize terminal UI: {e}"))?;
 
@@ -539,6 +608,11 @@ pub fn run_ui(paths: &VelmPaths, cwd: &Path, initial_tab: UiTab) -> Result<UiAct
                 app.filtering = true;
                 app.notice = None;
             }
+            KeyCode::Char('r') => {
+                app.ensure_tab_loaded(app.tab, true);
+                app.clamp_selection();
+                app.notice = Some("Refreshed".to_string());
+            }
             KeyCode::Tab => {
                 app.switch_tab(app.tab.next());
                 app.sync_theme_preview();
@@ -579,33 +653,33 @@ pub fn run_ui(paths: &VelmPaths, cwd: &Path, initial_tab: UiTab) -> Result<UiAct
                 UiTab::Workspaces => {
                     let idxs = app.filtered_workspace_indices();
                     if let Some(&i) = idxs.get(app.selected) {
+                        let path = app.workspaces_slice()[i].path.clone();
                         app.revert_osc();
-                        break UiAction::OpenWorkspace {
-                            path: app.workspaces[i].path.clone(),
-                        };
+                        break UiAction::OpenWorkspace { path };
                     }
                 }
                 UiTab::Tasks => {
                     let idxs = app.filtered_task_indices();
                     if let Some(&i) = idxs.get(app.selected) {
+                        let task = app.tasks_slice()[i].clone();
                         app.revert_osc();
-                        break UiAction::RunTask(app.tasks[i].clone());
+                        break UiAction::RunTask(task);
                     }
                 }
                 UiTab::Ssh => {
                     let idxs = app.filtered_host_indices();
                     if let Some(&i) = idxs.get(app.selected) {
+                        let host = app.hosts_slice()[i].alias.clone();
                         app.revert_osc();
-                        break UiAction::ConnectSsh {
-                            host: app.hosts[i].alias.clone(),
-                        };
+                        break UiAction::ConnectSsh { host };
                     }
                 }
                 UiTab::Themes => {
                     if let Some(item) = app.selected_theme().cloned() {
-                        match apply_theme(paths, &item.name, app.osc_enabled) {
+                        match apply_theme(paths, &item.name, false) {
                             Ok(_) => {
                                 app.preview_dirty = false;
+                                app.committed_manifest = Some(item.manifest);
                                 break UiAction::ThemeApplied { name: item.name };
                             }
                             Err(err) => {
@@ -620,7 +694,16 @@ pub fn run_ui(paths: &VelmPaths, cwd: &Path, initial_tab: UiTab) -> Result<UiAct
         }
     };
 
+    let committed = app.committed_manifest.take();
+    let osc_enabled = app.osc_enabled;
     drop(guard);
+    drop(app);
+    // Emit committed theme OSC on the primary screen after leaving AlternateScreen.
+    if let Some(manifest) = committed {
+        if osc_enabled {
+            write_osc_manifest(&manifest);
+        }
+    }
     Ok(action)
 }
 
@@ -674,7 +757,7 @@ fn draw_header(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
                 .borders(Borders::BOTTOM)
                 .border_style(Style::default().fg(c.line))
                 .title(Span::styled(
-                    format!(" velm · {} ", app.status.version.profile),
+                    format!(" velm · {} ", app.profile),
                     Style::default().fg(c.text).add_modifier(Modifier::BOLD),
                 )),
         );
@@ -684,7 +767,7 @@ fn draw_header(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
 fn draw_footer(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     let c = &app.colors;
     let content = if let Some(msg) = &app.notice {
-        Line::from(Span::styled(format!(" ▲ {msg}"), Style::default().fg(c.warning)))
+        Line::from(Span::styled(format!(" ● {msg}"), Style::default().fg(c.accent)))
     } else if app.filtering {
         Line::from(vec![
             Span::styled(" / ", Style::default().fg(c.accent).add_modifier(Modifier::BOLD)),
@@ -693,11 +776,11 @@ fn draw_footer(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
         ])
     } else {
         let hint = match app.tab {
-            UiTab::Workspaces => " ↑↓ select · Enter switch · / filter · 1-5 tabs · q quit",
-            UiTab::Tasks => " ↑↓ select · Enter run task · / filter · 1-5 tabs · q quit",
-            UiTab::Ssh => " ↑↓ select · Enter connect · / filter · 1-5 tabs · q quit",
+            UiTab::Workspaces => " ↑↓ select · Enter switch · / filter · r refresh · 1-5 tabs · q quit",
+            UiTab::Tasks => " ↑↓ select · Enter run task · / filter · r refresh · 1-5 tabs · q quit",
+            UiTab::Ssh => " ↑↓ select · Enter connect · / filter · r refresh · 1-5 tabs · q quit",
             UiTab::Themes => " ↑↓ live preview · Enter apply · Esc revert & quit",
-            UiTab::System => " 1-5 tabs · Tab next · q quit",
+            UiTab::System => " r refresh · 1-5 tabs · Tab next · q quit",
         };
         Line::from(Span::styled(hint, Style::default().fg(c.muted)))
     };
@@ -746,11 +829,12 @@ fn draw_workspaces(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     let c = &app.colors;
     let (left, right) = split_master_detail(area);
     let idxs = app.filtered_workspace_indices();
+    let workspaces = app.workspaces_slice();
 
     let items: Vec<ListItem<'_>> = idxs
         .iter()
         .map(|&i| {
-            let w = &app.workspaces[i];
+            let w = &workspaces[i];
             let pin_tag = if w.pinned { "◆ " } else { "  " };
             let branch = w.branch.as_deref().unwrap_or("");
             ListItem::new(Line::from(vec![
@@ -772,7 +856,7 @@ fn draw_workspaces(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     frame.render_stateful_widget(list, left, &mut state);
 
     let detail_lines = if let Some(&i) = idxs.get(app.selected) {
-        let w = &app.workspaces[i];
+        let w = &workspaces[i];
         let mut lines = vec![
             Line::from(vec![
                 Span::styled("Name      ", Style::default().fg(c.soft)),
@@ -787,17 +871,6 @@ fn draw_workspaces(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
                 Span::styled(w.branch.as_deref().unwrap_or("(none)"), Style::default().fg(c.text)),
             ]),
         ];
-        if !w.context.is_empty() {
-            let tone = if w.context_state == "warning" {
-                c.warning
-            } else {
-                c.success
-            };
-            lines.push(Line::from(vec![
-                Span::styled("Runtimes  ", Style::default().fg(c.soft)),
-                Span::styled(&w.context, Style::default().fg(tone)),
-            ]));
-        }
         if w.has_manifest {
             let (lbl, col) = if w.trusted {
                 ("trusted (.velm.toml)", c.success)
@@ -827,11 +900,12 @@ fn draw_tasks(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     let c = &app.colors;
     let (left, right) = split_master_detail(area);
     let idxs = app.filtered_task_indices();
+    let tasks = app.tasks_slice();
 
     let items: Vec<ListItem<'_>> = idxs
         .iter()
         .map(|&i| {
-            let t = &app.tasks[i];
+            let t = &tasks[i];
             ListItem::new(Line::from(vec![
                 Span::styled(format!("{:<6} ", t.source), Style::default().fg(c.accent)),
                 Span::styled(&t.name, Style::default().fg(c.text)),
@@ -850,7 +924,7 @@ fn draw_tasks(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     frame.render_stateful_widget(list, left, &mut state);
 
     let detail_lines = if let Some(&i) = idxs.get(app.selected) {
-        let t = &app.tasks[i];
+        let t = &tasks[i];
         let mut lines = vec![
             Line::from(vec![
                 Span::styled("Task      ", Style::default().fg(c.soft)),
@@ -890,11 +964,12 @@ fn draw_ssh(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     let c = &app.colors;
     let (left, right) = split_master_detail(area);
     let idxs = app.filtered_host_indices();
+    let hosts = app.hosts_slice();
 
     let items: Vec<ListItem<'_>> = idxs
         .iter()
         .map(|&i| {
-            let h = &app.hosts[i];
+            let h = &hosts[i];
             let (badge, col) = match h.env_role.as_deref() {
                 Some("prod") => ("▲ prod ", c.danger),
                 Some("staging") => ("▲ stg  ", c.warning),
@@ -919,7 +994,7 @@ fn draw_ssh(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     frame.render_stateful_widget(list, left, &mut state);
 
     let detail_lines = if let Some(&i) = idxs.get(app.selected) {
-        let h = &app.hosts[i];
+        let h = &hosts[i];
         let mut lines = vec![
             Line::from(vec![
                 Span::styled("Alias     ", Style::default().fg(c.soft)),
@@ -970,11 +1045,12 @@ fn draw_themes(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     let c = &app.colors;
     let (left, right) = split_master_detail(area);
     let idxs = app.filtered_theme_indices();
+    let themes = app.themes_slice();
 
     let items: Vec<ListItem<'_>> = idxs
         .iter()
         .map(|&i| {
-            let t = &app.themes[i];
+            let t = &themes[i];
             let marker = if t.name == app.active_theme { "● " } else { "  " };
             let origin = if t.local { " · local" } else { "" };
             ListItem::new(Line::from(vec![
@@ -1099,8 +1175,11 @@ fn draw_themes(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
 fn draw_system(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     let c = &app.colors;
     let (left, right) = split_master_detail(area);
+    let Some(sys) = &app.system else {
+        return;
+    };
 
-    let st = &app.status;
+    let st = &sys.status;
     let mut left_lines = vec![
         Line::from(vec![
             Span::styled("Profile   ", Style::default().fg(c.soft)),
@@ -1136,7 +1215,7 @@ fn draw_system(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
         ]),
     ];
 
-    if let Some(d) = &app.diff {
+    if let Some(d) = &sys.diff {
         let drifted = d.summary.modified + d.summary.missing;
         let (lbl, col) = if drifted == 0 {
             (format!("● clean ({} files)", d.summary.checked), c.success)
@@ -1160,7 +1239,7 @@ fn draw_system(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
         .wrap(Wrap { trim: false });
     frame.render_widget(left_panel, left);
 
-    let doc = &app.doctor;
+    let doc = &sys.doctor;
     let mut right_lines = vec![Line::from(vec![
         Span::styled(
             format!("{} pass", doc.summary.pass),
@@ -1237,7 +1316,6 @@ mod tests {
 
     #[test]
     fn non_tty_refuses_cleanly() {
-        // CI runners have non-TTY stdin/stdout; verify run_ui fails fast with an error.
         let paths = VelmPaths::resolve().unwrap_or(VelmPaths {
             home: env::temp_dir(),
             config_root: env::temp_dir(),
