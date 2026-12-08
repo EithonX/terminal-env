@@ -4,6 +4,23 @@ All notable changes to velm are documented in this file.
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-08
+
+### Changed
+- Recalibrated all four curated themes (`obsidian-slate`, `alabaster-slate`, `carbon-amber`, `nordic-ink`) with WCAG contrast, appearance-aware ANSI pole checks, and OKLCH hue-separation validation (resolving the `carbon-amber` accent/warning collision, lifting dark `ansi_0` above canvas background, fixing light-mode `ansi_0`/`ansi_15` poles in `alabaster-slate`, and differentiating `nordic-ink` into twilight indigo-violet).
+- Decoupled static `ghostty` and `tmux` configs from generated theme includes under `~/.config/velm/generated/` so `velm update` and `velm rollback` no longer clobber active theme files, and added interactive live OSC 10/11/12/4 repaint on `velm theme <name>`.
+- Upgraded `vivid` `LS_COLORS` palette from flat grey to restrained semantic tiers (directories, executables, symlinks, source, config, archives/media, muted, danger).
+- Added optional `lazygit` and `yazi` package checks to Linux `apt` workstation installs for parity with `dnf`/`pacman`/`zypper`.
+- Completed `te_ui_*` → `velm_ui_*` and `$terminalEnv*` → `$velm*` internal naming cleanup and removed pre-1.0 Deja and legacy path migration remnants.
+
+### Fixed
+- Removed duplicate `console_title_template` from `velm.omp.json` so shell hooks (`75-title.zsh` and `profile.ps1`) own dynamic OSC 0 / `RawUI.WindowTitle` tab titles without racing.
+- Fixed prompt context manifest fingerprinting in Zsh and PowerShell to walk parent directories up to the Git worktree root rather than only inspecting `$PWD`.
+- Eliminated the 5-second `#(whoami)` subprocess fork in `tmux` status-right in favor of zero-fork `#{E:USER}`.
+- Fixed `velm_ui_load_theme` in `output.sh` to stay nounset-safe when `HOME` is unset.
+- Fixed `render_theme_card.py` cursor alignment and regenerated `docs/media/themes.svg`.
+- Normalized LF line endings across Unix configs, docs, and Python tests, and fixed the escaped tab in `.github/PULL_REQUEST_TEMPLATE.md`.
+
 ## [1.0.0] - 2026-12-08
 
 ### Added

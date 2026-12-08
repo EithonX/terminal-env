@@ -49,7 +49,7 @@ ui_lib="$script_dir/../lib/velm/output.sh"
 [[ -r $ui_lib ]] || { printf 'velm output library is missing: %s\n' "$ui_lib" >&2; exit 2; }
 # shellcheck disable=SC1090
 source "$ui_lib"
-te_ui_init "$format" "$color" || { printf '%s\n' 'Could not initialize output mode.' >&2; exit 2; }
+velm_ui_init "$format" "$color" || { printf '%s\n' 'Could not initialize output mode.' >&2; exit 2; }
 
 fail_precondition(){ printf '%s\n' "$1" >&2; exit 2; }
 run_progress(){
@@ -75,11 +75,11 @@ deps_changed=0
 render_plan(){
   (( quiet )) && return
   [[ $format == human ]] || return 0
-  te_ui_title rollback
-  te_ui_section Plan
-  te_ui_row Current "$(short_ref "$cur")"
-  te_ui_row Target "$(short_ref "$prev")"
-  te_ui_meta 'Managed configuration will be replaced. Local secrets and history are not touched.'
+  velm_ui_title rollback
+  velm_ui_section Plan
+  velm_ui_row Current "$(short_ref "$cur")"
+  velm_ui_row Target "$(short_ref "$prev")"
+  velm_ui_meta 'Managed configuration will be replaced. Local secrets and history are not touched.'
 }
 
 render_result(){
@@ -88,14 +88,14 @@ render_result(){
   case "$format" in
     human)
       case "$status" in
-        planned) te_ui_outcome accent 'Dry run complete · no changes applied' ;;
-        cancelled) te_ui_outcome text 'Cancelled · no changes applied' ;;
+        planned) velm_ui_outcome accent 'Dry run complete · no changes applied' ;;
+        cancelled) velm_ui_outcome text 'Cancelled · no changes applied' ;;
         rolled-back)
           if (( deps_changed )); then
-            te_ui_section Attention
-            te_ui_attention warn Dependencies 'dependency manifest differs; run velm deps sync'
+            velm_ui_section Attention
+            velm_ui_attention warn Dependencies 'dependency manifest differs; run velm deps sync'
           fi
-          te_ui_outcome success "Rolled back · $(short_ref "$prev")"
+          velm_ui_outcome success "Rolled back · $(short_ref "$prev")"
           ;;
       esac
       ;;
@@ -105,7 +105,7 @@ render_result(){
     json)
       if (( deps_changed )); then deps_json=true; else deps_json=false; fi
       printf '{"command":"rollback","status":%s,"current":%s,"target":%s,"dependencies_changed":%s}\n' \
-        "$(te_ui_json_string "$status")" "$(te_ui_json_string "$cur")" "$(te_ui_json_string "$prev")" "$deps_json"
+        "$(velm_ui_json_string "$status")" "$(velm_ui_json_string "$cur")" "$(velm_ui_json_string "$prev")" "$deps_json"
       ;;
   esac
 }

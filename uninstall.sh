@@ -53,13 +53,13 @@ ui_available=0
 if [[ -n $ui_lib ]]; then
   # shellcheck disable=SC1090
   source "$ui_lib"
-  if te_ui_init "$format" "$color"; then ui_available=1; fi
+  if velm_ui_init "$format" "$color"; then ui_available=1; fi
 fi
 clean_text(){
-  if (( ui_available )); then te_ui_clean_text "${1-}"; else printf '%s' "${1-}" | LC_ALL=C tr '\000-\037\177' ' '; fi
+  if (( ui_available )); then velm_ui_clean_text "${1-}"; else printf '%s' "${1-}" | LC_ALL=C tr '\000-\037\177' ' '; fi
 }
 json_string(){
-  if (( ui_available )); then te_ui_json_string "${1-}"; return; fi
+  if (( ui_available )); then velm_ui_json_string "${1-}"; return; fi
   local s
   s=$(clean_text "${1-}")
   s=${s//\\/\\\\}; s=${s//\"/\\\"}
@@ -80,16 +80,16 @@ render_plan(){
   (( quiet )) && return 0
   [[ $format == human ]] || return 0
   if (( ui_available )); then
-    te_ui_title uninstall
-    te_ui_section Plan
-    te_ui_row 'Managed files' 'remove'
-    if (( restore_available )); then te_ui_row 'Original files' "restore · $(clean_text "$BACKUP")"
-    elif (( restore )); then te_ui_row 'Original files' 'no restore point recorded' warning
-    else te_ui_row 'Original files' 'leave removed' warning
+    velm_ui_title uninstall
+    velm_ui_section Plan
+    velm_ui_row 'Managed files' 'remove'
+    if (( restore_available )); then velm_ui_row 'Original files' "restore · $(clean_text "$BACKUP")"
+    elif (( restore )); then velm_ui_row 'Original files' 'no restore point recorded' warning
+    else velm_ui_row 'Original files' 'leave removed' warning
     fi
-    [[ -n $orig_shell ]] && te_ui_row 'Login shell' "restore · $(clean_text "$orig_shell")"
-    te_ui_row 'Packages/history' 'preserve'
-    te_ui_meta 'System packages and history databases are not removed.'
+    [[ -n $orig_shell ]] && velm_ui_row 'Login shell' "restore · $(clean_text "$orig_shell")"
+    velm_ui_row 'Packages/history' 'preserve'
+    velm_ui_meta 'System packages and history databases are not removed.'
   else
     printf 'velm · uninstall\n\nPlan\n'
     printf '  Managed files      remove\n'
@@ -112,13 +112,13 @@ render_result(){
     human)
       if (( ui_available )); then
         case "$status" in
-          planned) te_ui_outcome accent 'Dry run complete · no changes applied' ;;
-          cancelled) te_ui_outcome text 'Cancelled · no changes applied' ;;
+          planned) velm_ui_outcome accent 'Dry run complete · no changes applied' ;;
+          cancelled) velm_ui_outcome text 'Cancelled · no changes applied' ;;
           uninstalled)
-            if (( restored )); then te_ui_outcome success 'Uninstalled · original files restored'
-            else te_ui_outcome success 'Uninstalled · managed files removed'
+            if (( restored )); then velm_ui_outcome success 'Uninstalled · original files restored'
+            else velm_ui_outcome success 'Uninstalled · managed files removed'
             fi
-            te_ui_meta 'System packages and history databases were preserved.' ;;
+            velm_ui_meta 'System packages and history databases were preserved.' ;;
         esac
       else
         case "$status" in
@@ -156,7 +156,6 @@ managed=(
   .local/bin/oh-my-posh .local/bin/atuin .local/bin/fzf .local/bin/zoxide .local/bin/chezmoi
   .local/share/velm/source .local/share/velm/zsh-plugins .cache/velm
 )
-if [[ -f "$STATE/deja-imported" ]]; then managed+=(.local/bin/deja); fi
 if [[ -r "$STATE/compat-links" ]]; then
   while IFS= read -r compat_link; do
     if [[ -L $compat_link && $compat_link == "$HOME/"* ]]; then
@@ -198,7 +197,6 @@ uninstall_active=1
 trap rollback_uninstall ERR
 
 for rel in "${managed[@]}"; do rm -rf -- "${HOME:?}/$rel"; done
-if [[ -f "$STATE/deja-imported" ]]; then pkill -f 'deja daemon' >/dev/null 2>&1 || true; fi
 
 restored=0
 if (( restore_available )); then

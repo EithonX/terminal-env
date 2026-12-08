@@ -49,10 +49,12 @@ with tempfile.TemporaryDirectory(prefix='velm-theme-') as td:
     (cfg / 'btop/themes').mkdir(parents=True)
     shutil.copy2(ROOT / 'dot_config/ghostty/config.tmpl', cfg / 'ghostty/config')
     shutil.copy2(ROOT / 'dot_config/tmux/tmux.conf', cfg / 'tmux/tmux.conf')
+    ghostty_before = (cfg / 'ghostty/config').read_bytes()
+    tmux_before = (cfg / 'tmux/tmux.conf').read_bytes()
 
     listed = run_theme(home, 'list', '--format=json', '--color=always')
     assert listed.returncode == 0, listed.stderr
-    assert '\x1b[' not in listed.stdout
+    assert '\x1b[' not in listed.stdout and '\x1b]' not in listed.stdout
     list_payload = json.loads(listed.stdout)
     assert list_payload['command'] == 'theme' and list_payload['action'] == 'list'
     assert list_payload['active'] == 'obsidian-slate'
@@ -64,7 +66,7 @@ with tempfile.TemporaryDirectory(prefix='velm-theme-') as td:
 
     applied = run_theme(home, 'alabaster-slate', '--format=json', '--color=always')
     assert applied.returncode == 0, applied.stderr
-    assert '\x1b[' not in applied.stdout
+    assert '\x1b[' not in applied.stdout and '\x1b]' not in applied.stdout
     app_payload = json.loads(applied.stdout)
     assert app_payload['status'] == 'applied'
     assert app_payload['theme'] == 'alabaster-slate'
@@ -78,21 +80,28 @@ with tempfile.TemporaryDirectory(prefix='velm-theme-') as td:
     omp = json.loads((cfg / 'oh-my-posh/velm.omp.json').read_text())
     assert omp['palette']['accent'] == light_data['accent'] and omp['palette']['bg'] == light_data['bg']
 
-    theme_zsh = (cfg / 'velm/theme.zsh').read_text()
+    theme_zsh = (cfg / 'velm/generated/theme.zsh').read_text()
     assert "VELM_THEME='alabaster-slate'" in theme_zsh and '--light' in theme_zsh
 
     assert f'AlertInfo = "{light_data["accent"]}"' in (cfg / 'atuin/themes/velm.toml').read_text()
-    assert f"accent: '{light_data['accent'].lstrip('#').lower()}'" in (cfg / 'vivid/themes/velm.yml').read_text()
-    ghostty_cfg = (cfg / 'ghostty/config').read_text()
-    assert f"background = {light_data['bg'].lower()}" in ghostty_cfg
-    assert 'window-theme = light' in ghostty_cfg and 'config-file = ?~/.config/velm/local.ghostty' in ghostty_cfg
-    tmux_cfg = (cfg / 'tmux/tmux.conf').read_text()
-    assert f"bg={light_data['bg'].lower()},fg={light_data['muted'].lower()}" in tmux_cfg
+    vivid_out = (cfg / 'vivid/themes/velm.yml').read_text()
+    assert f"accent: '{light_data['accent'].lstrip('#').lower()}'" in vivid_out
+    assert f"purple: '{light_data['ansi_5'].lstrip('#').lower()}'" in vivid_out
+
+    assert (cfg / 'ghostty/config').read_bytes() == ghostty_before
+    assert (cfg / 'tmux/tmux.conf').read_bytes() == tmux_before
+    ghostty_theme = (cfg / 'velm/generated/ghostty.theme').read_text()
+    assert f"background = {light_data['bg'].lower()}" in ghostty_theme
+    assert 'window-theme = light' in ghostty_theme
+    assert f"palette = 15={light_data['ansi_15'].lower()}" in ghostty_theme
+    tmux_theme = (cfg / 'velm/generated/tmux.theme').read_text()
+    assert f"bg={light_data['bg'].lower()},fg={light_data['muted'].lower()}" in tmux_theme
+    assert '#(whoami)' not in tmux_theme and '#{E:USER}' in tmux_theme
+
     assert f'"{light_data["accent"]}"' in (cfg / 'lazygit/config.yml').read_text()
     assert f'fg = "{light_data["accent"]}"' in (cfg / 'yazi/theme.toml').read_text()
     assert f'theme[main_bg]="{light_data["bg"]}"' in (cfg / 'btop/themes/velm.theme').read_text()
 
-    # Custom user theme in local-themes works without touching managed files or velm.omp.json schema
     local_dir = cfg / 'velm/local-themes'
     local_dir.mkdir(parents=True)
     custom = dict(light_data, name='studio-moss', label='Studio Moss', appearance='dark', description='User theme', bg='#101614', accent='#7FD4B0')

@@ -6,6 +6,7 @@ CACHE_ROOT="${XDG_CACHE_HOME:-$HOME/.cache}"
 STATE="$HOME/.local/state/velm"
 THEMES_DIR="$CONFIG_ROOT/velm/themes"
 LOCAL_THEMES_DIR="$CONFIG_ROOT/velm/local-themes"
+GENERATED_DIR="$CONFIG_ROOT/velm/generated"
 if [[ ! -d $THEMES_DIR && -d "$HOME/.local/share/velm/source/dot_config/velm/themes" ]]; then
   THEMES_DIR="$HOME/.local/share/velm/source/dot_config/velm/themes"
 fi
@@ -63,7 +64,7 @@ ui_lib="$script_dir/../lib/velm/output.sh"
 [[ -r $ui_lib ]] || { printf 'velm output library is missing: %s\n' "$ui_lib" >&2; exit 2; }
 # shellcheck disable=SC1090
 source "$ui_lib"
-te_ui_init "$format" "$color" || { printf '%s\n' 'Could not initialize output mode.' >&2; exit 2; }
+velm_ui_init "$format" "$color" || { printf '%s\n' 'Could not initialize output mode.' >&2; exit 2; }
 
 theme_field(){
   local file=$1 want=$2
@@ -116,14 +117,27 @@ list_theme_names(){
   done | sort -u
 }
 
+emit_live_osc(){
+  local bg=$1 fg=$2 cur=$3
+  shift 3
+  local ansi=("$@")
+  (( quiet == 0 )) || return 0
+  [[ $format == human && -t 1 && -z ${NO_COLOR:-} && ${TERM:-} != dumb && -z ${TMUX:-} && ${VELM_LIVE_OSC:-1} != 0 ]] || return 0
+  printf '\033]11;%s\007\033]10;%s\007\033]12;%s\007' "$bg" "$fg" "$cur"
+  local i
+  for ((i=0; i<${#ansi[@]}; i++)); do
+    [[ -n ${ansi[$i]} ]] && printf '\033]4;%d;%s\007' "$i" "${ansi[$i]}"
+  done
+}
+
 render_list(){
   local active name f label appearance desc origin comma='' is_active active_json
   active=$(active_theme_name)
   (( quiet )) && return 0
   case "$format" in
     human)
-      te_ui_title themes
-      te_ui_section Available
+      velm_ui_title themes
+      velm_ui_section Available
       while IFS= read -r name; do
         [[ -n $name ]] || continue
         f=$(resolve_theme_file "$name") || continue
@@ -132,9 +146,9 @@ render_list(){
         origin=''
         [[ $f == "$LOCAL_THEMES_DIR/"* ]] && origin=' · local'
         if [[ $name == "$active" ]]; then
-          te_ui_row "$name" "active · ${appearance}${origin} · $desc" accent
+          velm_ui_row "$name" "active · ${appearance}${origin} · $desc" accent
         else
-          te_ui_row "$name" "${appearance}${origin} · $desc"
+          velm_ui_row "$name" "${appearance}${origin} · $desc"
         fi
       done < <(list_theme_names)
       ;;
@@ -148,12 +162,12 @@ render_list(){
         is_active=0
         if [[ $name == "$active" ]]; then is_active=1; fi
         printf 'theme\t%s\t%s\t%s\t%d\t%s\n' \
-          "$(te_ui_clean_text "$name")" "$(te_ui_clean_text "$label")" "$(te_ui_clean_text "$appearance")" \
-          "$is_active" "$(te_ui_clean_text "$desc")"
+          "$(velm_ui_clean_text "$name")" "$(velm_ui_clean_text "$label")" "$(velm_ui_clean_text "$appearance")" \
+          "$is_active" "$(velm_ui_clean_text "$desc")"
       done < <(list_theme_names)
       ;;
     json)
-      printf '{"command":"theme","action":"list","active":%s,"themes":[' "$(te_ui_json_string "$active")"
+      printf '{"command":"theme","action":"list","active":%s,"themes":[' "$(velm_ui_json_string "$active")"
       while IFS= read -r name; do
         [[ -n $name ]] || continue
         f=$(resolve_theme_file "$name") || continue
@@ -163,9 +177,9 @@ render_list(){
         active_json=false
         if [[ $name == "$active" ]]; then active_json=true; fi
         printf '%s{"name":%s,"label":%s,"appearance":%s,"active":%s,"description":%s}' \
-          "$comma" "$(te_ui_json_string "$name")" "$(te_ui_json_string "$label")" \
-          "$(te_ui_json_string "$appearance")" "$active_json" \
-          "$(te_ui_json_string "$desc")"
+          "$comma" "$(velm_ui_json_string "$name")" "$(velm_ui_json_string "$label")" \
+          "$(velm_ui_json_string "$appearance")" "$active_json" \
+          "$(velm_ui_json_string "$desc")"
         comma=','
       done < <(list_theme_names)
       printf ']}\n'
@@ -188,19 +202,19 @@ render_status(){
   (( quiet )) && return 0
   case "$format" in
     human)
-      te_ui_title theme
-      te_ui_row Active "$active ($label)" accent
-      te_ui_row Appearance "$appearance"
-      [[ -n $bg && -n $accent ]] && te_ui_row Palette "bg $bg · accent $accent"
-      [[ -n $desc ]] && te_ui_meta "$desc"
+      velm_ui_title theme
+      velm_ui_row Active "$active ($label)" accent
+      velm_ui_row Appearance "$appearance"
+      [[ -n $bg && -n $accent ]] && velm_ui_row Palette "bg $bg · accent $accent"
+      [[ -n $desc ]] && velm_ui_meta "$desc"
       ;;
     plain)
-      printf 'theme\tstatus\t%s\t%s\t%s\n' "$(te_ui_clean_text "$active")" "$(te_ui_clean_text "$label")" "$(te_ui_clean_text "$appearance")"
+      printf 'theme\tstatus\t%s\t%s\t%s\n' "$(velm_ui_clean_text "$active")" "$(velm_ui_clean_text "$label")" "$(velm_ui_clean_text "$appearance")"
       ;;
     json)
       printf '{"command":"theme","action":"status","theme":%s,"label":%s,"appearance":%s,"description":%s}\n' \
-        "$(te_ui_json_string "$active")" "$(te_ui_json_string "$label")" \
-        "$(te_ui_json_string "$appearance")" "$(te_ui_json_string "$desc")"
+        "$(velm_ui_json_string "$active")" "$(velm_ui_json_string "$label")" \
+        "$(velm_ui_json_string "$appearance")" "$(velm_ui_json_string "$desc")"
       ;;
   esac
 }
@@ -243,6 +257,7 @@ apply_theme(){
   [[ -n $dpe ]] || dpe=$surface_active
   [[ -n $dm ]] || dm=$surface
   [[ -n $dme ]] || dme=$surface_active
+  local purple=${a5:-$soft}
 
   local bg_l surface_l sa_l line_l text_l soft_l muted_l accent_l warning_l danger_l success_l
   bg_l=$(lower_hex "$bg"); surface_l=$(lower_hex "$surface"); sa_l=$(lower_hex "$surface_active")
@@ -299,18 +314,19 @@ apply_theme(){
     updated_surfaces+=('oh-my-posh')
   fi
 
-  local rgb_accent rgb_soft rgb_text rgb_muted rgb_warning delta_mode fzf_color eza_colors delta_pager
+  local rgb_accent rgb_soft rgb_text rgb_muted rgb_warning rgb_success delta_mode fzf_color eza_colors delta_pager
   rgb_accent=$(hex_to_rgb_semi "$accent")
   rgb_soft=$(hex_to_rgb_semi "$soft")
   rgb_text=$(hex_to_rgb_semi "$text")
   rgb_muted=$(hex_to_rgb_semi "$muted")
   rgb_warning=$(hex_to_rgb_semi "$warning")
+  rgb_success=$(hex_to_rgb_semi "$success")
   if [[ $appearance == light ]]; then delta_mode='--light'; else delta_mode='--dark'; fi
   fzf_color="bg+:${surface_l},bg:${bg_l},spinner:${muted_l},hl:${accent_l},fg:${text_l},header:${muted_l},info:${muted_l},pointer:${accent_l},marker:${accent_l},prompt:${accent_l},hl+:${accent_l},border:${line_l},label:${soft_l}"
-  eza_colors="di=1;38;2;${rgb_accent}:ln=38;2;${rgb_soft}:ex=1;38;2;${rgb_text}:da=38;2;${rgb_muted}:sn=38;2;${rgb_muted}:uu=38;2;${rgb_warning}:gu=38;2;${rgb_warning}:ur=38;2;${rgb_soft}:uw=38;2;${rgb_warning}:ux=1;38;2;${rgb_text}:gr=38;2;${rgb_muted}:gw=38;2;${rgb_warning}:gx=1;38;2;${rgb_text}:tr=38;2;${rgb_text}:tw=38;2;${rgb_warning}:tx=1;38;2;${rgb_text}:fi=38;2;${rgb_text}"
+  eza_colors="di=1;38;2;${rgb_accent}:ln=38;2;${rgb_accent}:ex=1;38;2;${rgb_success}:da=38;2;${rgb_muted}:sn=38;2;${rgb_muted}:uu=38;2;${rgb_warning}:gu=38;2;${rgb_warning}:ur=38;2;${rgb_soft}:uw=38;2;${rgb_warning}:ux=1;38;2;${rgb_success}:gr=38;2;${rgb_muted}:gw=38;2;${rgb_warning}:gx=1;38;2;${rgb_success}:tr=38;2;${rgb_text}:tw=38;2;${rgb_warning}:tx=1;38;2;${rgb_success}:fi=38;2;${rgb_text}"
   delta_pager="delta ${delta_mode} --line-numbers --navigate --syntax-theme=ansi --plus-style='syntax $(lower_hex "$dp")' --plus-emph-style='syntax $(lower_hex "$dpe")' --minus-style='syntax $(lower_hex "$dm")' --minus-emph-style='syntax $(lower_hex "$dme")' --file-style='${text_l} bold' --file-decoration-style='${line_l} ul' --hunk-header-style='file line-number syntax' --hunk-header-decoration-style='${line_l} ul' --line-numbers-left-style='${muted_l}' --line-numbers-right-style='${muted_l}' --line-numbers-minus-style='${danger_l}' --line-numbers-plus-style='${success_l}' --line-numbers-zero-style='${muted_l}'"
 
-  atomic_write "$CONFIG_ROOT/velm/theme.zsh" "# Generated by velm theme ($name). Do not edit directly.
+  atomic_write "$GENERATED_DIR/theme.zsh" "# Generated by velm theme ($name). Do not edit directly.
 export VELM_THEME='$name'
 export VELM_APPEARANCE='$appearance'
 export VELM_COLOR_BG='$bg_l'
@@ -361,18 +377,20 @@ SyntaxComment = \"$muted\"
   soft: '$(strip_hash_lower "$soft")'
   muted: '$(strip_hash_lower "$muted")'
   accent: '$(strip_hash_lower "$accent")'
+  success: '$(strip_hash_lower "$success")'
   warning: '$(strip_hash_lower "$warning")'
   danger: '$(strip_hash_lower "$danger")'
+  purple: '$(strip_hash_lower "$purple")'
 core:
   normal_text: { foreground: text }
   regular_file: { foreground: text }
   reset_to_normal: {}
   directory: { foreground: accent, font-style: bold }
-  symlink: { foreground: soft }
+  symlink: { foreground: accent }
   multi_hard_link: { foreground: soft }
   fifo: { foreground: warning }
-  socket: { foreground: soft }
-  door: { foreground: soft }
+  socket: { foreground: purple }
+  door: { foreground: purple }
   block_device: { foreground: warning }
   character_device: { foreground: warning }
   broken_symlink: { foreground: danger, font-style: bold }
@@ -383,7 +401,7 @@ core:
   sticky_other_writable: { foreground: warning }
   other_writable: { foreground: warning }
   sticky: { foreground: warning }
-  executable_file: { foreground: text, font-style: bold }
+  executable_file: { foreground: success, font-style: bold }
 text:
   special: { foreground: soft }
   todo: { foreground: warning, font-style: bold }
@@ -392,13 +410,13 @@ text:
   other: { foreground: text }
 markup: { foreground: soft }
 programming:
-  source: { foreground: soft }
+  source: { foreground: text }
 tooling: { foreground: soft }
 continuous-integration: { foreground: soft }
-media: { foreground: soft }
-office: { foreground: soft }
-archives: { foreground: soft }
-executable: { foreground: text, font-style: bold }
+media: { foreground: purple }
+office: { foreground: purple }
+archives: { foreground: purple }
+executable: { foreground: success, font-style: bold }
 unimportant: { foreground: muted }
 "
     if command -v vivid >/dev/null 2>&1; then
@@ -414,31 +432,24 @@ unimportant: { foreground: muted }
 
   local ghostty_cfg="$CONFIG_ROOT/ghostty/config"
   if [[ -f $ghostty_cfg ]]; then
-    local ghostty_tmp="${ghostty_cfg}.tmp.$$"
-    awk \
-      -v bg="$bg_l" -v fg="$text_l" -v cur="$accent_l" -v selbg="$sa_l" -v line="$line_l" -v wt="$appearance" \
-      -v p0="$(lower_hex "$a0")" -v p1="$(lower_hex "$a1")" -v p2="$(lower_hex "$a2")" -v p3="$(lower_hex "$a3")" \
-      -v p4="$(lower_hex "$a4")" -v p5="$(lower_hex "$a5")" -v p6="$(lower_hex "$a6")" -v p7="$(lower_hex "$a7")" \
-      -v p8="$(lower_hex "$a8")" -v p9="$(lower_hex "$a9")" -v p10="$(lower_hex "$a10")" -v p11="$(lower_hex "$a11")" \
-      -v p12="$(lower_hex "$a12")" -v p13="$(lower_hex "$a13")" -v p14="$(lower_hex "$a14")" -v p15="$(lower_hex "$a15")" '
-      BEGIN {
-        pal[0]=p0; pal[1]=p1; pal[2]=p2; pal[3]=p3; pal[4]=p4; pal[5]=p5; pal[6]=p6; pal[7]=p7
-        pal[8]=p8; pal[9]=p9; pal[10]=p10; pal[11]=p11; pal[12]=p12; pal[13]=p13; pal[14]=p14; pal[15]=p15
-      }
-      /^background[[:space:]]*=/ { print "background = " bg; next }
-      /^foreground[[:space:]]*=/ { print "foreground = " fg; next }
-      /^cursor-color[[:space:]]*=/ { print "cursor-color = " cur; next }
-      /^selection-background[[:space:]]*=/ { print "selection-background = " selbg; next }
-      /^selection-foreground[[:space:]]*=/ { print "selection-foreground = " fg; next }
-      /^window-theme[[:space:]]*=/ { print "window-theme = " wt; next }
-      /^split-divider-color[[:space:]]*=/ { print "split-divider-color = " line; next }
-      /^palette[[:space:]]*=[[:space:]]*[0-9]+=/ {
-        idx = $0; sub(/^palette[[:space:]]*=[[:space:]]*/, "", idx); sub(/=.*/, "", idx)
-        if (idx in pal && pal[idx] != "") { print "palette = " idx "=" pal[idx]; next }
-      }
-      { print }
-    ' "$ghostty_cfg" > "$ghostty_tmp"
-    mv -f "$ghostty_tmp" "$ghostty_cfg"
+    local ghostty_pal=''
+    local -a ansi_vals=("$a0" "$a1" "$a2" "$a3" "$a4" "$a5" "$a6" "$a7" "$a8" "$a9" "$a10" "$a11" "$a12" "$a13" "$a14" "$a15")
+    local idx
+    for ((idx=0; idx<16; idx++)); do
+      if [[ -n ${ansi_vals[$idx]} ]]; then
+        ghostty_pal+="palette = ${idx}=$(lower_hex "${ansi_vals[$idx]}")
+"
+      fi
+    done
+    atomic_write "$GENERATED_DIR/ghostty.theme" "# Generated by velm theme ($name). Do not edit directly.
+background = $bg_l
+foreground = $text_l
+cursor-color = $accent_l
+selection-background = $sa_l
+selection-foreground = $text_l
+window-theme = $appearance
+split-divider-color = $line_l
+${ghostty_pal}"
     # Skip SIGUSR2 inside tmux so attached tmux mouse/bracketed-paste modes are not reset.
     if [[ -z ${TMUX:-} && ${VELM_GHOSTTY_LIVE_RELOAD:-1} != 0 ]] && command -v pkill >/dev/null 2>&1; then
       pkill -USR2 -x ghostty >/dev/null 2>&1 || true
@@ -448,24 +459,20 @@ unimportant: { foreground: muted }
 
   local tmux_cfg="$CONFIG_ROOT/tmux/tmux.conf"
   if [[ -f $tmux_cfg ]]; then
-    local tmux_tmp="${tmux_cfg}.tmp.$$"
-    awk \
-      -v bg="$bg_l" -v surf="$surface_l" -v sa="$sa_l" -v line="$line_l" \
-      -v text="$text_l" -v soft="$soft_l" -v muted="$muted_l" -v accent="$accent_l" '
-      /^set -g status-style / { print "set -g status-style \"bg=" bg ",fg=" muted "\""; next }
-      /^set -g status-left / { print "set -g status-left \"#[fg=" soft "] #S #[fg=" line "]│#[default]\""; next }
-      /^set -g status-right / { print "set -g status-right \"#[fg=" muted "]#(whoami)@#H  %H:%M #[default]\""; next }
-      /^set -g window-status-format / { print "set -g window-status-format \"#[fg=" muted "] #I #W  \""; next }
-      /^set -g window-status-current-format / { print "set -g window-status-current-format \"#[fg=" text "] #I #W #[fg=" accent "]• #[default]\""; next }
-      /^set -g pane-border-style / { print "set -g pane-border-style \"fg=" line "\""; next }
-      /^set -g pane-active-border-style / { print "set -g pane-active-border-style \"fg=" accent "\""; next }
-      /^set -g mode-style / { print "set -g mode-style \"bg=" sa ",fg=" text "\""; next }
-      /^set -g message-style / { print "set -g message-style \"bg=" surf ",fg=" accent "\""; next }
-      { print }
-    ' "$tmux_cfg" > "$tmux_tmp"
-    mv -f "$tmux_tmp" "$tmux_cfg"
+    local tmux_theme="$GENERATED_DIR/tmux.theme"
+    atomic_write "$tmux_theme" "# Generated by velm theme ($name). Do not edit directly.
+set -g status-style \"bg=${bg_l},fg=${muted_l}\"
+set -g status-left \"#[fg=${soft_l}] #S #[fg=${line_l}]│#[default]\"
+set -g status-right \"#[fg=${muted_l}]#{?#{!=:#{E:USER},},#{E:USER}@,}#H  %H:%M #[default]\"
+set -g window-status-format \"#[fg=${muted_l}] #I #W  \"
+set -g window-status-current-format \"#[fg=${text_l}] #I #W #[fg=${accent_l}]• #[default]\"
+set -g pane-border-style \"fg=${line_l}\"
+set -g pane-active-border-style \"fg=${accent_l}\"
+set -g mode-style \"bg=${sa_l},fg=${text_l}\"
+set -g message-style \"bg=${surface_l},fg=${accent_l}\"
+"
     if [[ -n ${TMUX:-} ]] && command -v tmux >/dev/null 2>&1; then
-      tmux source-file "$tmux_cfg" >/dev/null 2>&1 || true
+      tmux source-file "$tmux_theme" >/dev/null 2>&1 || true
     fi
     updated_surfaces+=('tmux')
   fi
@@ -646,7 +653,8 @@ theme[process_end]=\"$danger\"
   mkdir -p "$STATE"
   atomic_write "$STATE/theme" "$name
 "
-  te_ui_load_theme
+  velm_ui_load_theme
+  emit_live_osc "$bg" "$text" "$accent" "$a0" "$a1" "$a2" "$a3" "$a4" "$a5" "$a6" "$a7" "$a8" "$a9" "$a10" "$a11" "$a12" "$a13" "$a14" "$a15"
 
   (( quiet )) && return 0
   local surfaces_csv='' s
@@ -656,22 +664,22 @@ theme[process_end]=\"$danger\"
   done
   case "$format" in
     human)
-      te_ui_title theme
-      te_ui_section Applied
-      te_ui_row Theme "$name ($label)" accent
-      te_ui_row Appearance "$appearance"
-      te_ui_row Updated "$surfaces_csv"
-      te_ui_outcome success "Theme set · $name"
+      velm_ui_title theme
+      velm_ui_section Applied
+      velm_ui_row Theme "$name ($label)" accent
+      velm_ui_row Appearance "$appearance"
+      velm_ui_row Updated "$surfaces_csv"
+      velm_ui_outcome success "Theme set · $name"
       ;;
     plain)
-      printf 'theme\tapplied\t%s\t%s\t%s\n' "$(te_ui_clean_text "$name")" "$(te_ui_clean_text "$label")" "$(te_ui_clean_text "$appearance")"
+      printf 'theme\tapplied\t%s\t%s\t%s\n' "$(velm_ui_clean_text "$name")" "$(velm_ui_clean_text "$label")" "$(velm_ui_clean_text "$appearance")"
       ;;
     json)
       printf '{"command":"theme","action":"set","status":"applied","theme":%s,"label":%s,"appearance":%s,"surfaces":[' \
-        "$(te_ui_json_string "$name")" "$(te_ui_json_string "$label")" "$(te_ui_json_string "$appearance")"
+        "$(velm_ui_json_string "$name")" "$(velm_ui_json_string "$label")" "$(velm_ui_json_string "$appearance")"
       local comma=''
       for s in "${updated_surfaces[@]}"; do
-        printf '%s%s' "$comma" "$(te_ui_json_string "$s")"
+        printf '%s%s' "$comma" "$(velm_ui_json_string "$s")"
         comma=','
       done
       printf ']}\n'

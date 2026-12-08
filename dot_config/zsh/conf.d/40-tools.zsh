@@ -144,8 +144,12 @@ velm() {
   command velm "$@"
   local rc=$?
   if (( rc == 0 )) && [[ ${1:-} == theme && ${2:-status} != status && ${2:-} != list && ${2:-} != -h && ${2:-} != --help ]]; then
-    if [[ -r "${XDG_CONFIG_HOME:-$HOME/.config}/velm/theme.zsh" ]]; then
-      source "${XDG_CONFIG_HOME:-$HOME/.config}/velm/theme.zsh"
+    local cfg="${XDG_CONFIG_HOME:-$HOME/.config}/velm"
+    if [[ -r "$cfg/generated/theme.zsh" ]]; then
+      source "$cfg/generated/theme.zsh"
+      _velm_apply_shell_theme
+    elif [[ -r "$cfg/theme.zsh" ]]; then
+      source "$cfg/theme.zsh"
       _velm_apply_shell_theme
     fi
   fi

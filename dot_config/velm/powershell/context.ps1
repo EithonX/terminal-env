@@ -735,12 +735,32 @@ function Write-VelmContextPlain {
 function Get-VelmContextFingerprint {
     param([string]$Dir)
     if (-not $Dir) { return '' }
-    $sb = [Text.StringBuilder]::new()
-    foreach ($rel in '.nvmrc','.node-version','.python-version','.tool-versions','.mise.toml','mise.toml','package.json','pyproject.toml','go.work','go.mod','rust-toolchain','rust-toolchain.toml','Cargo.toml','.git\HEAD') {
-        $p = Join-Path $Dir $rel
-        if ([IO.File]::Exists($p)) {
-            try { [void]$sb.Append($rel).Append(':').Append([IO.File]::GetLastWriteTimeUtc($p).Ticks).Append(';') } catch {}
+    $startDir = [IO.DirectoryInfo]::new($Dir)
+    $root = $startDir.FullName
+    $probe = $startDir
+    while ($null -ne $probe) {
+        $gitEntry = Join-Path $probe.FullName '.git'
+        if ([IO.Directory]::Exists($gitEntry) -or [IO.File]::Exists($gitEntry)) {
+            $root = $probe.FullName
+            break
         }
+        $probe = $probe.Parent
+    }
+    $sb = [Text.StringBuilder]::new()
+    $current = $startDir
+    while ($null -ne $current) {
+        foreach ($rel in '.nvmrc','.node-version','.python-version','.tool-versions','.mise.toml','mise.toml','package.json','pyproject.toml','go.work','go.mod','rust-toolchain','rust-toolchain.toml','Cargo.toml') {
+            $p = Join-Path $current.FullName $rel
+            if ([IO.File]::Exists($p)) {
+                try { [void]$sb.Append($p).Append(':').Append([IO.File]::GetLastWriteTimeUtc($p).Ticks).Append(';') } catch {}
+            }
+        }
+        if ($current.FullName.Equals($root, [StringComparison]::OrdinalIgnoreCase)) { break }
+        $current = $current.Parent
+    }
+    $headPath = Join-Path $root '.git\HEAD'
+    if ([IO.File]::Exists($headPath)) {
+        try { [void]$sb.Append('.git\HEAD:').Append([IO.File]::GetLastWriteTimeUtc($headPath).Ticks).Append(';') } catch {}
     }
     return $sb.ToString()
 }

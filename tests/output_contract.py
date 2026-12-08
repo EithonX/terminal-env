@@ -24,37 +24,37 @@ def run(script: str, **env_values: str) -> str:
     )
 
 
-auto = run("te_ui_init human auto; te_ui_style warning 'warning'")
+auto = run("velm_ui_init human auto; velm_ui_style warning 'warning'")
 assert auto == 'warning' and '\x1b[' not in auto
 
-always = run("te_ui_init human always; te_ui_style warning 'warning'")
+always = run("velm_ui_init human always; velm_ui_style warning 'warning'")
 assert '\x1b[' in always
 
-no_color = run("te_ui_init human auto; te_ui_style warning 'warning'", NO_COLOR='1')
+no_color = run("velm_ui_init human auto; velm_ui_style warning 'warning'", NO_COLOR='1')
 assert no_color == 'warning'
 
-dumb = run("te_ui_init human auto; te_ui_style warning 'warning'", TERM='dumb')
+dumb = run("velm_ui_init human auto; velm_ui_style warning 'warning'", TERM='dumb')
 assert dumb == 'warning'
 
-plain = run("te_ui_init plain always; te_ui_style warning 'warning'")
+plain = run("velm_ui_init plain always; velm_ui_style warning 'warning'")
 assert plain == 'warning'
 
-narrow = run("te_ui_init human never; te_ui_row PowerShell 7.6.6", COLUMNS='50')
+narrow = run("velm_ui_init human never; velm_ui_row PowerShell 7.6.6", COLUMNS='50')
 assert narrow == '  PowerShell\n    7.6.6\n'
-normal = run("te_ui_init human never; te_ui_row PowerShell 7.6.6", COLUMNS='80')
+normal = run("velm_ui_init human never; velm_ui_row PowerShell 7.6.6", COLUMNS='80')
 assert normal == '  PowerShell        7.6.6\n'
-wide = run("te_ui_init human never; te_ui_row PowerShell 7.6.6", COLUMNS='120')
+wide = run("velm_ui_init human never; velm_ui_row PowerShell 7.6.6", COLUMNS='120')
 assert wide == '  PowerShell            7.6.6\n'
 
-clean = run("te_ui_clean_text $'ok\\e[31m\\nnext'")
+clean = run("velm_ui_clean_text $'ok\\e[31m\\nnext'")
 assert '\x1b' not in clean and '\n' not in clean and '[31m' not in clean and clean == 'ok next', repr(clean)
 
-encoded = run("te_ui_json_string $'quote\\\" slash\\\\ esc\\e[31m\\nnext'")
+encoded = run("velm_ui_json_string $'quote\\\" slash\\\\ esc\\e[31m\\nnext'")
 value = json.loads(encoded)
 assert '\x1b' not in value and '\n' not in value and '[31m' not in value
 assert value == 'quote" slash\\ esc next', repr(value)
 
-attention = run("te_ui_init human never; te_ui_attention warn Label $'bad\\e[31m\\nmsg'")
+attention = run("velm_ui_init human never; velm_ui_attention warn Label $'bad\\e[31m\\nmsg'")
 assert '\x1b' not in attention and '[31m' not in attention and 'bad msg' in attention, repr(attention)
 
 print('output contract: PASS')

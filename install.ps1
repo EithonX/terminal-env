@@ -595,16 +595,6 @@ try {
         Backup-Path (Join-Path $State 'fonts')
         foreach($b in 'oh-my-posh.exe','atuin.exe','fzf.exe','zoxide.exe','chezmoi.exe'){ Backup-Path (Join-Path $Bin $b) }
         if(-not $SameSource){ Backup-Path $Source }
-        # An early development build used positional Set-Content arguments. On a failed first run it
-        # could create a file named after the profile in the checkout. Remove only
-        # that exact artifact when its contents prove it belongs to this installer.
-        $legacyMarker = Join-Path $Root $Profile
-        if (Test-Path -LiteralPath $legacyMarker -PathType Leaf) {
-            try {
-                $legacyValue = (Get-Content -LiteralPath $legacyMarker -Raw).Trim()
-                if ($legacyValue -eq (Join-Path $State 'profile')) { Remove-Item -LiteralPath $legacyMarker -Force }
-            } catch {}
-        }
         Set-Content -LiteralPath (Join-Path $State 'profile') -Value $Profile -NoNewline -Encoding utf8NoBOM
         Set-Content -LiteralPath (Join-Path $State 'no-font') -Value $(if($NoFont){'1'}else{'0'}) -NoNewline -Encoding utf8NoBOM
         Set-Content -LiteralPath (Join-Path $State 'no-terminal-config') -Value $(if($NoTerminalConfig){'1'}else{'0'}) -NoNewline -Encoding utf8NoBOM

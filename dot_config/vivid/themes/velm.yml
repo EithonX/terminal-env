@@ -3,18 +3,20 @@ colors:
   soft: 'a2acb7'
   muted: '707c88'
   accent: '7cc4e4'
+  success: '8bb594'
   warning: 'd6a85f'
   danger: 'e07880'
+  purple: 'b09cc4'
 core:
   normal_text: { foreground: text }
   regular_file: { foreground: text }
   reset_to_normal: {}
   directory: { foreground: accent, font-style: bold }
-  symlink: { foreground: soft }
+  symlink: { foreground: accent }
   multi_hard_link: { foreground: soft }
   fifo: { foreground: warning }
-  socket: { foreground: soft }
-  door: { foreground: soft }
+  socket: { foreground: purple }
+  door: { foreground: purple }
   block_device: { foreground: warning }
   character_device: { foreground: warning }
   broken_symlink: { foreground: danger, font-style: bold }
@@ -25,7 +27,7 @@ core:
   sticky_other_writable: { foreground: warning }
   other_writable: { foreground: warning }
   sticky: { foreground: warning }
-  executable_file: { foreground: text, font-style: bold }
+  executable_file: { foreground: success, font-style: bold }
 text:
   special: { foreground: soft }
   todo: { foreground: warning, font-style: bold }
@@ -34,11 +36,11 @@ text:
   other: { foreground: text }
 markup: { foreground: soft }
 programming:
-  source: { foreground: soft }
+  source: { foreground: text }
 tooling: { foreground: soft }
 continuous-integration: { foreground: soft }
-media: { foreground: soft }
-office: { foreground: soft }
-archives: { foreground: soft }
-executable: { foreground: text, font-style: bold }
+media: { foreground: purple }
+office: { foreground: purple }
+archives: { foreground: purple }
+executable: { foreground: success, font-style: bold }
 unimportant: { foreground: muted }

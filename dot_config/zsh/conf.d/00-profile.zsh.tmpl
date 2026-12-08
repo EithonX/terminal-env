@@ -1,5 +1,9 @@
 export VELM_PROFILE={{ .profile | quote }}
 export VELM_SCHEMA_VERSION={{ .velm.schema_version | toString | quote }}
-if [[ -r "${XDG_CONFIG_HOME:-$HOME/.config}/velm/theme.zsh" ]]; then
-  source "${XDG_CONFIG_HOME:-$HOME/.config}/velm/theme.zsh"
+_velm_cfg="${XDG_CONFIG_HOME:-$HOME/.config}/velm"
+if [[ -r "$_velm_cfg/generated/theme.zsh" ]]; then
+  source "$_velm_cfg/generated/theme.zsh"
+elif [[ -r "$_velm_cfg/theme.zsh" ]]; then
+  source "$_velm_cfg/theme.zsh"
 fi
+unset _velm_cfg

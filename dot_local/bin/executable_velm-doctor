@@ -46,7 +46,7 @@ ui_lib="$script_dir/../lib/velm/output.sh"
 [[ -r $ui_lib ]] || { printf 'velm output library is missing: %s\n' "$ui_lib" >&2; exit 2; }
 # shellcheck disable=SC1090
 source "$ui_lib"
-te_ui_init "$format" "$color" || { printf 'Could not initialize output mode.\n' >&2; exit 2; }
+velm_ui_init "$format" "$color" || { printf 'Could not initialize output mode.\n' >&2; exit 2; }
 
 CHECK_ID=()
 CHECK_STATUS=()
@@ -62,12 +62,12 @@ fail_n=0
 
 add_check(){
   local id=$1 status=$2 section=$3 label=$4 value=${5-} detail=${6-} inventory=${7:-0}
-  CHECK_ID[$check_n]=$(te_ui_clean_text "$id")
+  CHECK_ID[$check_n]=$(velm_ui_clean_text "$id")
   CHECK_STATUS[$check_n]=$status
-  CHECK_SECTION[$check_n]=$(te_ui_clean_text "$section")
-  CHECK_LABEL[$check_n]=$(te_ui_clean_text "$label")
-  CHECK_VALUE[$check_n]=$(te_ui_clean_text "$value")
-  CHECK_DETAIL[$check_n]=$(te_ui_clean_text "$detail")
+  CHECK_SECTION[$check_n]=$(velm_ui_clean_text "$section")
+  CHECK_LABEL[$check_n]=$(velm_ui_clean_text "$label")
+  CHECK_VALUE[$check_n]=$(velm_ui_clean_text "$value")
+  CHECK_DETAIL[$check_n]=$(velm_ui_clean_text "$detail")
   CHECK_INVENTORY[$check_n]=$inventory
   case "$status" in
     pass) pass_n=$((pass_n+1)) ;;
@@ -222,14 +222,6 @@ if have zsh; then
   fi
 fi
 
-if have pgrep && pgrep -f 'deja daemon' >/dev/null 2>&1; then
-  if [[ -f "$state/deja-imported" ]]; then
-    add_check deja warn Environment Deja running 'legacy managed Deja daemon is still running; velm deps sync will retire it'
-  else
-    add_check deja warn Environment Deja running 'a non-managed Deja daemon is running; velm will not remove it automatically'
-  fi
-fi
-
 if have atuin; then
   if atuin search --limit 1 --cmd-only "" >/dev/null 2>&1; then
     add_check atuin_database pass Configuration 'Atuin database' readable
@@ -280,33 +272,33 @@ fi
 render_attention(){
   local i message
   (( warn_n + fail_n > 0 )) || return
-  te_ui_section Attention
+  velm_ui_section Attention
   for ((i=0; i<check_n; i++)); do
     [[ ${CHECK_STATUS[$i]} == pass ]] && continue
     message=${CHECK_DETAIL[$i]}
     [[ -n $message ]] || message=${CHECK_VALUE[$i]}
-    te_ui_attention "${CHECK_STATUS[$i]}" "${CHECK_LABEL[$i]}" "$message"
+    velm_ui_attention "${CHECK_STATUS[$i]}" "${CHECK_LABEL[$i]}" "$message"
   done
 }
 
 render_human(){
   local i section shown issue_n tone summary shell_name
   (( quiet )) && return
-  te_ui_title doctor
+  velm_ui_title doctor
   if (( warn_n == 0 && fail_n == 0 && ! verbose )); then
-    te_ui_outcome success "Healthy · $check_n checks"
+    velm_ui_outcome success "Healthy · $check_n checks"
     return
   fi
 
   if (( verbose )); then
     shell_value=${SHELL:-unknown}; shell_name=${shell_value##*/}; [[ -n $shell_name ]] || shell_name=unknown
-    te_ui_meta "$profile · $shell_name · ${TERM:-unknown}"
+    velm_ui_meta "$profile · $shell_name · ${TERM:-unknown}"
     for section in Shell Tools Safety Configuration Environment; do
       shown=0
       for ((i=0; i<check_n; i++)); do
         [[ ${CHECK_STATUS[$i]} == pass && ${CHECK_SECTION[$i]} == "$section" ]] || continue
-        if (( shown == 0 )); then te_ui_section "$section"; shown=1; fi
-        te_ui_row "${CHECK_LABEL[$i]}" "${CHECK_VALUE[$i]}"
+        if (( shown == 0 )); then velm_ui_section "$section"; shown=1; fi
+        velm_ui_row "${CHECK_LABEL[$i]}" "${CHECK_VALUE[$i]}"
       done
     done
   else
@@ -314,8 +306,8 @@ render_human(){
       shown=0
       for ((i=0; i<check_n; i++)); do
         [[ ${CHECK_STATUS[$i]} == pass && ${CHECK_SECTION[$i]} == "$section" && ${CHECK_INVENTORY[$i]} == 1 ]] || continue
-        if (( shown == 0 )); then te_ui_section "$section"; shown=1; fi
-        te_ui_row "${CHECK_LABEL[$i]}" "${CHECK_VALUE[$i]}"
+        if (( shown == 0 )); then velm_ui_section "$section"; shown=1; fi
+        velm_ui_row "${CHECK_LABEL[$i]}" "${CHECK_VALUE[$i]}"
       done
     done
   fi
@@ -326,13 +318,13 @@ render_human(){
   elif (( issue_n > 0 )); then tone=warning; summary="$check_n checks · $issue_n need attention"
   else tone=success; summary="$check_n checks · healthy"
   fi
-  te_ui_outcome "$tone" "$summary"
+  velm_ui_outcome "$tone" "$summary"
 }
 
 render_plain(){
   local i
   (( quiet )) && return
-  printf 'meta\tprofile\t%s\n' "$(te_ui_clean_text "$profile")"
+  printf 'meta\tprofile\t%s\n' "$(velm_ui_clean_text "$profile")"
   printf 'meta\tquick\t%s\n' "$quick"
   for ((i=0; i<check_n; i++)); do
     printf 'check\t%s\t%s\t%s\t%s\t%s\t%s\n' \
@@ -346,17 +338,17 @@ render_json(){
   local i comma quick_json
   (( quiet )) && return
   if (( quick )); then quick_json=true; else quick_json=false; fi
-  printf '{"command":"doctor","profile":%s,"quick":%s,' "$(te_ui_json_string "$(te_ui_clean_text "$profile")")" "$quick_json"
+  printf '{"command":"doctor","profile":%s,"quick":%s,' "$(velm_ui_json_string "$(velm_ui_clean_text "$profile")")" "$quick_json"
   printf '"summary":{"checks":%d,"pass":%d,"warning":%d,"failure":%d},"checks":[' "$check_n" "$pass_n" "$warn_n" "$fail_n"
   comma=''
   for ((i=0; i<check_n; i++)); do
     printf '%s{' "$comma"
-    printf '"id":%s,' "$(te_ui_json_string "${CHECK_ID[$i]}")"
-    printf '"status":%s,' "$(te_ui_json_string "${CHECK_STATUS[$i]}")"
-    printf '"section":%s,' "$(te_ui_json_string "${CHECK_SECTION[$i]}")"
-    printf '"label":%s,' "$(te_ui_json_string "${CHECK_LABEL[$i]}")"
-    printf '"value":%s,' "$(te_ui_json_string "${CHECK_VALUE[$i]}")"
-    printf '"detail":%s}' "$(te_ui_json_string "${CHECK_DETAIL[$i]}")"
+    printf '"id":%s,' "$(velm_ui_json_string "${CHECK_ID[$i]}")"
+    printf '"status":%s,' "$(velm_ui_json_string "${CHECK_STATUS[$i]}")"
+    printf '"section":%s,' "$(velm_ui_json_string "${CHECK_SECTION[$i]}")"
+    printf '"label":%s,' "$(velm_ui_json_string "${CHECK_LABEL[$i]}")"
+    printf '"value":%s,' "$(velm_ui_json_string "${CHECK_VALUE[$i]}")"
+    printf '"detail":%s}' "$(velm_ui_json_string "${CHECK_DETAIL[$i]}")"
     comma=','
   done
   printf ']}\n'

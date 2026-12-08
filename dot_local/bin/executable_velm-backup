@@ -47,7 +47,7 @@ ui_lib="$script_dir/../lib/velm/output.sh"
 source "$ui_lib"
 ui_format=$format
 [[ $ui_format == path ]] && ui_format=plain
-te_ui_init "$ui_format" "$color" || { printf '%s\n' 'Could not initialize output mode.' >&2; exit 2; }
+velm_ui_init "$ui_format" "$color" || { printf '%s\n' 'Could not initialize output mode.' >&2; exit 2; }
 
 root="$HOME/.local/state/velm/backups/manual"
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
@@ -60,7 +60,7 @@ for x in .zshenv .config/zsh .config/oh-my-posh .config/atuin .config/ghostty .c
   [[ -e "$HOME/$x" ]] && items+=("$x")
 done
 if (( with_history )); then
-  for x in .local/state/zsh .local/share/atuin .local/share/deja; do
+  for x in .local/state/zsh .local/share/atuin; do
     [[ -e "$HOME/$x" ]] && items+=("$x")
   done
 fi
@@ -73,18 +73,18 @@ bytes=$(wc -c < "$out" | tr -d ' ')
 case "$format" in
   path) printf '%s\n' "$out" ;;
   human)
-    te_ui_title backup
-    te_ui_section Created
-    te_ui_row Archive "$out"
-    if (( with_history )); then te_ui_row Scope 'configuration + history'; else te_ui_row Scope configuration; fi
-    te_ui_row Size "$bytes bytes"
-    te_ui_outcome success 'Backup created'
+    velm_ui_title backup
+    velm_ui_section Created
+    velm_ui_row Archive "$out"
+    if (( with_history )); then velm_ui_row Scope 'configuration + history'; else velm_ui_row Scope configuration; fi
+    velm_ui_row Size "$bytes bytes"
+    velm_ui_outcome success 'Backup created'
     ;;
   plain)
-    printf 'backup\tcreated\t%s\t%d\t%d\n' "$(te_ui_clean_text "$out")" "$bytes" "$with_history"
+    printf 'backup\tcreated\t%s\t%d\t%d\n' "$(velm_ui_clean_text "$out")" "$bytes" "$with_history"
     ;;
   json)
     printf '{"command":"backup","status":"created","archive":%s,"bytes":%d,"with_history":%s}\n' \
-      "$(te_ui_json_string "$(te_ui_clean_text "$out")")" "$bytes" "$([[ $with_history == 1 ]] && printf true || printf false)"
+      "$(velm_ui_json_string "$(velm_ui_clean_text "$out")")" "$bytes" "$([[ $with_history == 1 ]] && printf true || printf false)"
     ;;
 esac

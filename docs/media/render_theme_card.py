@@ -89,10 +89,9 @@ def render_card(theme: dict, x: int, y: int, w: int, h: int) -> str:
         f'<tspan fill="{accent}">{escape(path_txt)}</tspan>'
         f'<tspan fill="{soft}">  {escape(branch)}</tspan>'
         f'<tspan fill="{muted}"> │ </tspan>'
-        f'<tspan fill="{text}">❯</tspan></text>'
+        f'<tspan fill="{text}">❯ </tspan>'
+        f'<tspan fill="{accent}" font-weight="700">▏</tspan></text>'
     )
-    cursor_x = 20 + int((len(path_txt) + len(branch) + 8) * 7.6)
-    parts.append(f'  <rect x="{min(cursor_x, w - 30)}" y="{py + 91}" width="2" height="16" rx="1" fill="{accent}"/>')
 
     sy = h - 30
     parts.append(f'  <line x1="20" y1="{sy - 10}" x2="{w - 20}" y2="{sy - 10}" stroke="{line}" stroke-width="0.8" opacity="0.7"/>')

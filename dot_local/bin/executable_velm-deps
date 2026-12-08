@@ -58,7 +58,7 @@ ui_lib="$script_dir/../lib/velm/output.sh"
 [[ -r $ui_lib ]] || { printf 'velm output library is missing: %s\n' "$ui_lib" >&2; exit 2; }
 # shellcheck disable=SC1090
 source "$ui_lib"
-te_ui_init "$format" "$color" || { printf '%s\n' 'Could not initialize output mode.' >&2; exit 2; }
+velm_ui_init "$format" "$color" || { printf '%s\n' 'Could not initialize output mode.' >&2; exit 2; }
 
 [[ -r "$SOURCE/versions.env" ]] || { printf '%s\n' 'Installed dependency manifest is missing.' >&2; exit 2; }
 # shellcheck disable=SC1091
@@ -79,13 +79,13 @@ state_attention=0
 
 add_dep(){
   local id=$1 status=$2 category=$3 label=$4 installed=${5-} pinned=${6-} detail=${7-}
-  DEP_ID[$dep_n]=$(te_ui_clean_text "$id")
+  DEP_ID[$dep_n]=$(velm_ui_clean_text "$id")
   DEP_STATUS[$dep_n]=$status
-  DEP_CATEGORY[$dep_n]=$(te_ui_clean_text "$category")
-  DEP_LABEL[$dep_n]=$(te_ui_clean_text "$label")
-  DEP_INSTALLED[$dep_n]=$(te_ui_clean_text "$installed")
-  DEP_PINNED[$dep_n]=$(te_ui_clean_text "$pinned")
-  DEP_DETAIL[$dep_n]=$(te_ui_clean_text "$detail")
+  DEP_CATEGORY[$dep_n]=$(velm_ui_clean_text "$category")
+  DEP_LABEL[$dep_n]=$(velm_ui_clean_text "$label")
+  DEP_INSTALLED[$dep_n]=$(velm_ui_clean_text "$installed")
+  DEP_PINNED[$dep_n]=$(velm_ui_clean_text "$pinned")
+  DEP_DETAIL[$dep_n]=$(velm_ui_clean_text "$detail")
   [[ $status == match ]] || mismatch_n=$((mismatch_n+1))
   dep_n=$((dep_n+1))
 }
@@ -168,13 +168,13 @@ collect_status(){
 render_status_human(){
   local i category shown attention tone summary
   (( quiet )) && return
-  te_ui_title dependencies
+  velm_ui_title dependencies
   if [[ $profile == minimal ]]; then
-    te_ui_outcome text 'Minimal profile · optional managed dependencies are intentionally omitted'
+    velm_ui_outcome text 'Minimal profile · optional managed dependencies are intentionally omitted'
     return
   fi
   if (( mismatch_n == 0 && state_attention == 0 && ! verbose )); then
-    te_ui_outcome success "Up to date · $dep_n dependencies"
+    velm_ui_outcome success "Up to date · $dep_n dependencies"
     return
   fi
   if (( verbose )); then
@@ -182,29 +182,29 @@ render_status_human(){
       shown=0
       for ((i=0; i<dep_n; i++)); do
         [[ ${DEP_STATUS[$i]} == match && ${DEP_CATEGORY[$i]} == "$category" ]] || continue
-        if (( shown == 0 )); then te_ui_section "$category"; shown=1; fi
-        te_ui_row "${DEP_LABEL[$i]}" "${DEP_INSTALLED[$i]}"
+        if (( shown == 0 )); then velm_ui_section "$category"; shown=1; fi
+        velm_ui_row "${DEP_LABEL[$i]}" "${DEP_INSTALLED[$i]}"
       done
     done
   fi
   attention=$((mismatch_n+state_attention))
   if (( attention > 0 )); then
-    te_ui_section Attention
+    velm_ui_section Attention
     for ((i=0; i<dep_n; i++)); do
       [[ ${DEP_STATUS[$i]} == mismatch ]] || continue
-      te_ui_attention warn "${DEP_LABEL[$i]}" "${DEP_DETAIL[$i]}"
+      velm_ui_attention warn "${DEP_LABEL[$i]}" "${DEP_DETAIL[$i]}"
     done
-    (( state_attention == 0 )) || te_ui_attention warn Dependencies 'source changed dependency pins; run velm deps sync'
+    (( state_attention == 0 )) || velm_ui_attention warn Dependencies 'source changed dependency pins; run velm deps sync'
   fi
   tone=warning
   summary="$dep_n dependencies · $attention need attention"
-  te_ui_outcome "$tone" "$summary"
+  velm_ui_outcome "$tone" "$summary"
 }
 
 render_status_plain(){
   local i
   (( quiet )) && return
-  printf 'meta\tprofile\t%s\n' "$(te_ui_clean_text "$profile")"
+  printf 'meta\tprofile\t%s\n' "$(velm_ui_clean_text "$profile")"
   for ((i=0; i<dep_n; i++)); do
     printf 'dependency\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
       "${DEP_STATUS[$i]}" "${DEP_ID[$i]}" "${DEP_CATEGORY[$i]}" "${DEP_LABEL[$i]}" \
@@ -217,18 +217,18 @@ render_status_plain(){
 render_status_json(){
   local i comma
   (( quiet )) && return
-  printf '{"command":"dependencies","action":"status","profile":%s,' "$(te_ui_json_string "$(te_ui_clean_text "$profile")")"
+  printf '{"command":"dependencies","action":"status","profile":%s,' "$(velm_ui_json_string "$(velm_ui_clean_text "$profile")")"
   printf '"summary":{"dependencies":%d,"mismatch":%d,"pending":%s},"dependencies":[' "$dep_n" "$mismatch_n" "$([[ $state_attention == 1 ]] && printf true || printf false)"
   comma=''
   for ((i=0; i<dep_n; i++)); do
     printf '%s{' "$comma"
-    printf '"id":%s,' "$(te_ui_json_string "${DEP_ID[$i]}")"
-    printf '"status":%s,' "$(te_ui_json_string "${DEP_STATUS[$i]}")"
-    printf '"category":%s,' "$(te_ui_json_string "${DEP_CATEGORY[$i]}")"
-    printf '"label":%s,' "$(te_ui_json_string "${DEP_LABEL[$i]}")"
-    printf '"installed":%s,' "$(te_ui_json_string "${DEP_INSTALLED[$i]}")"
-    printf '"pinned":%s,' "$(te_ui_json_string "${DEP_PINNED[$i]}")"
-    printf '"detail":%s}' "$(te_ui_json_string "${DEP_DETAIL[$i]}")"
+    printf '"id":%s,' "$(velm_ui_json_string "${DEP_ID[$i]}")"
+    printf '"status":%s,' "$(velm_ui_json_string "${DEP_STATUS[$i]}")"
+    printf '"category":%s,' "$(velm_ui_json_string "${DEP_CATEGORY[$i]}")"
+    printf '"label":%s,' "$(velm_ui_json_string "${DEP_LABEL[$i]}")"
+    printf '"installed":%s,' "$(velm_ui_json_string "${DEP_INSTALLED[$i]}")"
+    printf '"pinned":%s,' "$(velm_ui_json_string "${DEP_PINNED[$i]}")"
+    printf '"detail":%s}' "$(velm_ui_json_string "${DEP_DETAIL[$i]}")"
     comma=','
   done
   printf ']}\n'
@@ -240,18 +240,17 @@ render_sync_result(){
   if (( dry )); then status_text='dry-run'; else status_text='ok'; fi
   case "$format" in
     human)
-      te_ui_title dependencies
-      if (( dry )); then te_ui_outcome accent 'Dry run complete · no dependency changes applied'
-      else te_ui_outcome success 'Dependencies synchronized to the installed source'
+      velm_ui_title dependencies
+      if (( dry )); then velm_ui_outcome accent 'Dry run complete · no dependency changes applied'
+      else velm_ui_outcome success 'Dependencies synchronized to the installed source'
       fi
-      [[ -f "$STATE/deja-retired" && -d "$HOME/.local/share/deja" ]] && te_ui_meta 'Legacy Deja data was preserved for rollback/recovery.'
       ;;
-    plain) printf 'sync\t%s\t%s\t%d\n' "$status_text" "$(te_ui_clean_text "$profile")" "$dry" ;;
+    plain) printf 'sync\t%s\t%s\t%d\n' "$status_text" "$(velm_ui_clean_text "$profile")" "$dry" ;;
     json)
       printf '{"command":"dependencies","action":"sync","profile":%s,"dry_run":%s,"status":%s}\n' \
-        "$(te_ui_json_string "$(te_ui_clean_text "$profile")")" \
+        "$(velm_ui_json_string "$(velm_ui_clean_text "$profile")")" \
         "$([[ $dry == 1 ]] && printf true || printf false)" \
-        "$(te_ui_json_string "$status_text")"
+        "$(velm_ui_json_string "$status_text")"
       ;;
   esac
 }
@@ -273,14 +272,6 @@ sync_deps(){
   run_child env PROFILE="$profile" NO_FONT="$no_font" bash "$SOURCE/scripts/install-tools-unix.sh"
   [[ $profile == minimal ]] || run_child env PROFILE="$profile" SYNC_PLUGINS=1 bash "$SOURCE/scripts/build-zsh-plugins.sh"
 
-  # Early development builds managed Deja. Only retire it when the old installer marker
-  # proves velm activated/imported it. Preserve its DB so a
-  # Git rollback can recover without data loss.
-  if [[ -f "$STATE/deja-imported" ]]; then
-    pkill -f 'deja daemon' >/dev/null 2>&1 || true
-    rm -f -- "$HOME/.local/bin/deja"
-    : > "$STATE/deja-retired"
-  fi
   rm -f "$STATE/deps-pending"
   if command -v velm-doctor >/dev/null 2>&1; then velm-doctor --quick --quiet || true; fi
   render_sync_result

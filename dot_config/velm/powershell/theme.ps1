@@ -104,6 +104,22 @@ function Write-AtomicFile([string]$Path,[string]$Content) {
     Move-Item -LiteralPath $tmp -Destination $Path -Force
 }
 
+function Write-VelmLiveOsc([object]$ThemeData) {
+    if ($Quiet -or $Format -ne 'human' -or $env:NO_COLOR -or $env:TERM -eq 'dumb' -or $env:VELM_LIVE_OSC -eq '0') { return }
+    try { if ([Console]::IsOutputRedirected) { return } } catch { return }
+    try {
+        $sb = [Text.StringBuilder]::new()
+        [void]$sb.Append("`e]11;$($ThemeData.bg)`a`e]10;$($ThemeData.text)`a`e]12;$($ThemeData.accent)`a")
+        for ($idx = 0; $idx -lt 16; $idx++) {
+            $slot = "ansi_$idx"
+            if ($ThemeData.PSObject.Properties.Name -contains $slot -and $ThemeData.$slot) {
+                [void]$sb.Append("`e]4;$idx;$($ThemeData.$slot)`a")
+            }
+        }
+        [Console]::Write($sb.ToString())
+    } catch {}
+}
+
 $active=Get-ActiveThemeName
 
 if($Action -eq 'list'){
@@ -387,6 +403,8 @@ $env:VELM_THEME = $Target
 if(Get-Command Invoke-VelmApplySessionTheme -ErrorAction SilentlyContinue){
     try { Invoke-VelmApplySessionTheme; $updatedSurfaces.Add('powershell') } catch {}
 }
+
+Write-VelmLiveOsc $t
 
 . (Join-Path $PSScriptRoot 'output.ps1')
 Initialize-VelmUI -Format $Format -ColorMode $Color

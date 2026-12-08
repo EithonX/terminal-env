@@ -87,6 +87,27 @@ if ZSH:
         ).strip()
         assert ctx_out == "1|2|node 22", ctx_out
 
+        # Editing a parent-directory manifest inside a Git repo must invalidate immediately.
+        parent_repo = home / "parent-repo"
+        nested_sub = parent_repo / "apps" / "api"
+        nested_sub.mkdir(parents=True)
+        (parent_repo / ".git").mkdir()
+        (parent_repo / ".git/HEAD").write_text("ref: refs/heads/main\n")
+        (home / "ctx-calls.log").unlink(missing_ok=True)
+        write_tool(ctx_bin / "velm-context",
+                   'printf x >> "$HOME/ctx-calls.log"\n'
+                   'if [ -f ../../.nvmrc ]; then printf "normal\\tnode %s\\n" "$(cat ../../.nvmrc)"; else printf "normal\\t\\n"; fi\n')
+        parent_out = run_zsh(
+            'cd "$HOME/parent-repo/apps/api"; source "$TE_ROOT/dot_config/zsh/conf.d/90-prompt.zsh"; '
+            'set_poshcontext; set_poshcontext; '
+            'c1=$(wc -c < "$HOME/ctx-calls.log" | tr -d " "); '
+            'printf "20\\n" > "$HOME/parent-repo/.nvmrc"; set_poshcontext; '
+            'c2=$(wc -c < "$HOME/ctx-calls.log" | tr -d " "); '
+            'print -r -- "${c1}|${c2}|${VELM_PROJECT_CONTEXT}"',
+            env,
+        ).strip()
+        assert parent_out == "1|2|node 20", parent_out
+
         write_tool(bin_dir / "gpg-connect-agent", 'printf "%s" "$GPG_TTY" > "$HOME/agent-tty"\n'
                    'while [ ! -e "$HOME/release-agent" ]; do sleep 0.05; done\n'
                    ': > "$HOME/agent-finished"\n')

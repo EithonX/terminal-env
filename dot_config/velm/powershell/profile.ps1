@@ -3,7 +3,7 @@ $env:VELM_SCHEMA_VERSION = '9'
 $localBin = Join-Path $HOME '.local\bin'
 if (-not ($env:PATH -split [IO.Path]::PathSeparator | Where-Object { $_ -eq $localBin })) { $env:PATH = "$localBin$([IO.Path]::PathSeparator)$env:PATH" }
 try { $utf8=[Text.UTF8Encoding]::new($false); [Console]::InputEncoding=$utf8; [Console]::OutputEncoding=$utf8; $global:OutputEncoding=$utf8 } catch {}
-$terminalEnvPlain = [bool]($env:NO_COLOR -or $env:TERM -eq 'dumb')
+$velmPlain = [bool]($env:NO_COLOR -or $env:TERM -eq 'dumb')
 
 function global:Get-VelmThemeTokens {
     $tokens = @{
@@ -51,7 +51,9 @@ function global:Invoke-VelmApplySessionTheme {
     $rgbMuted = ConvertFrom-VelmHexRgb $t.muted
     $rgbWarn = ConvertFrom-VelmHexRgb $t.warning
     $rgbDanger = ConvertFrom-VelmHexRgb $t.danger
+    $rgbSuccess = ConvertFrom-VelmHexRgb $t.success
     $rgbActive = ConvertFrom-VelmHexRgb $t.surface_active
+    $script:VelmFzfPreviewColor = if ($plain) { 'never' } else { 'always' }
 
     try {
         if ($plain) {
@@ -110,8 +112,8 @@ function global:Invoke-VelmApplySessionTheme {
     $env:VELM_FZF_OPTS = $fzfBase + $fzfColor
     $env:FZF_DEFAULT_OPTS = $env:FZF_DEFAULT_OPTS + $env:VELM_FZF_OPTS
 
-    $a = $rgbAccent -join ';'; $s = $rgbSoft -join ';'; $tx = $rgbText -join ';'; $m = $rgbMuted -join ';'; $w = $rgbWarn -join ';'
-    $env:EZA_COLORS = "di=1;38;2;${a}:ln=38;2;${s}:ex=1;38;2;${tx}:da=38;2;${m}:sn=38;2;${m}:uu=38;2;${w}:gu=38;2;${w}:ur=38;2;${s}:uw=38;2;${w}:ux=1;38;2;${tx}:gr=38;2;${m}:gw=38;2;${w}:gx=1;38;2;${tx}:tr=38;2;${tx}:tw=38;2;${w}:tx=1;38;2;${tx}:fi=38;2;${tx}"
+    $a = $rgbAccent -join ';'; $s = $rgbSoft -join ';'; $tx = $rgbText -join ';'; $m = $rgbMuted -join ';'; $w = $rgbWarn -join ';'; $g = $rgbSuccess -join ';'
+    $env:EZA_COLORS = "di=1;38;2;${a}:ln=38;2;${a}:ex=1;38;2;${g}:da=38;2;${m}:sn=38;2;${m}:uu=38;2;${w}:gu=38;2;${w}:ur=38;2;${s}:uw=38;2;${w}:ux=1;38;2;${g}:gr=38;2;${m}:gw=38;2;${w}:gx=1;38;2;${g}:tr=38;2;${tx}:tw=38;2;${w}:tx=1;38;2;${g}:fi=38;2;${tx}"
 
     if ((Get-Command delta -ErrorAction SilentlyContinue) -and (-not $env:GIT_PAGER -or $env:GIT_PAGER -eq $global:VelmManagedGitPager)) {
         if ($plain) {
@@ -204,7 +206,7 @@ if ($env:VELM_MISE_ACTIVATE -ne '0') {
 Remove-Variable cachedInit -ErrorAction SilentlyContinue
 
 if ((Get-Command fzf -ErrorAction SilentlyContinue) -and (Get-Command fd -ErrorAction SilentlyContinue) -and (Get-Module PSReadLine)) {
-    $script:VelmFzfPreviewColor = if ($terminalEnvPlain) { 'never' } else { 'always' }
+    $script:VelmFzfPreviewColor = if ($velmPlain) { 'never' } else { 'always' }
     $script:VelmHasBat = [bool](Get-Command bat -ErrorAction SilentlyContinue)
     $script:VelmHasEza = [bool](Get-Command eza -ErrorAction SilentlyContinue)
     try { Set-PSReadLineKeyHandler -Chord Ctrl+t -ScriptBlock {
@@ -237,11 +239,11 @@ if ((Get-Command fzf -ErrorAction SilentlyContinue) -and (Get-Command fd -ErrorA
 $env:BAT_THEME = 'ansi'
 $env:BAT_STYLE = 'numbers,changes,header'
 $env:EZA_ICONS_AUTO = '1'
-$terminalEnvEzaColor = if ($terminalEnvPlain) { 'never' } else { 'auto' }
-function l { if (Get-Command eza -ErrorAction SilentlyContinue) { eza --icons=auto --group-directories-first "--color=$terminalEnvEzaColor" @args } else { Get-ChildItem @args } }
-function la { if (Get-Command eza -ErrorAction SilentlyContinue) { eza -a --icons=auto --group-directories-first "--color=$terminalEnvEzaColor" @args } else { Get-ChildItem -Force @args } }
-function ll { if (Get-Command eza -ErrorAction SilentlyContinue) { eza -lah --icons=auto --group-directories-first --git "--color=$terminalEnvEzaColor" @args } else { Get-ChildItem -Force @args } }
-function lt { if (Get-Command eza -ErrorAction SilentlyContinue) { eza --tree --icons=auto --group-directories-first "--color=$terminalEnvEzaColor" @args } else { Get-ChildItem -Recurse @args } }
+$velmEzaColor = if ($velmPlain) { 'never' } else { 'auto' }
+function l { if (Get-Command eza -ErrorAction SilentlyContinue) { eza --icons=auto --group-directories-first "--color=$velmEzaColor" @args } else { Get-ChildItem @args } }
+function la { if (Get-Command eza -ErrorAction SilentlyContinue) { eza -a --icons=auto --group-directories-first "--color=$velmEzaColor" @args } else { Get-ChildItem -Force @args } }
+function ll { if (Get-Command eza -ErrorAction SilentlyContinue) { eza -lah --icons=auto --group-directories-first --git "--color=$velmEzaColor" @args } else { Get-ChildItem -Force @args } }
+function lt { if (Get-Command eza -ErrorAction SilentlyContinue) { eza --tree --icons=auto --group-directories-first "--color=$velmEzaColor" @args } else { Get-ChildItem -Recurse @args } }
 function .. { Set-Location '..' }
 function ... { Set-Location '..\..' }
 function .... { Set-Location '..\..\..' }
@@ -274,9 +276,9 @@ function velm-rollback { & (Join-Path $HOME '.config\velm\powershell\rollback.ps
 function velm-backup { & (Join-Path $HOME '.config\velm\powershell\backup.ps1') @args }
 function velm-deps { & (Join-Path $HOME '.config\velm\powershell\deps.ps1') @args }
 function velm-theme { & (Join-Path $HOME '.config\velm\powershell\theme.ps1') @args }
-$terminalCommandScript = Join-Path $HOME '.config\velm\powershell\velm.ps1'
-if (Test-Path -LiteralPath $terminalCommandScript) {
-    try { . $terminalCommandScript } catch {}
+$velmCommandScript = Join-Path $HOME '.config\velm\powershell\velm.ps1'
+if (Test-Path -LiteralPath $velmCommandScript) {
+    try { . $velmCommandScript } catch {}
 }
 function velm {
     if (Get-Command Invoke-VelmCommand -ErrorAction SilentlyContinue) { Invoke-VelmCommand -CommandArgs @($args) }
@@ -311,11 +313,11 @@ try {
         }
     }
 } catch {}
-$terminalContextScript = Join-Path $HOME '.config\velm\powershell\context.ps1'
-if (Test-Path -LiteralPath $terminalContextScript) {
-    try { . $terminalContextScript } catch {}
+$velmContextScript = Join-Path $HOME '.config\velm\powershell\context.ps1'
+if (Test-Path -LiteralPath $velmContextScript) {
+    try { . $velmContextScript } catch {}
 }
-function velm-context { & $terminalContextScript @args }
+function velm-context { & $velmContextScript @args }
 $script:VelmIsElevated = $false
 try {
     if ($IsWindows -and ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { $script:VelmIsElevated = $true }
@@ -450,7 +452,7 @@ if (Get-Module PSReadLine) {
     } catch {}
 }
 
-if (-not $terminalEnvPlain -and $env:VELM_NO_WELCOME -ne '1') {
+if (-not $velmPlain -and $env:VELM_NO_WELCOME -ne '1') {
     $velmStateDir = Join-Path $HOME '.local\state\velm'
     $velmProfileMarker = Join-Path $velmStateDir 'profile'
     $velmWelcomedMarker = Join-Path $velmStateDir 'welcomed'
@@ -470,17 +472,17 @@ if (-not $terminalEnvPlain -and $env:VELM_NO_WELCOME -ne '1') {
 $localProfile = Join-Path $HOME '.config\velm\local.ps1'; if (Test-Path $localProfile) { . $localProfile }
 $ompTheme = Join-Path $HOME '.config\oh-my-posh\velm.omp.json'
 function global:prompt {
-    $terminalEnvSavedExitCode = $global:LASTEXITCODE
+    $velmSavedExitCode = $global:LASTEXITCODE
     try {
         Set-VelmTerminalCwd
         Set-VelmWindowTitle (Get-VelmIdleTitle)
         Update-VelmJobsCount
         if (Get-Command Update-VelmProjectContext -ErrorAction SilentlyContinue) { Update-VelmProjectContext }
     } catch {}
-    finally { $global:LASTEXITCODE = $terminalEnvSavedExitCode }
-    $terminalEnvProjectPart = if ($env:VELM_PROJECT_CONTEXT) { "  $($env:VELM_PROJECT_CONTEXT)" } else { "" }
-    $terminalEnvJobsPart = if ($env:VELM_JOBS) { "  &$($env:VELM_JOBS)" } else { "" }
-    "$($executionContext.SessionState.Path.CurrentLocation)$terminalEnvProjectPart$terminalEnvJobsPart │ $script:VelmFallbackMarker "
+    finally { $global:LASTEXITCODE = $velmSavedExitCode }
+    $velmProjectPart = if ($env:VELM_PROJECT_CONTEXT) { "  $($env:VELM_PROJECT_CONTEXT)" } else { "" }
+    $velmJobsPart = if ($env:VELM_JOBS) { "  &$($env:VELM_JOBS)" } else { "" }
+    "$($executionContext.SessionState.Path.CurrentLocation)$velmProjectPart$velmJobsPart │ $script:VelmFallbackMarker "
 }
 if ($env:TERM -ne 'dumb' -and (Get-Command oh-my-posh -ErrorAction SilentlyContinue) -and (Test-Path -LiteralPath $ompTheme)) {
     try {

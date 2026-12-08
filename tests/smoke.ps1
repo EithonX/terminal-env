@@ -79,7 +79,6 @@ foreach ($line in Get-Content -LiteralPath (Join-Path $root 'versions.env')) {
     }
 }
 if ([string]::IsNullOrWhiteSpace($versionMap['ZSH_AUTOSUGGESTIONS_REF'])) { throw 'zsh-autosuggestions pin is missing' }
-if ($versionMap.ContainsKey('DEJA_VERSION')) { throw 'Deja must not remain a managed default dependency' }
 $profileText = Get-Content -LiteralPath (Join-Path $root 'dot_config\velm\powershell\profile.ps1') -Raw
 if ($profileText -notmatch 'RightArrow\s+-Function\s+ForwardChar') { throw 'RightArrow must preserve cursor movement through ForwardChar' }
 if ($profileText -notmatch 'Ctrl\+RightArrow\s+-Function\s+ForwardWord') { throw 'Ctrl+RightArrow must preserve word movement through ForwardWord' }
@@ -89,7 +88,8 @@ $ompText = Get-Content -LiteralPath (Join-Path $root 'dot_config\oh-my-posh\velm
 $omp = $ompText | ConvertFrom-Json
 $promptTemplates = (($omp.blocks | Where-Object { $_.type -eq 'prompt' } | ForEach-Object { $_.segments } | ForEach-Object { $_.template }) -join "`n")
 if ($promptTemplates -cmatch 'ROOT' -or $promptTemplates -cmatch 'ADMIN') { throw 'Elevated-shell prompt is too noisy' }
-if ($promptTemplates -notmatch '\{\{ if \.Root \}\}#\{\{ else \}\}❯\{\{ end \}\}' -or $omp.console_title_template -notmatch '\.Root') { throw 'Compact elevated-shell prompt/title indicator is missing' }
+if ($promptTemplates -notmatch '\{\{ if \.Root \}\}#\{\{ else \}\}❯\{\{ end \}\}') { throw 'Compact elevated-shell prompt indicator is missing' }
+if ($omp.PSObject.Properties.Name -contains 'console_title_template') { throw 'velm.omp.json must not define console_title_template; shell hooks own WindowTitle exclusively' }
 $updateText = Get-Content -LiteralPath (Join-Path $root 'dot_config\velm\powershell\update.ps1') -Raw
 if ($updateText -match 'install\.ps1') { throw 'velm-update must not conflate source updates with dependency installation' }
 foreach ($option in '--check','--remote','--branch','--format','--color','--quiet') { if ($updateText -notmatch [regex]::Escape($option)) { throw "PowerShell velm-update does not accept $option" } }
@@ -275,6 +275,19 @@ if ((Get-VelmCommandTitle 'cd ..') -ne '') { throw 'PowerShell dynamic title sho
 if ((Get-Content -LiteralPath (Join-Path $root 'uninstall.ps1') -Raw) -notmatch '\.cache\\velm') { throw 'Windows uninstaller does not clean .cache\velm' }
 $ctxText = Get-Content -LiteralPath $contextScriptPath -Raw
 if ($ctxText -notmatch 'function Get-VelmContextFingerprint') { throw 'PowerShell context resolver is missing change-driven manifest fingerprinting' }
+$fpRepo = Join-Path ([IO.Path]::GetTempPath()) ('velm-fp-' + [guid]::NewGuid().ToString('N'))
+try {
+    $fpSub = Join-Path $fpRepo 'apps\api'
+    New-Item -ItemType Directory -Force -Path $fpSub | Out-Null
+    New-Item -ItemType Directory -Force -Path (Join-Path $fpRepo '.git') | Out-Null
+    Set-Content -LiteralPath (Join-Path $fpRepo '.git\HEAD') -Value 'ref: refs/heads/main' -Encoding utf8NoBOM
+    $fp1 = Get-VelmContextFingerprint -Dir $fpSub
+    Set-Content -LiteralPath (Join-Path $fpRepo '.nvmrc') -Value '22' -Encoding utf8NoBOM
+    $fp2 = Get-VelmContextFingerprint -Dir $fpSub
+    if ($fp1 -ceq $fp2) { throw 'PowerShell context fingerprint did not detect parent-directory manifest change' }
+} finally {
+    Remove-Item -LiteralPath $fpRepo -Recurse -Force -ErrorAction SilentlyContinue
+}
 $dryInstallJson=@(& $installPath -Profile minimal -DryRun -NoFont -NoTerminalConfig -Format json -Color never) -join "`n"
 $dryInstallPayload=$dryInstallJson | ConvertFrom-Json
 if($dryInstallPayload.command -ne 'install' -or $dryInstallPayload.status -ne 'dry-run' -or -not $dryInstallPayload.dry_run){throw 'Windows installer JSON dry-run contract is invalid'}

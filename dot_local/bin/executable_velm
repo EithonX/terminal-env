@@ -86,29 +86,29 @@ USAGE
   [[ -r $ui_lib ]] || { printf 'velm output library is missing: %s\n' "$ui_lib" >&2; exit 2; }
   # shellcheck disable=SC1090
   source "$ui_lib"
-  te_ui_init "$format" "$color" || { printf '%s\n' 'Could not initialize output mode.' >&2; exit 2; }
-  profile=$(te_ui_clean_text "$profile")
-  branch=$(te_ui_clean_text "$branch")
-  revision=$(te_ui_clean_text "$revision")
-  release=$(te_ui_clean_text "$release")
-  schema=$(te_ui_clean_text "$schema")
+  velm_ui_init "$format" "$color" || { printf '%s\n' 'Could not initialize output mode.' >&2; exit 2; }
+  profile=$(velm_ui_clean_text "$profile")
+  branch=$(velm_ui_clean_text "$branch")
+  revision=$(velm_ui_clean_text "$revision")
+  release=$(velm_ui_clean_text "$release")
+  schema=$(velm_ui_clean_text "$schema")
 
   case "$format" in
     human)
-      te_ui_title version
-      [[ -n $release ]] && te_ui_row Release "$release" accent
-      if [[ -n $revision ]]; then te_ui_row Source "${revision:0:12}"; else te_ui_row Source 'static checkout'; fi
-      [[ -n $branch ]] && te_ui_row Branch "$branch"
-      te_ui_row Profile "$profile"
-      [[ -n $schema ]] && te_ui_row Schema "$schema"
+      velm_ui_title version
+      [[ -n $release ]] && velm_ui_row Release "$release" accent
+      if [[ -n $revision ]]; then velm_ui_row Source "${revision:0:12}"; else velm_ui_row Source 'static checkout'; fi
+      [[ -n $branch ]] && velm_ui_row Branch "$branch"
+      velm_ui_row Profile "$profile"
+      [[ -n $schema ]] && velm_ui_row Schema "$schema"
       ;;
     plain)
       printf 'version\t%s\t%s\t%s\t%s\t%s\n' "$source_kind" "$revision" "$branch" "$profile" "$release"
       ;;
     json)
       printf '{"command":"version","release":%s,"source_kind":%s,"revision":%s,"branch":%s,"profile":%s,"schema":%s}\n' \
-        "$(te_ui_json_string "$release")" "$(te_ui_json_string "$source_kind")" "$(te_ui_json_string "$revision")" \
-        "$(te_ui_json_string "$branch")" "$(te_ui_json_string "$profile")" "$(te_ui_json_string "$schema")"
+        "$(velm_ui_json_string "$release")" "$(velm_ui_json_string "$source_kind")" "$(velm_ui_json_string "$revision")" \
+        "$(velm_ui_json_string "$branch")" "$(velm_ui_json_string "$profile")" "$(velm_ui_json_string "$schema")"
       ;;
   esac
 }
@@ -144,7 +144,7 @@ USAGE
   [[ -r $ui_lib ]] || { printf 'velm output library is missing: %s\n' "$ui_lib" >&2; exit 2; }
   # shellcheck disable=SC1090
   source "$ui_lib"
-  te_ui_init "$format" "$color" || { printf '%s\n' 'Could not initialize output mode.' >&2; exit 2; }
+  velm_ui_init "$format" "$color" || { printf '%s\n' 'Could not initialize output mode.' >&2; exit 2; }
 
   local entries=(
     $'Editing\tLeft / Right\tMove cursor; Right at end-of-line accepts inline suggestion'
@@ -171,14 +171,14 @@ USAGE
   local entry section key desc last_section='' comma=''
   case "$format" in
     human)
-      te_ui_title keys
+      velm_ui_title keys
       for entry in "${entries[@]}"; do
         IFS=$'\t' read -r section key desc <<<"$entry"
         if [[ $section != "$last_section" ]]; then
-          te_ui_section "$section"
+          velm_ui_section "$section"
           last_section=$section
         fi
-        te_ui_row "$key" "$desc"
+        velm_ui_row "$key" "$desc"
       done
       ;;
     plain)
@@ -192,7 +192,7 @@ USAGE
       for entry in "${entries[@]}"; do
         IFS=$'\t' read -r section key desc <<<"$entry"
         printf '%s{"section":%s,"binding":%s,"action":%s}' \
-          "$comma" "$(te_ui_json_string "$section")" "$(te_ui_json_string "$key")" "$(te_ui_json_string "$desc")"
+          "$comma" "$(velm_ui_json_string "$section")" "$(velm_ui_json_string "$key")" "$(velm_ui_json_string "$desc")"
         comma=','
       done
       printf ']}\n'

@@ -63,7 +63,7 @@ ui_lib="$ROOT/dot_local/lib/velm/output.sh"
 [[ -r $ui_lib ]] || die "velm output library is missing: $ui_lib"
 # shellcheck disable=SC1090
 source "$ui_lib"
-te_ui_init "$FORMAT" "$COLOR" || die 'Could not initialize output mode.'
+velm_ui_init "$FORMAT" "$COLOR" || die 'Could not initialize output mode.'
 
 # Install dotfiles as the current user. On a real root login (for example a VPS)
 # SUDO_USER is empty; `sudo bash install.sh` is rejected so HOME cannot silently
@@ -72,6 +72,7 @@ if [[ $EUID -eq 0 && -n ${SUDO_USER:-} && ${SUDO_USER:-root} != root ]]; then
   die "Do not run velm with sudo. Run it as your user; the installer will request sudo only for system packages."
 fi
 
+[[ -n ${HOME:-} ]] || die "HOME is not set."
 export PROFILE DRY_RUN NO_FONT
 STATE="$HOME/.local/state/velm"
 SOURCE="$HOME/.local/share/velm/source"
@@ -116,7 +117,6 @@ MANAGED_TARGETS=(
   "$HOME/.local/bin/velm-deps"
   "$HOME/.local/bin/velm-context"
   "$HOME/.local/bin/velm-theme"
-  "$HOME/.local/bin/deja"
 )
 
 HELPER_TARGETS=(
@@ -195,7 +195,7 @@ run_install_child(){
 install_stage(){
   (( QUIET )) && return 0
   [[ $FORMAT == human ]] || return 0
-  te_ui_section "$1"
+  velm_ui_section "$1"
 }
 render_install_result(){
   local status=$1 backup_json next_action backup_value='' dry_json=false
@@ -208,8 +208,8 @@ render_install_result(){
     next_action='Open a new terminal session.'
   fi
   if [[ $status == installed ]]; then
-    backup_value=$(te_ui_clean_text "$BACKUP")
-    backup_json=$(te_ui_json_string "$backup_value")
+    backup_value=$(velm_ui_clean_text "$BACKUP")
+    backup_json=$(velm_ui_json_string "$backup_value")
   else
     backup_json=null
   fi
@@ -217,42 +217,42 @@ render_install_result(){
   case "$FORMAT" in
     human)
       if [[ $status == dry-run ]]; then
-        te_ui_outcome accent 'Dry run complete · no files were changed'
+        velm_ui_outcome accent 'Dry run complete · no files were changed'
       else
-        te_ui_outcome success "Installed · $PROFILE"
-        te_ui_meta "Transaction backup: $BACKUP"
-        te_ui_meta "$next_action"
+        velm_ui_outcome success "Installed · $PROFILE"
+        velm_ui_meta "Transaction backup: $BACKUP"
+        velm_ui_meta "$next_action"
       fi
       ;;
     plain)
       printf 'install\t%s\t%s\t%s\t%s\t%s\n' \
-        "$status" "$(te_ui_clean_text "$PROFILE")" "$(te_ui_clean_text "$PLATFORM")" \
-        "$(te_ui_clean_text "$ARCH")" "$backup_value"
+        "$status" "$(velm_ui_clean_text "$PROFILE")" "$(velm_ui_clean_text "$PLATFORM")" \
+        "$(velm_ui_clean_text "$ARCH")" "$backup_value"
       ;;
     json)
       printf '{"command":"install","status":%s,"profile":%s,"platform":%s,"arch":%s,"dry_run":%s,"transaction_backup":%s,"next_action":%s}\n' \
-        "$(te_ui_json_string "$status")" "$(te_ui_json_string "$(te_ui_clean_text "$PROFILE")")" \
-        "$(te_ui_json_string "$(te_ui_clean_text "$PLATFORM")")" "$(te_ui_json_string "$(te_ui_clean_text "$ARCH")")" \
-        "$dry_json" "$backup_json" "$(te_ui_json_string "$next_action")"
+        "$(velm_ui_json_string "$status")" "$(velm_ui_json_string "$(velm_ui_clean_text "$PROFILE")")" \
+        "$(velm_ui_json_string "$(velm_ui_clean_text "$PLATFORM")")" "$(velm_ui_json_string "$(velm_ui_clean_text "$ARCH")")" \
+        "$dry_json" "$backup_json" "$(velm_ui_json_string "$next_action")"
       ;;
   esac
   return 0
 }
 
 if (( ! QUIET )) && [[ $FORMAT == human ]]; then
-  te_ui_title install
-  te_ui_meta "$PROFILE · $PLATFORM $ARCH"
+  velm_ui_title install
+  velm_ui_meta "$PROFILE · $PLATFORM $ARCH"
   install_stage Preflight
 fi
 preflight_install
 if (( ! QUIET )) && [[ $FORMAT == human ]]; then
-  te_ui_row Platform "$PLATFORM $ARCH"
-  te_ui_row Profile "$PROFILE"
-  te_ui_row 'Home directory' writable
+  velm_ui_row Platform "$PLATFORM $ARCH"
+  velm_ui_row Profile "$PROFILE"
+  velm_ui_row 'Home directory' writable
   install_stage Plan
-  if (( DRY_RUN )); then te_ui_row Mode 'dry run'; else te_ui_row Mode 'transactional apply'; fi
-  if (( NO_SHELL_CHANGE )) || [[ $PROFILE == minimal ]]; then te_ui_row 'Login shell' unchanged; else te_ui_row 'Login shell' 'set to Zsh when permitted'; fi
-  if (( NO_FONT )) || [[ $PROFILE != workstation ]]; then te_ui_row Fonts skipped; else te_ui_row Fonts 'Monaspice Neon NF · 4 faces'; fi
+  if (( DRY_RUN )); then velm_ui_row Mode 'dry run'; else velm_ui_row Mode 'transactional apply'; fi
+  if (( NO_SHELL_CHANGE )) || [[ $PROFILE == minimal ]]; then velm_ui_row 'Login shell' unchanged; else velm_ui_row 'Login shell' 'set to Zsh when permitted'; fi
+  if (( NO_FONT )) || [[ $PROFILE != workstation ]]; then velm_ui_row Fonts skipped; else velm_ui_row Fonts 'Monaspice Neon NF · 4 faces'; fi
 fi
 
 rollback_install(){
@@ -336,16 +336,6 @@ EOF2
     [[ -x "$helper" ]] || die "Managed helper was not installed executable: $helper"
   done
 
-  # Remove malformed helper target from early builds if it only holds managed helpers.
-  legacy_helper_dir="$HOME/executable_dot_local"
-  if [[ -d "$legacy_helper_dir/bin" ]]; then
-    legacy_safe=1
-    while IFS= read -r -d '' legacy_file; do
-      case "${legacy_file##*/}" in velm-doctor|velm-update|velm-rollback|velm-backup|velm-deps|velm-context) ;; *) legacy_safe=0;; esac
-    done < <(find "$legacy_helper_dir" -type f -print0 2>/dev/null)
-    if (( legacy_safe )); then rm -rf -- "$legacy_helper_dir"; else warn "Legacy $legacy_helper_dir exists with unrelated files; leaving it untouched."; fi
-  fi
-
   # Preserve the user's historical command memory when moving to the XDG history path.
   old_hist="$HOME/.zsh_history"; new_hist="$HOME/.local/state/zsh/history"
   if [[ -s "$old_hist" && ! -s "$new_hist" ]]; then
@@ -361,15 +351,6 @@ EOF2
     elif [[ $PROFILE != minimal && -d "$HOME/.config/velm/themes" ]]; then
       "$HOME/.local/bin/velm-theme" obsidian-slate --quiet || true
     fi
-  fi
-
-  # Early development builds managed Deja. When upgrading through a full installer run,
-  # retire only the binary/daemon proven to have been activated by this project;
-  # preserve its local DB so rollback remains lossless.
-  if [[ -f "$STATE/deja-imported" ]]; then
-    pkill -f 'deja daemon' >/dev/null 2>&1 || true
-    rm -f -- "$HOME/.local/bin/deja"
-    : > "$STATE/deja-retired"
   fi
 
   if command -v atuin >/dev/null 2>&1 && [[ ! -f "$STATE/atuin-imported" ]]; then

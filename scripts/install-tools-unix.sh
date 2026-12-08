@@ -48,7 +48,7 @@ install_system_packages(){
       apt)
         required=(zsh git curl ca-certificates gnupg jq unzip xz-utils tar)
         [[ $PROFILE != minimal ]] && optional+=(ripgrep bat fd-find eza git-delta vivid btop)
-        [[ $PROFILE == workstation ]] && optional+=(ghostty)
+        [[ $PROFILE == workstation ]] && optional+=(lazygit yazi ghostty)
         run "${sudo_cmd[@]}" env DEBIAN_FRONTEND=noninteractive apt-get update
         ;;
       dnf)

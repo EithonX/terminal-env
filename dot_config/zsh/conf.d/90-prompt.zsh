@@ -8,12 +8,31 @@ typeset -g _VELM_CONTEXT_FP=''
 function _velm_context_fingerprint() {
   _VELM_CONTEXT_FP=''
   (( $+builtins[zstat] )) || return 0
-  local f mtime
-  for f in .nvmrc .node-version .python-version .tool-versions .mise.toml mise.toml package.json pyproject.toml go.work go.mod rust-toolchain rust-toolchain.toml Cargo.toml .git/HEAD; do
-    if [[ -e $f ]] && zstat -A mtime +mtime -- "$f" 2>/dev/null; then
-      _VELM_CONTEXT_FP+="${f}:${mtime[1]};"
+  local dir=$PWD root=$PWD probe=$PWD f p
+  local -a mtime
+  while :; do
+    if [[ -e "$probe/.git" ]]; then
+      root=$probe
+      break
     fi
+    [[ $probe == / || -z $probe ]] && break
+    probe=${probe%/*}
+    [[ -n $probe ]] || probe=/
   done
+  while :; do
+    for f in .nvmrc .node-version .python-version .tool-versions .mise.toml mise.toml package.json pyproject.toml go.work go.mod rust-toolchain rust-toolchain.toml Cargo.toml; do
+      p="$dir/$f"
+      if [[ -e $p ]] && zstat -A mtime +mtime -- "$p" 2>/dev/null; then
+        _VELM_CONTEXT_FP+="${p}:${mtime[1]};"
+      fi
+    done
+    [[ $dir == "$root" ]] && break
+    dir=${dir%/*}
+    [[ -n $dir ]] || dir=/
+  done
+  if [[ -f "$root/.git/HEAD" ]] && zstat -A mtime +mtime -- "$root/.git/HEAD" 2>/dev/null; then
+    _VELM_CONTEXT_FP+=".git/HEAD:${mtime[1]};"
+  fi
 }
 
 function set_poshcontext() {

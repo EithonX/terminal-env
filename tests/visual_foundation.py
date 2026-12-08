@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 import json
+import math
 import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
 SEMANTIC_ROLES = ("bg", "surface", "surface_active", "line", "text", "soft", "muted", "accent", "warning", "danger", "success")
+CHROMATIC_ROLES = ("accent", "warning", "danger", "success")
 
 
 def fail(message: str) -> None:
@@ -20,13 +22,18 @@ def read_toml(path: str):
     return tomllib.loads((ROOT / path).read_text(encoding="utf-8"))
 
 
-def hex_luminance(hex_color: str) -> float:
+def hex_to_linear_rgb(hex_color: str) -> tuple[float, float, float]:
     h = hex_color.lstrip("#")
-    channels = []
+    out = []
     for i in (0, 2, 4):
         c = int(h[i:i + 2], 16) / 255.0
-        channels.append(c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4)
-    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+        out.append(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4)
+    return out[0], out[1], out[2]
+
+
+def hex_luminance(hex_color: str) -> float:
+    r, g, b = hex_to_linear_rgb(hex_color)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
 
 
 def contrast_ratio(a: str, b: str) -> float:
@@ -35,20 +42,32 @@ def contrast_ratio(a: str, b: str) -> float:
     return (hi + 0.05) / (lo + 0.05)
 
 
+def oklch_hue(hex_color: str) -> float:
+    r, g, b = hex_to_linear_rgb(hex_color)
+    l = 0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b
+    m = 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b
+    s = 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b
+    l_, m_, s_ = l ** (1 / 3), m ** (1 / 3), s ** (1 / 3)
+    a = 1.9779984951 * l_ - 2.4285922050 * m_ + 0.4505937099 * s_
+    b_ = 0.0259040371 * l_ + 0.7827717662 * m_ - 0.8086757660 * s_
+    return math.degrees(math.atan2(b_, a)) % 360.0
+
+
+def hue_distance(h1: float, h2: float) -> float:
+    d = abs(h1 - h2) % 360.0
+    return min(d, 360.0 - d)
+
+
 def parse_simple_config(path: str):
     values = {}
-    palettes = {}
     for raw in (ROOT / path).read_text(encoding="utf-8").splitlines():
         line = raw.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, value = (part.strip() for part in line.split("=", 1))
-        if key == "palette":
-            index, color = value.split("=", 1)
-            palettes[int(index)] = color.lower()
-        elif key not in values:
+        if key not in values:
             values[key] = value.strip('"').lower()
-    return values, palettes
+    return values
 
 
 themes_dir = ROOT / "dot_config/velm/themes"
@@ -59,11 +78,13 @@ if not theme_files:
 default_manifest = read_json("dot_config/velm/themes/obsidian-slate.json")
 EXPECTED = {role: default_manifest[role] for role in SEMANTIC_ROLES}
 
+dark_accents: list[tuple[str, float]] = []
 for tf in theme_files:
     tdata = json.loads(tf.read_text(encoding="utf-8"))
     if tdata.get("name") != tf.stem:
         fail(f"{tf.name}: theme name mismatch")
-    if tdata.get("appearance") not in {"dark", "light"}:
+    appearance = tdata.get("appearance")
+    if appearance not in {"dark", "light"}:
         fail(f"{tf.name}: invalid appearance")
     for role in SEMANTIC_ROLES:
         val = tdata.get(role, "")
@@ -75,10 +96,44 @@ for tf in theme_files:
     for role in ("soft", "accent", "warning", "danger", "success"):
         if contrast_ratio(tdata[role], bg) < 4.5:
             fail(f"{tf.name}: {role}/bg contrast below 4.5 ({contrast_ratio(tdata[role], bg):.2f})")
-    if contrast_ratio(tdata["muted"], bg) < 3.0:
-        fail(f"{tf.name}: muted/bg contrast below 3.0 ({contrast_ratio(tdata['muted'], bg):.2f})")
-    if contrast_ratio(tdata["ansi_7"], bg) < 4.5 or contrast_ratio(tdata["ansi_15"], bg) < 7.0:
-        fail(f"{tf.name}: ANSI white/brightWhite unreadable on background")
+    if contrast_ratio(tdata["muted"], bg) < 3.5:
+        fail(f"{tf.name}: muted/bg contrast below 3.5 ({contrast_ratio(tdata['muted'], bg):.2f})")
+
+    for i in range(len(CHROMATIC_ROLES)):
+        for j in range(i + 1, len(CHROMATIC_ROLES)):
+            r1, r2 = CHROMATIC_ROLES[i], CHROMATIC_ROLES[j]
+            hd = hue_distance(oklch_hue(tdata[r1]), oklch_hue(tdata[r2]))
+            if hd < 28.0:
+                fail(f"{tf.name}: semantic hue collision between {r1} and {r2} ({hd:.1f} deg)")
+
+    for idx in (1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14):
+        c = contrast_ratio(tdata[f"ansi_{idx}"], bg)
+        if c < 4.0:
+            fail(f"{tf.name}: ansi_{idx}/bg contrast below 4.0 ({c:.2f})")
+
+    if appearance == "dark":
+        if tdata["ansi_0"].lower() == bg.lower() or contrast_ratio(tdata["ansi_0"], bg) < 1.2:
+            fail(f"{tf.name}: dark ansi_0 must be lifted above canvas bg")
+        if contrast_ratio(tdata["ansi_7"], bg) < 4.5 or contrast_ratio(tdata["ansi_15"], bg) < 7.0:
+            fail(f"{tf.name}: dark ANSI white/brightWhite unreadable on background")
+        if contrast_ratio(tdata["ansi_15"], tdata["ansi_0"]) < 7.0:
+            fail(f"{tf.name}: dark ansi_15/ansi_0 badge contrast below 7.0")
+        dark_accents.append((tf.stem, oklch_hue(tdata["accent"])))
+    else:
+        if tdata["ansi_0"].lower() == tdata["ansi_15"].lower():
+            fail(f"{tf.name}: light ansi_0 and ansi_15 must not be identical")
+        if contrast_ratio(tdata["ansi_0"], bg) < 7.0 or contrast_ratio(tdata["ansi_8"], bg) < 3.5:
+            fail(f"{tf.name}: light ansi_0/ansi_8 unreadable on background")
+        if contrast_ratio(tdata["ansi_0"], tdata["ansi_7"]) < 7.0 or contrast_ratio(tdata["ansi_0"], tdata["ansi_15"]) < 10.0:
+            fail(f"{tf.name}: light ANSI black-on-white badge contrast too low")
+        if not (hex_luminance(tdata["ansi_15"]) > hex_luminance(tdata["ansi_7"]) > hex_luminance(tdata["ansi_8"]) > hex_luminance(tdata["ansi_0"])):
+            fail(f"{tf.name}: light ANSI neutral luminance order must be ansi_15 > ansi_7 > ansi_8 > ansi_0")
+
+for i in range(len(dark_accents)):
+    for j in range(i + 1, len(dark_accents)):
+        (n1, h1), (n2, h2) = dark_accents[i], dark_accents[j]
+        if hue_distance(h1, h2) < 40.0:
+            fail(f"dark themes {n1} and {n2} have near-duplicate accent hues ({hue_distance(h1, h2):.1f} deg)")
 
 tokens = read_json("dot_config/velm/theme.json")
 if tokens != EXPECTED:
@@ -92,11 +147,8 @@ if plain_palette != {key: "transparent" for key in EXPECTED}:
     fail("Oh My Posh NO_COLOR palette does not preserve prompt structure without chromatic roles")
 if ".Env.NO_COLOR" not in omp.get("palettes", {}).get("template", ""):
     fail("Oh My Posh palette selection does not honor NO_COLOR")
-title_tpl = omp.get("console_title_template", "")
-if ".SSHSession" in title_tpl:
-    fail("console_title_template must not reference segment-only .SSHSession (emits empty OSC 0)")
-if ".Env.SSH_CONNECTION" not in title_tpl or ".Folder" not in title_tpl:
-    fail("console_title_template must use global .Env.SSH_CONNECTION and .Folder fields")
+if "console_title_template" in omp:
+    fail("velm.omp.json must not set console_title_template; shell hooks own OSC 0 / WindowTitle exclusively")
 if "transient_prompt" in omp:
     fail("persistent prompt contract regressed to a transient prompt")
 segments = [segment for block in omp.get("blocks", []) if block.get("type") == "prompt" for segment in block.get("segments", [])]
@@ -148,9 +200,13 @@ for raw in tmux.splitlines():
         break
 if tmux_escape_time is None or tmux_escape_time < 20 or tmux_escape_time > 100:
     fail("tmux escape-time must balance crisp Esc response with SSH terminal-query replies (20-100ms)")
-for required_tmux in ('default-terminal "tmux-256color"', 'xterm-ghostty:RGB', 'base-index 1', 'pane-base-index 1', 'renumber-windows on', 'mode-keys vi', '#{pane_current_path}', 'local.tmux.conf'):
+if "#(whoami)" in tmux:
+    fail("tmux.conf must not fork #(whoami) on every status interval")
+for required_tmux in ('default-terminal "tmux-256color"', 'xterm-ghostty:RGB', 'base-index 1', 'pane-base-index 1', 'renumber-windows on', 'mode-keys vi', '#{pane_current_path}', 'generated/tmux.theme', 'local.tmux.conf'):
     if required_tmux not in tmux:
         fail(f"tmux config is missing baseline setting: {required_tmux}")
+if tmux.index("generated/tmux.theme") > tmux.index("local.tmux.conf"):
+    fail("tmux generated theme include must precede local.tmux.conf so user overrides win")
 
 atuin = read_toml("dot_config/atuin/themes/velm.toml")["colors"]
 atuin_expected = {
@@ -173,6 +229,11 @@ atuin_expected = {
 if atuin != atuin_expected:
     fail("Atuin semantic roles do not match default palette")
 
+vivid_text = (ROOT / "dot_config/vivid/themes/velm.yml").read_text(encoding="utf-8")
+for required_vivid in ("success:", "purple:", "executable_file: { foreground: success, font-style: bold }", "source: { foreground: text }", "archives: { foreground: purple }"):
+    if required_vivid not in vivid_text:
+        fail(f"vivid theme is missing semantic tier: {required_vivid}")
+
 wt_doc = read_json("dot_config/windows-terminal/velm.json")
 wt_profile = next(p for p in wt_doc["profiles"] if p.get("guid") == "{f4fcbca4-728d-4e4d-a520-45a0e623d5ff}")
 if wt_profile.get("name") != "velm" or wt_profile.get("suppressApplicationTitle") is not False:
@@ -188,24 +249,23 @@ if not icon_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
 wt = wt_doc["schemes"][0]
 for key, role in (
     ("background", "bg"), ("foreground", "text"), ("cursorColor", "accent"),
-    ("selectionBackground", "surface_active"), ("red", "danger"), ("green", "success"),
-    ("yellow", "warning"), ("cyan", "accent"), ("brightBlack", "muted"),
+    ("selectionBackground", "surface_active"), ("black", "ansi_0"), ("red", "danger"),
+    ("green", "success"), ("yellow", "warning"), ("purple", "ansi_5"),
+    ("cyan", "accent"), ("white", "ansi_7"), ("brightBlack", "muted"), ("brightWhite", "ansi_15"),
 ):
-    if wt.get(key) != EXPECTED[role]:
+    if wt.get(key) != default_manifest[role]:
         fail(f"Windows Terminal {key} does not match {role}")
 
 ghostty_text = (ROOT / "dot_config/ghostty/config.tmpl").read_text(encoding="utf-8")
-ghostty, ghostty_palette = parse_simple_config("dot_config/ghostty/config.tmpl")
-for key, role in (("background", "bg"), ("foreground", "text"), ("cursor-color", "accent"), ("selection-background", "surface_active"), ("split-divider-color", "line")):
-    if ghostty.get(key) != EXPECTED[role].lower():
-        fail(f"Ghostty {key} does not match {role}")
-for index, role in ((1, "danger"), (2, "success"), (3, "warning"), (6, "accent"), (8, "muted")):
-    if ghostty_palette.get(index) != EXPECTED[role].lower():
-        fail(f"Ghostty ANSI palette index {index} does not match {role}")
+ghostty = parse_simple_config("dot_config/ghostty/config.tmpl")
+if "background" in ghostty or "palette" in ghostty:
+    fail("Ghostty static template must delegate colors to generated/ghostty.theme")
 if ghostty.get("macos-option-as-alt") != "true" or ghostty.get("window-padding-balance") != "true" or ghostty.get("mouse-hide-while-typing") != "true":
     fail("Ghostty visual polish settings missing")
-if "font-feature = calt" not in ghostty_text or "config-file = ?~/.config/velm/local.ghostty" not in ghostty_text:
-    fail("Ghostty missing calt or local.ghostty user-override hook")
+if "font-feature = calt" not in ghostty_text or "config-file = ?~/.config/velm/generated/ghostty.theme" not in ghostty_text or "config-file = ?~/.config/velm/local.ghostty" not in ghostty_text:
+    fail("Ghostty missing calt or generated/local theme includes")
+if ghostty_text.index("generated/ghostty.theme") > ghostty_text.index("local.ghostty"):
+    fail("Ghostty generated theme include must precede local.ghostty so user overrides win")
 
 yazi_cfg = read_toml("dot_config/yazi/yazi.toml")
 assert yazi_cfg.get("mgr", {}).get("sort_dir_first") is True

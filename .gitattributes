@@ -2,6 +2,12 @@
 *.sh text eol=lf
 *.zsh text eol=lf
 *.tmpl text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.conf text eol=lf
+*.theme text eol=lf
+.gitignore text eol=lf
+.gitattributes text eol=lf
 dot_config/zsh/dot_* text eol=lf
 dot_config/zsh/completions/_* text eol=lf
 dot_local/bin/executable_* text eol=lf

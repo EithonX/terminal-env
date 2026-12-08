@@ -95,13 +95,16 @@ assert t.get('streaming') == 100
 assert t.get('shell_integration') is True
 v=(r/'versions.env').read_text()
 assert re.search(r'^OH_MY_POSH_VERSION=\d+\.\d+\.\d+', v, re.M)
-alltext='\n'.join(p.read_text(errors='ignore') for p in r.rglob('*') if p.is_file() and '.git' not in p.parts)
 assert re.search(r'^ZSH_AUTOSUGGESTIONS_REF=\S+', v, re.M)
-assert 'DEJA_VERSION=' not in v
-assert ('ANTIDOTE'+'_VERSION=') not in v
-# chezmoi executable_ is a regular-file attribute, not a directory attribute.
-# Helpers must live under dot_local/bin/executable_<name>.
 assert not (r/'executable_dot_local').exists()
+assert r'.\tests\smoke.ps1' in (r/'.github/PULL_REQUEST_TEMPLATE.md').read_text(encoding='utf-8')
+for p in r.rglob('*'):
+    if not p.is_file() or '.git' in p.parts:
+        continue
+    if p.suffix in {'.ps1', '.png', '.gif', '.webp'}:
+        continue
+    if b'\r\n' in p.read_bytes():
+        raise AssertionError(f'Non-PowerShell file contains CRLF: {p.relative_to(r)}')
 unified = r/'dot_local/bin/executable_velm'
 assert unified.is_file() and unified.read_text().startswith('#!/usr/bin/env bash')
 helpers = sorted((r/'dot_local/bin').glob('executable_velm-*'))
@@ -144,7 +147,7 @@ assert '❯' in blob
 assert '│' in blob
 assert 'ROOT' not in prompt_blob and 'ADMIN' not in prompt_blob
 assert '{{ if .Root }}#{{ else }}❯{{ end }}' in prompt_blob
-assert 'if .Root' in t.get('console_title_template', '')
+assert 'console_title_template' not in t
 assert '╭─' not in blob
 assert '╰─' not in blob
 # Native ls may gain color but must never be replaced by eza.
@@ -349,4 +352,3 @@ EOF
 fi
 (( source_only )) || echo "smoke: $([[ $fail == 0 ]] && echo PASS || echo FAIL)"
 exit "$fail"
-

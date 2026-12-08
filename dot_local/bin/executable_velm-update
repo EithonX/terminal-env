@@ -62,7 +62,7 @@ ui_lib="$script_dir/../lib/velm/output.sh"
 [[ -r $ui_lib ]] || { printf 'velm output library is missing: %s\n' "$ui_lib" >&2; exit 2; }
 # shellcheck disable=SC1090
 source "$ui_lib"
-te_ui_init "$format" "$color" || { printf '%s\n' 'Could not initialize output mode.' >&2; exit 2; }
+velm_ui_init "$format" "$color" || { printf '%s\n' 'Could not initialize output mode.' >&2; exit 2; }
 
 fail_precondition(){ printf '%s\n' "$1" >&2; exit 2; }
 run_progress(){
@@ -91,8 +91,8 @@ git -C "$SOURCE" check-ref-format --branch "$branch" >/dev/null 2>&1 || fail_pre
 git -C "$SOURCE" remote get-url -- "$remote" >/dev/null 2>&1 || fail_precondition "Git remote '$remote' is not configured."
 
 if (( ! quiet )) && [[ $format == human ]]; then
-  te_ui_title update
-  te_ui_meta "Checking $remote/$branch"
+  velm_ui_title update
+  velm_ui_meta "Checking $remote/$branch"
 fi
 run_progress git -C "$SOURCE" fetch --prune "$remote" "$branch"
 old=$(git -C "$SOURCE" rev-parse HEAD)
@@ -117,41 +117,41 @@ render_result(){
     human)
       case "$status" in
         up-to-date)
-          te_ui_outcome success "Up to date · $old_short · $remote/$branch"
+          velm_ui_outcome success "Up to date · $old_short · $remote/$branch"
           ;;
         available)
-          te_ui_outcome accent "Update available · $count commit(s) · $old_short → $latest_short"
-          te_ui_meta "$remote/$branch"
+          velm_ui_outcome accent "Update available · $count commit(s) · $old_short → $latest_short"
+          velm_ui_meta "$remote/$branch"
           if (( deps_changed )); then
-            te_ui_section Attention
-            te_ui_attention warn Dependencies 'the available source changes dependency pins; sync after updating'
+            velm_ui_section Attention
+            velm_ui_attention warn Dependencies 'the available source changes dependency pins; sync after updating'
           fi
           ;;
         updated)
-          te_ui_section Updated
-          te_ui_row Source "$old_short → $latest_short"
-          te_ui_row Branch "$remote/$branch"
+          velm_ui_section Updated
+          velm_ui_row Source "$old_short → $latest_short"
+          velm_ui_row Branch "$remote/$branch"
           if (( deps_changed )); then
-            te_ui_section Attention
-            te_ui_attention warn Dependencies 'dependency manifest changed; run velm deps sync'
+            velm_ui_section Attention
+            velm_ui_attention warn Dependencies 'dependency manifest changed; run velm deps sync'
           fi
-          te_ui_outcome success "Updated · $latest_short"
+          velm_ui_outcome success "Updated · $latest_short"
           ;;
       esac
       ;;
     plain)
       printf 'update\t%s\t%s\t%s\t%d\t%s\t%s\t%d\n' \
-        "$status" "$old" "$latest" "$count" "$(te_ui_clean_text "$remote")" "$(te_ui_clean_text "$branch")" "$deps_changed"
+        "$status" "$old" "$latest" "$count" "$(velm_ui_clean_text "$remote")" "$(velm_ui_clean_text "$branch")" "$deps_changed"
       ;;
     json)
       if (( deps_changed )); then deps_json=true; else deps_json=false; fi
       printf '{"command":"update","action":%s,"status":%s,"remote":%s,"branch":%s,"current":%s,"latest":%s,"commit_count":%d,"dependencies_changed":%s}\n' \
-        "$(te_ui_json_string "$action")" \
-        "$(te_ui_json_string "$status")" \
-        "$(te_ui_json_string "$(te_ui_clean_text "$remote")")" \
-        "$(te_ui_json_string "$(te_ui_clean_text "$branch")")" \
-        "$(te_ui_json_string "$old")" \
-        "$(te_ui_json_string "$latest")" \
+        "$(velm_ui_json_string "$action")" \
+        "$(velm_ui_json_string "$status")" \
+        "$(velm_ui_json_string "$(velm_ui_clean_text "$remote")")" \
+        "$(velm_ui_json_string "$(velm_ui_clean_text "$branch")")" \
+        "$(velm_ui_json_string "$old")" \
+        "$(velm_ui_json_string "$latest")" \
         "$count" "$deps_json"
       ;;
   esac

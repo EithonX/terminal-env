@@ -157,12 +157,6 @@ with tempfile.TemporaryDirectory(prefix='velm-install-output-') as td:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text('before\n')
     (failed_home / '.velm-doctor-fail').write_text('1\n')
-    failed_deja = failed_home / '.local/bin/deja'
-    failed_deja.parent.mkdir(parents=True, exist_ok=True)
-    failed_deja.write_text('legacy-managed-deja\n')
-    deja_marker = failed_home / '.local/state/velm/deja-imported'
-    deja_marker.parent.mkdir(parents=True, exist_ok=True)
-    deja_marker.write_text('1\n')
     failed = run_install(
         fixture_root, failed_home,
         '--profile', 'minimal', '--no-shell-change', '--no-font', '--format=json', '--color=never'
@@ -175,7 +169,6 @@ with tempfile.TemporaryDirectory(prefix='velm-install-output-') as td:
     assert all(path.read_text() == 'before\n' for path in restored_paths)
     assert not (failed_home / '.config/zsh/installer-fixture').exists()
     assert not (failed_home / '.local/share/velm/source').exists()
-    assert failed_deja.read_text() == 'legacy-managed-deja\n'
     complete = list((failed_home / '.local/state/velm/backups/transactions').glob('*/.complete'))
     assert complete == []
 
